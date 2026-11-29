@@ -4,7 +4,7 @@ import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 from bot import ChatBot, FAILURE, THINKING
 from llm import ChatModel, MAX_TOOL_ROUNDS
@@ -16,7 +16,8 @@ class BotTest(unittest.TestCase):
     def setUp(self):
         self.client = Mock()
         self.client.chat_postMessage.return_value = {"ts": "22.000001"}
-        self.model = Mock()
+        self.model = MagicMock()
+        self.model.lock = threading.RLock()
         self.bot = ChatBot(self.client, {"user_id": "UBOT", "bot_id": "BBOT"}, self.model, 3)
         self.event = {"type": "message", "ts": "20.000001", "user": "U1", "channel": "C1",
                       "channel_type": "channel", "text": "<@UBOT|助手> 質問 <@U2>"}
@@ -31,7 +32,6 @@ class BotTest(unittest.TestCase):
                 {"ts": "3.0", "bot_id": "BBOT", "subtype": "bot_message", "text": "回答"},
                 {"ts": "4.0", "user": "U2", "text": "通知", "subtype": "channel_join"},
                 {"ts": "5.0", "user": "UBOT", "text": THINKING},
-                {"ts": "6.0", "bot_id": "BOTHER", "text": "別 bot"},
                 self.event,
                 {"ts": "21.0", "user": "U2", "text": "後の質問"},
             ]},
@@ -41,6 +41,36 @@ class BotTest(unittest.TestCase):
             {"role": "user", "content": "質問 <@U2>"},
         ])
         self.assertEqual(self.client.conversations_replies.call_args.kwargs["cursor"], "next")
+
+    def test_other_bot_posts_are_context_with_speaker(self):
+        self.client.conversations_replies.return_value = {"messages": [
+            {"ts": "1.0", "bot_id": "B01BOT", "subtype": "bot_message", "username": "nuage-bot",
+             "text": "CPU 使用率が高い"},
+            {"ts": "2.0", "bot_id": "BNONAME", "subtype": "bot_message", "text": "名前なし"},
+            {"ts": "3.0", "bot_id": "BEMPTY", "subtype": "bot_message", "text": ""},
+        ]}
+        self.assertEqual(self.bot.history({**self.event, "text": "<@UBOT> これは何？", "thread_ts": "1.0"}), [
+            {"role": "user", "content": "[nuage-bot の投稿]\nCPU 使用率が高い"},
+            {"role": "user", "content": "[BNONAME の投稿]\n名前なし"},
+            {"role": "user", "content": "これは何？"},
+        ])
+
+    def test_history_is_built_after_waiting_for_model_lock(self):
+        events = []
+
+        class RecordingLock:
+            def __enter__(self):
+                events.append("lock")
+
+            def __exit__(self, *exc):
+                events.append("unlock")
+
+        self.model.lock = RecordingLock()
+        self.client.conversations_history.side_effect = lambda **_: events.append("history") or {"messages": []}
+        self.model.answer.side_effect = lambda _: events.append("answer") or "回答"
+        self.client.chat_postMessage.side_effect = lambda **_: events.append("placeholder") or {"ts": "22.0"}
+        self.bot.handle({**self.event, "channel_type": "im"})
+        self.assertEqual(events, ["placeholder", "lock", "history", "answer", "unlock"])
 
     def test_dm_chronological_context_and_reply_location(self):
         self.client.conversations_history.return_value = {"messages": [
@@ -83,7 +113,6 @@ class BotTest(unittest.TestCase):
             {"role": "user", "content": "最初"}, {"role": "assistant", "content": "回答"},
             {"role": "user", "content": "続き"},
         ])
-        self.assertEqual(self.client.conversations_replies.call_count, 2)
 
     def test_failures_update_placeholder_and_log(self):
         for method in ("history", "answer", "update"):

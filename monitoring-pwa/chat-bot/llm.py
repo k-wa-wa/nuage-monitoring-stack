@@ -20,11 +20,13 @@ class ChatModel:
         self.model = os.getenv("LLM_MODEL", "auto")
         self.api_key = os.getenv("LLM_API_KEY") or "dummy"
         self.prompt = os.getenv("LLM_SYSTEM_PROMPT", DEFAULT_PROMPT)
-        self.timeout = float(os.getenv("LLM_TIMEOUT_SECONDS", "120"))
+        # LiteLLM の lm-server 向け request_timeout (600 秒) より先に諦めると、生成中の要求に次の要求が積み重なる。
+        self.timeout = float(os.getenv("LLM_TIMEOUT_SECONDS", "600"))
         if not math.isfinite(self.timeout) or self.timeout <= 0:
             raise ValueError("LLM_TIMEOUT_SECONDS には正の有限値が必要である")
         self.registry = registry if registry is not None else ToolRegistry()
-        self.lock = threading.Lock()
+        # lm-server は --parallel 1 で動くため推論を直列化する。呼び出し側が履歴作成も含めて取れるよう再入可能にする。
+        self.lock = threading.RLock()
 
     def complete(self, messages):
         payload = {"model": self.model, "messages": messages}

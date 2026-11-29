@@ -42,16 +42,16 @@ class ChatBot:
     def own(self, row):
         return row.get("bot_id") == self.bid or row.get("user") == self.uid
 
-    def history(self, event, rows=None):
+    def history(self, event):
         channel = event["channel"]
         before = event["ts"]
         prior = deque(maxlen=self.limit - 1)
-        if rows is None and event.get("thread_ts"):
+        if event.get("thread_ts"):
             rows = self.thread_messages(channel, event["thread_ts"])
-        elif rows is None and event.get("channel_type") == "im":
+        elif event.get("channel_type") == "im":
             page = self.client.conversations_history(channel=channel, latest=before, limit=self.limit)
             rows = reversed(page["messages"])
-        elif rows is None:
+        else:
             rows = ()
 
         for row in rows:
@@ -61,7 +61,12 @@ class ChatBot:
             if self.own(row):
                 if text and text not in (THINKING, FAILURE):
                     prior.append({"role": "assistant", "content": text})
-            elif row.get("user") and not row.get("bot_id") and not row.get("subtype"):
+            elif row.get("bot_id"):
+                # アラート等の他 bot の投稿は、質問の対象として発言者を添えて渡す。
+                if text:
+                    name = row.get("username") or row["bot_id"]
+                    prior.append({"role": "user", "content": f"[{name} の投稿]\n{text}"})
+            elif row.get("user") and not row.get("subtype"):
                 text = self.mention.sub("", text).strip()
                 if text:
                     prior.append({"role": "user", "content": text})
@@ -75,18 +80,17 @@ class ChatBot:
         dm = event.get("channel_type") == "im"
         thread = event.get("thread_ts")
         channel = event["channel"]
-        rows = None
         if event["type"] == "message" and not dm:
             # メンション付きは app_mention で受ける。backend はチャンネルの全投稿を全 bot へ配るため、
             # メンションなしの返信には自分が既に発言したスレッドでだけ答える。
             if not thread or self.mention.search(event.get("text", "")):
                 return
             try:
-                rows = list(self.thread_messages(channel, thread))
+                joined = any(self.own(row) for row in self.thread_messages(channel, thread))
             except Exception:
                 logger.exception("スレッドを取得できなかった channel=%s thread=%s", channel, thread)
                 raise
-            if not any(self.own(row) for row in rows):
+            if not joined:
                 return
         if not dm and not thread:
             thread = event["ts"]
@@ -99,7 +103,9 @@ class ChatBot:
 
         ts = posted["ts"]
         try:
-            answer = self.model.answer(self.history(event, rows))
+            # 推論待ちの間に前の回答が確定するため、履歴はロックを取ってから作る。
+            with self.model.lock:
+                answer = self.model.answer(self.history(event))
             self.client.chat_update(channel=channel, ts=ts, text=answer)
         except Exception:
             logger.exception("回答処理に失敗した channel=%s ts=%s", channel, ts)
