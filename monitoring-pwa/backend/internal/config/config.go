@@ -91,7 +91,11 @@ func validatePostgresDSN(raw string) error {
 	}
 	u, err := url.Parse(dsn)
 	if err != nil {
-		return fmt.Errorf("POSTGRES_DSN が不正である: %w", err)
+		var uerr *url.Error
+		if errors.As(err, &uerr) && uerr.Err != nil {
+			return fmt.Errorf("POSTGRES_DSN が不正である: %v", uerr.Err)
+		}
+		return errors.New("POSTGRES_DSN が不正である")
 	}
 	scheme := strings.ToLower(u.Scheme)
 	if (scheme != "postgres" && scheme != "postgresql") || strings.TrimSpace(u.Host) == "" {

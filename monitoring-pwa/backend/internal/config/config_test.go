@@ -100,6 +100,14 @@ func TestLoadConfigValidation(t *testing.T) {
 			}
 		}
 
+		t.Setenv("POSTGRES_DSN", "postgres://u:supersecret%zz@h/db")
+		if _, err := Load(); err == nil || strings.Contains(err.Error(), "supersecret") {
+			t.Fatalf("expected error without leaking password, got %v", err)
+		}
+		if _, err := LoadPostgresDSN(); err == nil || strings.Contains(err.Error(), "supersecret") {
+			t.Fatalf("expected LoadPostgresDSN error without leaking password, got %v", err)
+		}
+
 		t.Setenv("POSTGRES_DSN", "postgresql://user:pass@postgres:5432/monitoring_pwa?sslmode=disable")
 		got, err := LoadPostgresDSN()
 		if err != nil || got != "postgresql://user:pass@postgres:5432/monitoring_pwa?sslmode=disable" {

@@ -2,9 +2,12 @@ package dbmigrate
 
 import (
 	"context"
+	"io"
 	"io/fs"
 	"net"
+	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -58,6 +61,7 @@ func TestValidateDSN(t *testing.T) {
 		{name: "sqlite scheme", raw: "sqlite:///data/monitoring-pwa.db", wantErr: true},
 		{name: "mysql scheme", raw: "mysql://localhost/pwa", wantErr: true},
 		{name: "host が空", raw: "postgres:///pwa", wantErr: true},
+		{name: "不正なURLエスケープ", raw: "postgres://u:supersecret%zz@h/db", wantErr: true},
 	}
 
 	for _, tc := range cases {
@@ -66,6 +70,9 @@ func TestValidateDSN(t *testing.T) {
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("expected error for %q, got %q", tc.raw, got)
+				}
+				if strings.Contains(err.Error(), "supersecret") {
+					t.Fatalf("error message leaked password: %v", err)
 				}
 				return
 			}
@@ -92,6 +99,109 @@ func TestUpWithWait(t *testing.T) {
 		err = UpWithWait(context.Background(), dsn, 250*time.Millisecond)
 		if err == nil || !strings.Contains(err.Error(), "timed out") {
 			t.Fatalf("expected timeout error, got %v", err)
+		}
+	})
+
+	t.Run("最初はつながらず途中で Postgres が起動した場合に再試行して up が成功すること", func(t *testing.T) {
+		realDSN := postgrestest.CreateTestDSN(t)
+		realURL, err := url.Parse(realDSN)
+		if err != nil {
+			t.Fatalf("url.Parse failed: %v", err)
+		}
+		realAddr := realURL.Host
+
+		reserveLn, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatalf("net.Listen failed: %v", err)
+		}
+		proxyAddr := reserveLn.Addr().String()
+		reserveLn.Close()
+
+		proxyURL := *realURL
+		proxyURL.Host = proxyAddr
+		q := proxyURL.Query()
+		q.Set("connect_timeout", "1")
+		proxyURL.RawQuery = q.Encode()
+
+		ctx, cancel := context.WithCancel(context.Background())
+		var wg sync.WaitGroup
+		var mu sync.Mutex
+		var ln net.Listener
+		var conns []net.Conn
+		t.Cleanup(func() {
+			cancel()
+			mu.Lock()
+			if ln != nil {
+				_ = ln.Close()
+			}
+			for _, c := range conns {
+				_ = c.Close()
+			}
+			mu.Unlock()
+			wg.Wait()
+		})
+
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(1200 * time.Millisecond):
+			}
+
+			l, err := net.Listen("tcp", proxyAddr)
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			if ctx.Err() != nil {
+				mu.Unlock()
+				_ = l.Close()
+				return
+			}
+			ln = l
+			mu.Unlock()
+
+			for {
+				clientConn, err := l.Accept()
+				if err != nil {
+					return
+				}
+				backendConn, err := net.Dial("tcp", realAddr)
+				if err != nil {
+					_ = clientConn.Close()
+					continue
+				}
+				mu.Lock()
+				conns = append(conns, clientConn, backendConn)
+				mu.Unlock()
+
+				wg.Add(2)
+				go func() {
+					defer wg.Done()
+					_, _ = io.Copy(backendConn, clientConn)
+					_ = backendConn.Close()
+				}()
+				go func() {
+					defer wg.Done()
+					_, _ = io.Copy(clientConn, backendConn)
+					_ = clientConn.Close()
+				}()
+			}
+		}()
+
+		start := time.Now()
+		if err := UpWithWait(context.Background(), proxyURL.String(), 10*time.Second); err != nil {
+			t.Fatalf("UpWithWait failed after delayed startup: %v", err)
+		}
+		if elapsed := time.Since(start); elapsed < 1*time.Second {
+			t.Fatalf("expected UpWithWait to wait and retry before proxy started, elapsed=%v", elapsed)
+		}
+
+		ver, dirty, err := Version(realDSN)
+		if err != nil || dirty || ver != SchemaVersion {
+			t.Fatalf("got version=%d dirty=%v err=%v, want version=%d dirty=false", ver, dirty, err, SchemaVersion)
 		}
 	})
 

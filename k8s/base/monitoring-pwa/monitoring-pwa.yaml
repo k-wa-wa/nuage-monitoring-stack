@@ -60,7 +60,7 @@ spec:
                   name: postgres-secret
                   key: POSTGRES_DB
             - name: POSTGRES_DSN
-              value: "postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/$(POSTGRES_DB)?sslmode=$(SSL_MODE)&connect_timeout=3"
+              value: "postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/$(POSTGRES_DB)?sslmode=$(SSL_MODE)&connect_timeout=3&application_name=monitoring-pwa-migrate"
           volumeMounts:
             - name: tmp
               mountPath: /tmp
@@ -108,7 +108,7 @@ spec:
                   name: postgres-secret
                   key: POSTGRES_DB
             - name: POSTGRES_DSN
-              value: "postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/$(POSTGRES_DB)?sslmode=$(SSL_MODE)&connect_timeout=3"
+              value: "postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/$(POSTGRES_DB)?sslmode=$(SSL_MODE)&connect_timeout=3&application_name=monitoring-pwa"
             # namespace を省いた短い名前だと、別の namespace (preview) では引けないため FQDN で書く
             - name: ALERTMANAGER_URL
               value: "http://vmalertmanager-vm.nuage-monitoring-stack.svc.cluster.local:9093"

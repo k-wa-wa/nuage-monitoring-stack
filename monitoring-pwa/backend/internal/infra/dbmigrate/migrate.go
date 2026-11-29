@@ -36,7 +36,11 @@ func ValidateDSN(rawDSN string) (string, error) {
 	}
 	u, err := url.Parse(dsn)
 	if err != nil {
-		return "", fmt.Errorf("invalid POSTGRES_DSN: %w", err)
+		var uerr *url.Error
+		if errors.As(err, &uerr) && uerr.Err != nil {
+			return "", fmt.Errorf("invalid POSTGRES_DSN: %v", uerr.Err)
+		}
+		return "", errors.New("invalid POSTGRES_DSN")
 	}
 	scheme := strings.ToLower(u.Scheme)
 	if scheme != "postgres" && scheme != "postgresql" {
