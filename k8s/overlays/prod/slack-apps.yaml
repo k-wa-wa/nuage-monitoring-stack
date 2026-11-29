@@ -7,3 +7,11 @@ apps:
       user_id: U01BOT
       bot_id: B01BOT
       display_name: nuage-bot
+  - id: A03CHATBOT
+    name: chat-bot
+    auth:
+      spiffe_id: spiffe://nuage/ns/nuage-monitoring-stack/sa/chat-bot
+    bot_user:
+      user_id: U03CHATBOT
+      bot_id: B03CHATBOT
+      display_name: chat-bot

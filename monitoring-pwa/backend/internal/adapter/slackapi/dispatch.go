@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sort"
 	"strings"
 
 	"github.com/gorilla/websocket"
@@ -230,23 +231,27 @@ func (h *Handler) conversationsReplies(c echo.Context, bot domain.BotIdentity, p
 		limit = 200
 	}
 
-	out := make([]map[string]interface{}, 0, 1+len(replies))
-	parentObj := formatSlackMessage(*parent)
-	parentObj["thread_ts"] = parent.TS
-	parentObj["reply_count"] = len(replies)
-	out = append(out, parentObj)
-
-	for _, r := range replies {
+	cursor := paramString(params, "cursor")
+	start := sort.Search(len(replies), func(i int) bool { return replies[i].TS > cursor })
+	out := make([]map[string]interface{}, 0, limit)
+	if cursor == "" {
+		parentObj := formatSlackMessage(*parent)
+		parentObj["thread_ts"] = parent.TS
+		parentObj["reply_count"] = len(replies)
+		out = append(out, parentObj)
+	}
+	end := min(start+limit-len(out), len(replies))
+	for _, r := range replies[start:end] {
 		out = append(out, formatSlackMessage(r))
 	}
-	if len(out) > limit {
-		out = out[:limit]
+	next := ""
+	if end < len(replies) {
+		next = out[len(out)-1]["ts"].(string)
 	}
-
 	return slackOK(c, map[string]interface{}{
 		"messages":          out,
-		"has_more":          false,
-		"response_metadata": map[string]string{"next_cursor": ""},
+		"has_more":          next != "",
+		"response_metadata": map[string]string{"next_cursor": next},
 	})
 }
 

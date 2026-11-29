@@ -314,6 +314,21 @@ func TestSlackWebAPIMethods(t *testing.T) {
 			t.Fatalf("expected parent + 1 reply in conversations.replies, got %d", len(repMsgs))
 		}
 
+		page := callSlackMethod(t, e, "conversations.replies", testNuageJWTToken, map[string]interface{}{
+			"channel": domain.ChannelGeneral, "ts": ts, "limit": 1,
+		})
+		cursor := page["response_metadata"].(map[string]interface{})["next_cursor"]
+		if page["has_more"] != true || cursor != ts {
+			t.Fatalf("unexpected first page: %+v", page)
+		}
+		page = callSlackMethod(t, e, "conversations.replies", testNuageJWTToken, map[string]interface{}{
+			"channel": domain.ChannelGeneral, "ts": ts, "limit": 1, "cursor": cursor,
+		})
+		lastPage := page["messages"].([]interface{})
+		if page["has_more"] != false || len(lastPage) != 1 || lastPage[0].(map[string]interface{})["ts"] != repMsgs[1].(map[string]interface{})["ts"] {
+			t.Fatalf("unexpected last page: %+v", page)
+		}
+
 		// users.info (人間ユーザー・両 bot・システム bot)
 		uRes := callSlackMethod(t, e, "users.info", testNuageJWTToken, map[string]string{"user": "U01ALICE"})
 		if uRes["ok"] != true || uRes["user"].(map[string]interface{})["is_bot"] != false {
