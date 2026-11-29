@@ -205,11 +205,13 @@ func (h *WebhookHandler) KeelWebhook(c echo.Context) error {
 	}
 	details, _ := json.Marshal(req)
 	if _, err := h.notifyUC.PostNotification(c.Request().Context(), domain.Notification{
-		Channel:  domain.ChannelKeel,
-		Username: "Keel",
-		Text:     fmt.Sprintf("**[Keel] %s 更新通知**\n%s", name, body),
-		Level:    "info",
-		Details:  string(details),
+		Channel:   domain.ChannelKeel,
+		Username:  "Keel",
+		Text:      fmt.Sprintf("**[Keel] %s 更新通知**\n%s", name, body),
+		PushTitle: fmt.Sprintf("[Keel] %s 更新通知", name),
+		PushBody:  body,
+		Level:     "info",
+		Details:   string(details),
 	}); err != nil {
 		slog.Error("failed to post keel notification", "error", err)
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to save notification")

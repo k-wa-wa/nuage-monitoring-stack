@@ -11,6 +11,8 @@ type Notification struct {
 	Username   string
 	Text       string
 	Blocks     string
+	PushTitle  string // 省略時は送信元・チャンネルに応じた見出しを使う
+	PushBody   string // 省略時は Text から装飾記号を除いた本文を使う
 	Title      string // 非推奨の旧形式 (過渡期サポート・将来廃止予定)
 	Body       string // 非推奨の旧形式 (過渡期サポート・将来廃止予定)
 	Level      string

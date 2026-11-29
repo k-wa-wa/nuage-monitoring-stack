@@ -4,10 +4,41 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/domain"
 )
+
+var (
+	slackLinkLabelRe = regexp.MustCompile(`<(https?://[^|>]+)\|([^>]+)>`)
+	slackLinkBareRe  = regexp.MustCompile(`<(https?://[^>]+)>`)
+	mdLinkRe         = regexp.MustCompile(`\[([^\]]+)\]\((https?://[^)]+)\)`)
+	mdDoubleBoldRe   = regexp.MustCompile(`\*\*([^\n*]+?)\*\*`)
+	mdDoubleUnderRe  = regexp.MustCompile(`__([^\n_]+?)__`)
+	mdBoldRe         = regexp.MustCompile(`\*([^\n*]+?)\*`)
+	mdStrikeRe       = regexp.MustCompile(`~([^\n~]+?)~`)
+	mdCodeRe         = regexp.MustCompile("`([^\n`]+?)`")
+	mdItalicRe       = regexp.MustCompile(`(^|[\s(])_([^\s_](?:[^\n_]*[^\s_])?)_($|[\s).,!?:;])`)
+)
+
+// plainPushText は Web Push 通知バナー向けに Markdown / Slack mrkdwn の装飾記号を除去したテキストを返す。
+func plainPushText(s string) string {
+	out := strings.TrimSpace(s)
+	if out == "" {
+		return ""
+	}
+	out = slackLinkLabelRe.ReplaceAllString(out, "$2")
+	out = slackLinkBareRe.ReplaceAllString(out, "$1")
+	out = mdLinkRe.ReplaceAllString(out, "$1")
+	out = mdCodeRe.ReplaceAllString(out, "$1")
+	out = mdDoubleBoldRe.ReplaceAllString(out, "$1")
+	out = mdDoubleUnderRe.ReplaceAllString(out, "$1")
+	out = mdBoldRe.ReplaceAllString(out, "$1")
+	out = mdStrikeRe.ReplaceAllString(out, "$1")
+	out = mdItalicRe.ReplaceAllString(out, "$1$2$3")
+	return strings.TrimSpace(out)
+}
 
 // NotificationListResult は通知一覧の応答データである。
 type NotificationListResult struct {
@@ -87,8 +118,14 @@ func (u *NotificationUsecase) PostNotification(ctx context.Context, n domain.Not
 	var text, pushTitle, pushBody string
 	if strings.TrimSpace(n.Text) != "" || n.Blocks != "" {
 		text = strings.TrimSpace(n.Text)
-		pushTitle = fmt.Sprintf("%s (#%s)", username, ch.Name)
-		pushBody = text
+		pushTitle = strings.TrimSpace(n.PushTitle)
+		if pushTitle == "" {
+			pushTitle = fmt.Sprintf("%s (#%s)", username, ch.Name)
+		}
+		pushBody = strings.TrimSpace(n.PushBody)
+		if pushBody == "" {
+			pushBody = plainPushText(text)
+		}
 	} else {
 		// 非推奨の旧形式 (title / body)。将来廃止予定のため過渡期のみ対応する。
 		title := strings.TrimSpace(n.Title)
@@ -101,7 +138,7 @@ func (u *NotificationUsecase) PostNotification(ctx context.Context, n domain.Not
 			text = fmt.Sprintf("**%s**", title)
 		}
 		pushTitle = title
-		pushBody = body
+		pushBody = plainPushText(body)
 	}
 
 	msg, err := u.messages.CreateMessage(domain.CreateMessageParams{

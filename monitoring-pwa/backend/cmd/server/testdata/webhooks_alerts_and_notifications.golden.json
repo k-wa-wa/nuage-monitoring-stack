@@ -514,7 +514,7 @@
   "webhook_channel_argocd_push": [
     {
       "payload": {
-        "body": "**[ArgoCD] nuage-app synced**\nDeployment completed",
+        "body": "[ArgoCD] nuage-app synced\nDeployment completed",
         "direct_open": true,
         "level": "success",
         "tag": "msg-C02ARGOCD-TS_03",
@@ -550,10 +550,10 @@
   "webhook_keel_push": [
     {
       "payload": {
-        "body": "**[Keel] monitoring-pwa 更新通知**\nupdated to v1.2.3",
+        "body": "updated to v1.2.3",
         "level": "info",
         "tag": "msg-C03KEEL-TS_04",
-        "title": "Keel (#keel)",
+        "title": "[Keel] monitoring-pwa 更新通知",
         "url": "/channels/C03KEEL/threads/TS_04"
       }
     }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { AppShell, EmptyState, LoadingState, Page, SplitView, TabbedStacks, ToastProvider, useIsWide, type TabDefinition } from '@nuage/ui'
 import { Bell, CircleAlert, Home, Settings } from 'lucide-react'
 import { BrowserRouter, Navigate, useLocation, useNavigate, useParams, useRoutes } from 'react-router-dom'
@@ -132,6 +132,9 @@ function WideSidebar({ activePath, firingCount }: { activePath: string; firingCo
 function WideLayout({ firingCount }: { firingCount: number }) {
 	const { pathname } = useLocation()
 	const threadPaneWidth = usePreference('threadPaneWidth')
+	const handleAsideWidthChange = useCallback((w: number) => {
+		setPreference('threadPaneWidth', w)
+	}, [])
 	const main = useRoutes([
 		{ path: '/tabs/home', element: <EmptyState>左の一覧からチャンネルを選んでほしい。</EmptyState> },
 		{ path: '/tabs/home/channels/:channelId', element: <ChannelPage /> },
@@ -147,7 +150,7 @@ function WideLayout({ firingCount }: { firingCount: number }) {
 			main={main}
 			aside={aside}
 			asideWidth={threadPaneWidth}
-			onAsideWidthChange={(w) => setPreference('threadPaneWidth', w)}
+			onAsideWidthChange={handleAsideWidthChange}
 		/>
 	)
 }

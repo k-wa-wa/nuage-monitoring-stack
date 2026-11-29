@@ -43,11 +43,17 @@ export function SplitView({
 	defaultAsideWidth = DEFAULT_ASIDE_WIDTH
 }: SplitViewProps) {
 	const containerRef = useRef<HTMLDivElement | null>(null)
+	const asideRef = useRef<HTMLElement | null>(null)
 	const [internalWidth, setInternalWidth] = useState(() => clampWidth(defaultAsideWidth, minAsideWidth, maxAsideWidth))
+	const [dragWidth, setDragWidth] = useState<number | null>(null)
 	const [resizing, setResizing] = useState(false)
 
 	const isControlled = asideWidth !== undefined
 	const currentWidth = clampWidth(isControlled ? asideWidth : internalWidth, minAsideWidth, maxAsideWidth)
+	const displayWidth = dragWidth ?? currentWidth
+
+	const onAsideWidthChangeRef = useRef(onAsideWidthChange)
+	onAsideWidthChangeRef.current = onAsideWidthChange
 
 	const getEffectiveMax = useCallback(() => {
 		const containerWidth = containerRef.current?.clientWidth ?? 0
@@ -55,16 +61,21 @@ export function SplitView({
 		return Math.min(maxAsideWidth, Math.max(minAsideWidth, containerWidth - SIDEBAR_AND_MIN_MAIN_WIDTH))
 	}, [maxAsideWidth, minAsideWidth])
 
-	const commitWidth = useCallback(
-		(next: number) => {
-			const clamped = clampWidth(next, minAsideWidth, getEffectiveMax())
-			if (!isControlled) setInternalWidth(clamped)
-			onAsideWidthChange?.(clamped)
-		},
-		[getEffectiveMax, isControlled, minAsideWidth, onAsideWidthChange]
+	const clampForContainer = useCallback(
+		(next: number) => clampWidth(next, minAsideWidth, getEffectiveMax()),
+		[getEffectiveMax, minAsideWidth]
 	)
 
-	const dragRef = useRef<{ startX: number; startWidth: number } | null>(null)
+	const commitWidth = useCallback(
+		(next: number) => {
+			const clamped = clampForContainer(next)
+			if (!isControlled) setInternalWidth(clamped)
+			onAsideWidthChangeRef.current?.(clamped)
+		},
+		[clampForContainer, isControlled]
+	)
+
+	const dragRef = useRef<{ startX: number; startWidth: number; latestWidth: number } | null>(null)
 
 	useEffect(() => {
 		if (!resizing) return
@@ -72,27 +83,43 @@ export function SplitView({
 		const handleMove = (e: globalThis.PointerEvent) => {
 			const drag = dragRef.current
 			if (!drag) return
-			commitWidth(drag.startWidth + (drag.startX - e.clientX))
+			const next = clampForContainer(drag.startWidth + (drag.startX - e.clientX))
+			drag.latestWidth = next
+			setDragWidth(next)
 		}
-		const handleEnd = () => {
+		const handleUp = () => {
+			const drag = dragRef.current
 			dragRef.current = null
+			setDragWidth(null)
+			setResizing(false)
+			if (drag) {
+				commitWidth(drag.latestWidth)
+			}
+		}
+		const handleCancel = () => {
+			dragRef.current = null
+			setDragWidth(null)
 			setResizing(false)
 		}
 
 		window.addEventListener('pointermove', handleMove)
-		window.addEventListener('pointerup', handleEnd)
-		window.addEventListener('pointercancel', handleEnd)
+		window.addEventListener('pointerup', handleUp)
+		window.addEventListener('pointercancel', handleCancel)
 		return () => {
 			window.removeEventListener('pointermove', handleMove)
-			window.removeEventListener('pointerup', handleEnd)
-			window.removeEventListener('pointercancel', handleEnd)
+			window.removeEventListener('pointerup', handleUp)
+			window.removeEventListener('pointercancel', handleCancel)
 		}
-	}, [resizing, commitWidth])
+	}, [resizing, clampForContainer, commitWidth])
 
 	const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
 		if (e.button !== 0) return
 		e.preventDefault()
-		dragRef.current = { startX: e.clientX, startWidth: currentWidth }
+		// CSS の calc(100% - 560px) で実幅が保存値より狭い場合は、現在の実幅からドラッグを開始する
+		const measuredWidth = asideRef.current?.getBoundingClientRect().width ?? 0
+		const startWidth = measuredWidth > 0 ? clampForContainer(measuredWidth) : currentWidth
+		dragRef.current = { startX: e.clientX, startWidth, latestWidth: startWidth }
+		setDragWidth(startWidth)
 		setResizing(true)
 	}
 
@@ -123,7 +150,7 @@ export function SplitView({
 	}
 
 	const style = {
-		'--nui-aside-width': `${currentWidth}px`,
+		'--nui-aside-width': `${displayWidth}px`,
 		'--nui-aside-min': `${minAsideWidth}px`,
 		'--nui-aside-max': `${maxAsideWidth}px`
 	} as CSSProperties
@@ -139,7 +166,7 @@ export function SplitView({
 			<aside className="nui-split-sidebar">{sidebar}</aside>
 			<main className="nui-split-main">{main}</main>
 			{aside ? (
-				<section className="nui-split-aside">
+				<section ref={asideRef} className="nui-split-aside">
 					<div
 						className="nui-split-resizer"
 						role="separator"
@@ -148,7 +175,7 @@ export function SplitView({
 						aria-label="スレッドペインの幅を調整"
 						aria-valuemin={minAsideWidth}
 						aria-valuemax={maxAsideWidth}
-						aria-valuenow={currentWidth}
+						aria-valuenow={displayWidth}
 						data-dragging={resizing ? 'true' : 'false'}
 						onPointerDown={handlePointerDown}
 						onDoubleClick={handleDoubleClick}

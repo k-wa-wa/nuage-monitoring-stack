@@ -129,14 +129,14 @@ func TestWebhookHandlers(t *testing.T) {
 		subUC := usecase.NewSubscriptionUsecase("pub", db, sender)
 		h := httpadapter.NewWebhookHandler(alertUC, notifyUC, subUC)
 
-		// Slack 風ペイロード (blocks 付き)
-		slackPayload := `{"username":"Argo CD","text":"nuage-app synced","blocks":[{"type":"section","text":{"type":"mrkdwn","text":"*nuage-app synced*"}}],"level":"success","url":"https://argocd.wpcapp.net/applications/nuage","direct_open":true}`
+		// Slack 風ペイロード (blocks 付き、text に Markdown / mrkdwn 装飾あり)
+		slackPayload := `{"username":"Argo CD","text":"**nuage-app** _synced_ (<https://argocd.wpcapp.net/applications/nuage|詳細>)","blocks":[{"type":"section","text":{"type":"mrkdwn","text":"*nuage-app synced*"}}],"level":"success","url":"https://argocd.wpcapp.net/applications/nuage","direct_open":true}`
 		if rec := postChannelWebhook(t, h.ChannelWebhook, "argocd", slackPayload); rec.Code != http.StatusOK {
 			t.Fatalf("expected 200, got %d", rec.Code)
 		}
 
 		// blocks のみ (text 省略) でチャンネル ID 指定
-		blocksOnlyPayload := `{"blocks":[{"type":"section","text":{"type":"mrkdwn","text":"Deploy done"}}]}`
+		blocksOnlyPayload := `{"blocks":[{"type":"section","text":{"type":"mrkdwn","text":"*Deploy done*"}}]}`
 		if rec := postChannelWebhook(t, h.ChannelWebhook, domain.ChannelGeneral, blocksOnlyPayload); rec.Code != http.StatusOK {
 			t.Fatalf("expected 200 for blocks-only, got %d", rec.Code)
 		}
@@ -158,7 +158,7 @@ func TestWebhookHandlers(t *testing.T) {
 		if len(argo) != 1 || argo[0].SourceKind != "notification" || argo[0].URL != "https://argocd.wpcapp.net/applications/nuage" || argo[0].Blocks == "" {
 			t.Fatalf("unexpected argocd messages: %+v", argo)
 		}
-		if len(gen) != 2 || gen[0].Text != "Deploy done" || !strings.Contains(gen[1].Text, "Legacy Notice") {
+		if len(gen) != 2 || gen[0].Text != "*Deploy done*" || !strings.Contains(gen[1].Text, "Legacy Notice") {
 			t.Fatalf("unexpected general messages: %+v", gen)
 		}
 		if len(keel) != 1 || !strings.Contains(keel[0].Text, "updated to v1.2.3") {
@@ -167,10 +167,18 @@ func TestWebhookHandlers(t *testing.T) {
 		if len(sender.payloads) != 4 {
 			t.Fatalf("expected 4 pushes, got %d", len(sender.payloads))
 		}
-		if p := sender.payloads[0]; p.URL != domain.ThreadURL(domain.ChannelArgoCD, argo[0].TS) || !p.DirectOpen {
+		if p := sender.payloads[0]; p.URL != domain.ThreadURL(domain.ChannelArgoCD, argo[0].TS) || !p.DirectOpen ||
+			p.Title != "Argo CD (#argocd)" || p.Body != "nuage-app synced (詳細)" {
 			t.Fatalf("unexpected channel webhook push: %+v", p)
 		}
-		if p := sender.payloads[3]; p.URL != domain.ThreadURL(domain.ChannelKeel, keel[0].TS) || p.DirectOpen {
+		if p := sender.payloads[1]; p.Title != "Nuage Notify (#general)" || p.Body != "Deploy done" {
+			t.Fatalf("unexpected blocks-only push: %+v", p)
+		}
+		if p := sender.payloads[2]; p.Title != "Legacy Notice" || p.Body != "still works" {
+			t.Fatalf("unexpected deprecated push: %+v", p)
+		}
+		if p := sender.payloads[3]; p.URL != domain.ThreadURL(domain.ChannelKeel, keel[0].TS) || p.DirectOpen ||
+			p.Title != "[Keel] monitoring-pwa 更新通知" || p.Body != "updated to v1.2.3" {
 			t.Fatalf("unexpected keel push: %+v", p)
 		}
 	})

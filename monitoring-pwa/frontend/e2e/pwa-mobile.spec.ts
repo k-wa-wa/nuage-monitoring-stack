@@ -375,9 +375,11 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		const resizer = page.getByRole('separator', { name: 'スレッドペインの幅を調整' })
 		await expect(resizer).toHaveAttribute('aria-valuenow', '420')
 		const box = (await resizer.boundingBox())!
-		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+		const startX = box.x + box.width / 2
+		const startY = box.y + box.height / 2
+		await page.mouse.move(startX, startY)
 		await page.mouse.down()
-		await page.mouse.move(box.x - 100, box.y + box.height / 2)
+		await page.mouse.move(startX - 100, startY)
 		await page.mouse.up()
 		await expect(resizer).toHaveAttribute('aria-valuenow', '520')
 

@@ -3,15 +3,15 @@ package batch_test
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/adapter/batch"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/domain"
+	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/postgres"
+	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/postgrestest"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/realtime"
-	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/sqlite"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/usecase"
 )
 
@@ -31,9 +31,13 @@ type noopPush struct{}
 func (noopPush) Broadcast(context.Context, domain.PushNotification)               {}
 func (noopPush) BroadcastToUser(context.Context, string, domain.PushNotification) {}
 
-func newTestAlertUC(t *testing.T) (*usecase.AlertUsecase, *sqlite.DB) {
+func newTestAlertUC(t *testing.T) (*usecase.AlertUsecase, *postgres.DB) {
 	t.Helper()
-	db, err := sqlite.InitDB(filepath.Join(t.TempDir(), "batch.db"))
+	dsn := postgrestest.CreateTestDSN(t)
+	if err := postgres.MigrateUp(dsn); err != nil {
+		t.Fatalf("MigrateUp failed: %v", err)
+	}
+	db, err := postgres.InitDB(dsn)
 	if err != nil {
 		t.Fatalf("InitDB failed: %v", err)
 	}

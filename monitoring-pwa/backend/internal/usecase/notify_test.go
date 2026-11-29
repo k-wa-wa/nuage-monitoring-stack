@@ -254,7 +254,10 @@ func TestPostNotification(t *testing.T) {
 	if msg.ChannelID != domain.ChannelArgoCD || msg.Username != "Argo CD" || msg.SourceKind != "notification" || msg.URL != "https://argocd.example/app" {
 		t.Fatalf("unexpected message: %+v", msg)
 	}
-	if sender.count() != 1 || sender.payloads[0].URL != domain.ThreadURL(domain.ChannelArgoCD, msg.TS) || sender.payloads[0].TargetURL != "https://argocd.example/app" {
+	if sender.count() != 1 || sender.payloads[0].URL != domain.ThreadURL(domain.ChannelArgoCD, msg.TS) ||
+		sender.payloads[0].TargetURL != "https://argocd.example/app" ||
+		sender.payloads[0].Title != "Argo CD (#argocd)" ||
+		sender.payloads[0].Body != "Sync succeeded\nmonitoring-pwa" {
 		t.Fatalf("unexpected push: %+v", sender.payloads)
 	}
 
