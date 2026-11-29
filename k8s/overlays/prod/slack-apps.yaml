@@ -1,0 +1,9 @@
+apps:
+  - id: A01NUAGE
+    name: nuage-bot
+    auth:
+      spiffe_id: spiffe://nuage/host/atelier/bot
+    bot_user:
+      user_id: U01BOT
+      bot_id: B01BOT
+      display_name: nuage-bot

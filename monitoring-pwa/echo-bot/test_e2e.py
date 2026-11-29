@@ -144,23 +144,24 @@ class BoltGoBackendE2ETest(unittest.TestCase):
                 }
             ]
         )
-        bot_users_json = json.dumps(
-            [
-                {
-                    "sub": "spiffe://nuage/ns/preview-test/sa/echo-bot",
-                    "user_id": "U02ECHOBOT",
-                    "bot_id": "B02ECHOBOT",
-                    "name": "echo-bot",
-                    "is_default": True,
-                },
-                {
-                    "sub": "spiffe://nuage/host/atelier/bot",
-                    "user_id": "U01BOT",
-                    "bot_id": "B01BOT",
-                    "name": "nuage-bot",
-                },
-            ]
-        )
+        slack_apps_yaml = """apps:
+  - id: A02ECHOBOT
+    name: echo-bot
+    auth:
+      spiffe_id: spiffe://nuage/ns/preview-test/sa/echo-bot
+    bot_user:
+      user_id: U02ECHOBOT
+      bot_id: B02ECHOBOT
+      display_name: echo-bot
+  - id: A01NUAGE
+    name: nuage-bot
+    auth:
+      spiffe_id: spiffe://nuage/host/atelier/bot
+    bot_user:
+      user_id: U01BOT
+      bot_id: B01BOT
+      display_name: nuage-bot
+"""
 
         with tempfile.TemporaryDirectory() as tmpdir:
             material = _generate_test_spiffe_material(tmpdir, audience)
@@ -227,6 +228,10 @@ class BoltGoBackendE2ETest(unittest.TestCase):
                 check=True,
             )
 
+            slack_apps_file = os.path.join(tmpdir, "slack-apps.yaml")
+            with open(slack_apps_file, "w", encoding="utf-8") as f:
+                f.write(slack_apps_yaml)
+
             env = os.environ.copy()
             env.update(
                 {
@@ -239,7 +244,7 @@ class BoltGoBackendE2ETest(unittest.TestCase):
                     "USERS_JSON": users_json,
                     "SPIFFE_JWKS_URL": f"http://127.0.0.1:{jwks_srv.server_port}/keys",
                     "SPIFFE_JWT_AUDIENCE": audience,
-                    "BOT_USERS_JSON": bot_users_json,
+                    "SLACK_APPS_CONFIG_PATH": slack_apps_file,
                 }
             )
 
@@ -293,13 +298,22 @@ class BoltGoBackendE2ETest(unittest.TestCase):
                 self.assertEqual(login_res["user"]["id"], "U01PREVIEW")
 
                 boot = None
+                echo_bot_info = None
                 for _ in range(30):
                     boot = api_req("/api/bootstrap")
-                    if boot["bot"]["online"]:
+                    echo_bot_info = next(
+                        (b for b in boot["bots"] if b["user_id"] == "U02ECHOBOT"), None
+                    )
+                    if echo_bot_info and echo_bot_info["online"]:
                         break
                     time.sleep(0.1)
-                self.assertTrue(boot["bot"]["online"])
-                self.assertEqual(boot["bot"]["user_id"], "U02ECHOBOT")
+                self.assertIsNotNone(echo_bot_info)
+                self.assertTrue(echo_bot_info["online"])
+                nuage_bot_info = next(
+                    (b for b in boot["bots"] if b["user_id"] == "U01BOT"), None
+                )
+                self.assertIsNotNone(nuage_bot_info)
+                self.assertFalse(nuage_bot_info["online"])
 
                 # トークンファイルを更新し、WebSocket を切断して SDK 自動再接続を起こす
                 with open(token_file, "w", encoding="utf-8") as f:
@@ -332,12 +346,13 @@ class BoltGoBackendE2ETest(unittest.TestCase):
                 self.assertEqual(open_calls_after[-1], f"Bearer {material['echo_jwt_2']}")
 
                 # 1. DM オウム返し (再接続後に新しい JWT で受信・返信できること)
-                dm_post = api_req("/api/channels/D01PREVIEW/messages", {"text": "DMテスト"})
+                echo_dm_id = "D01PREVIEW-U02ECHOBOT"
+                dm_post = api_req(f"/api/channels/{echo_dm_id}/messages", {"text": "DMテスト"})
                 self.assertTrue(dm_post["delivered_to_bot"])
 
                 # 2. チャンネルメンション オウム返し
                 ch_post = api_req(
-                    "/api/channels/C05GENERAL/messages", {"text": "@bot メンションテスト"}
+                    "/api/channels/C05GENERAL/messages", {"text": "@echo-bot メンションテスト"}
                 )
                 self.assertTrue(ch_post["delivered_to_bot"])
                 parent_ts = ch_post["message"]["ts"]
@@ -351,14 +366,14 @@ class BoltGoBackendE2ETest(unittest.TestCase):
 
                 deadline = time.time() + 5
                 while time.time() < deadline:
-                    dm_msgs = api_req("/api/channels/D01PREVIEW/messages")["messages"]
+                    dm_msgs = api_req(f"/api/channels/{echo_dm_id}/messages")["messages"]
                     ch_msgs = api_req("/api/channels/C05GENERAL/messages")["messages"]
                     th_res = api_req(f"/api/channels/C05GENERAL/threads/{parent_ts}")
                     if len(dm_msgs) >= 2 and len(ch_msgs) >= 2 and len(th_res["replies"]) >= 2:
                         break
                     time.sleep(0.1)
 
-                dm_msgs = api_req("/api/channels/D01PREVIEW/messages")["messages"]
+                dm_msgs = api_req(f"/api/channels/{echo_dm_id}/messages")["messages"]
                 self.assertEqual([m["text"] for m in dm_msgs], ["DMテスト", "DMテスト"])
                 self.assertEqual(dm_msgs[1]["bot_id"], "B02ECHOBOT")
 
@@ -378,12 +393,14 @@ class BoltGoBackendE2ETest(unittest.TestCase):
                 self.assertGreaterEqual(len(post_calls), 3)
                 self.assertTrue(all(a == f"Bearer {material['echo_jwt_2']}" for a in post_calls))
 
-                # 4. Slack Web API 各種検証と別 bot による chat.update 拒否
+                # 4. Slack Web API 各種検証と別 bot による chat.update / DM 投稿拒否
                 convs = client.conversations_list(types="public_channel,im")
-                self.assertTrue(any(c["id"] == "D01PREVIEW" for c in convs["channels"]))
+                conv_ids = {c["id"] for c in convs["channels"]}
+                self.assertIn(echo_dm_id, conv_ids)
+                self.assertNotIn("D01PREVIEW-U01BOT", conv_ids)
 
                 upd = client.chat_update(
-                    channel="D01PREVIEW", ts=dm_msgs[1]["ts"], text="更新済みDM"
+                    channel=echo_dm_id, ts=dm_msgs[1]["ts"], text="更新済みDM"
                 )
                 self.assertEqual(upd["text"], "更新済みDM")
 
@@ -393,9 +410,13 @@ class BoltGoBackendE2ETest(unittest.TestCase):
                 )
                 with self.assertRaises(SlackApiError) as cm:
                     atelier_client.chat_update(
-                        channel="D01PREVIEW", ts=dm_msgs[1]["ts"], text="横取り"
+                        channel=echo_dm_id, ts=dm_msgs[1]["ts"], text="横取り"
                     )
-                self.assertEqual(cm.exception.response["error"], "cant_update_message")
+                self.assertEqual(cm.exception.response["error"], "channel_not_found")
+
+                with self.assertRaises(SlackApiError) as cm_dm:
+                    atelier_client.chat_postMessage(channel=echo_dm_id, text="他botのDMへの投稿")
+                self.assertEqual(cm_dm.exception.response["error"], "channel_not_found")
 
                 uinfo = client.users_info(user="U01PREVIEW")
                 self.assertEqual(uinfo["user"]["profile"]["display_name"], "Preview User")

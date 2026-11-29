@@ -6,8 +6,8 @@ import MessageTimeline from '../components/MessageTimeline'
 import NewMessagesButton from '../components/NewMessagesButton'
 import { useChatScroll } from '../hooks/useChatScroll'
 import { threadPath, useTabBase } from '../routes/paths'
-import { channelTitle, useChatActions, useChatState } from '../state/chatStore'
-import { useChannelsById } from '../state/selectors'
+import { botDisplayName, channelTitle, useChatActions, useChatState } from '../state/chatStore'
+import { useBotNamesByUserId, useChannelsById } from '../state/selectors'
 
 const EMPTY: never[] = []
 
@@ -15,10 +15,11 @@ export default function ChannelPage() {
 	const { channelId = '' } = useParams<{ channelId: string }>()
 	const { loadChannel, loadOlder, postMessage, enterChannel } = useChatActions()
 	const user = useChatState((s) => s.user)
-	const bot = useChatState((s) => s.bot)
+	const bots = useChatState((s) => s.bots)
 	const channel = useChatState((s) => s.channels.find((c) => c.id === channelId))
 	const data = useChatState((s) => s.channelData[channelId])
 	const channelsById = useChannelsById()
+	const botNamesByUserId = useBotNamesByUserId()
 	const base = useTabBase()
 	const isTop = useIsTopPage()
 	const messages = data?.messages ?? EMPTY
@@ -44,9 +45,11 @@ export default function ChannelPage() {
 		onLoadOlder: () => void loadOlder(channelId)
 	})
 
-	const title = channelTitle(channel, bot) || '読み込み中'
+	const title = channelTitle(channel, bots) || '読み込み中'
 	const isDm = Boolean(channel?.is_im)
-	const placeholder = isDm ? `${channel?.name || bot.name} へのメッセージ` : `${title} へのメッセージ`
+	const dmBot = isDm ? bots.find((b) => b.user_id === channel?.dm_bot_user_id) : undefined
+	const dmBotName = dmBot ? botDisplayName(dmBot) : channel?.name || 'bot'
+	const placeholder = isDm ? `${dmBotName} へのメッセージ` : `${title} へのメッセージ`
 
 	const handleSend = async (text: string) => {
 		setSendError(null)
@@ -60,7 +63,7 @@ export default function ChannelPage() {
 		<Page
 			className="chat-page"
 			title={title}
-			subtitle={isDm ? (bot.online ? 'オンライン' : 'オフライン') : channel?.topic}
+			subtitle={isDm ? (dmBot ? (dmBot.online ? 'オンライン' : 'オフライン') : undefined) : channel?.topic}
 			start={<BackButton />}
 			scrollRef={scrollRef}
 			onScroll={handleScroll}
@@ -69,7 +72,7 @@ export default function ChannelPage() {
 					placeholder={placeholder}
 					onSend={handleSend}
 					error={sendError}
-					notice={isDm && !bot.online ? `${bot.name} はオフライン。送ったメッセージは残るが、すぐには返事が来ない。` : null}
+					notice={isDm && dmBot && !dmBot.online ? `${dmBotName} はオフライン。送ったメッセージは残るが、すぐには返事が来ない。` : null}
 				/>
 			}
 		>
@@ -80,7 +83,7 @@ export default function ChannelPage() {
 						<div className="channel-intro">
 							<div className="channel-intro-title">{title}</div>
 							<div className="channel-intro-text">
-								{isDm ? `${channel.name || bot.name} とのダイレクトメッセージの始まり` : `${title} チャンネルの始まり`}
+								{isDm ? `${dmBotName} とのダイレクトメッセージの始まり` : `${title} チャンネルの始まり`}
 							</div>
 						</div>
 					)}
@@ -99,7 +102,7 @@ export default function ChannelPage() {
 				) : messages.length === 0 ? (
 					<EmptyState>
 						{isDm
-							? `まだメッセージはない。${channel?.name || bot.name} に話しかけてみよう。`
+							? `まだメッセージはない。${dmBotName} に話しかけてみよう。`
 							: 'まだメッセージはない。通知が届くとここに並ぶ。'}
 					</EmptyState>
 				) : (
@@ -107,8 +110,7 @@ export default function ChannelPage() {
 						messages={messages}
 						currentUserId={user?.id ?? ''}
 						currentUserName={user?.display_name ?? ''}
-						botUserId={bot.user_id}
-						botName={bot.name}
+						botNamesByUserId={botNamesByUserId}
 						channelsById={channelsById}
 						threadLinkFor={(m) => threadPath(base, channelId, m.ts)}
 					/>

@@ -137,13 +137,18 @@ func newContractEnv(t *testing.T) *contractEnv {
 		CookieSigningKey:  strings.Repeat("s", 32),
 		SPIFFEJWKSURL:     jwksSrv.URL,
 		SPIFFEJWTAudience: "monitoring-pwa",
-		BotUsers: []config.BotUserConfig{
+		SlackApps: []config.SlackAppConfig{
 			{
-				Sub:       "spiffe://nuage/host/atelier/bot",
-				UserID:    "U01BOT",
-				BotID:     "B01BOT",
-				Name:      "nuage-bot",
-				IsDefault: true,
+				ID:   "A01NUAGE",
+				Name: "nuage-bot",
+				Auth: config.SlackAppAuthConfig{
+					SPIFFEID: "spiffe://nuage/host/atelier/bot",
+				},
+				BotUser: config.SlackAppBotUserEntry{
+					UserID:      "U01BOT",
+					BotID:       "B01BOT",
+					DisplayName: "nuage-bot",
+				},
 			},
 		},
 		Users: []config.UserConfig{
@@ -153,13 +158,13 @@ func newContractEnv(t *testing.T) *contractEnv {
 	}
 
 	users := toDomainUsers(cfg.Users)
-	bots := toDomainBots(cfg.BotUsers)
+	bots := toDomainBots(cfg.SlackApps)
 	db, err := sqlite.InitDB(filepath.Join(t.TempDir(), "contract.db"))
 	if err != nil {
 		t.Fatalf("InitDB failed: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	if err := db.EnsureUserChannels(users); err != nil {
+	if err := db.EnsureUserChannels(users, bots); err != nil {
 		t.Fatalf("EnsureUserChannels failed: %v", err)
 	}
 
@@ -535,7 +540,7 @@ func TestContractHumanAPI(t *testing.T) {
 
 	// 6. Post root message & thread reply in C05GENERAL
 	st, _, raw = doJSONReq(t, http.MethodPost, base+"/api/channels/C05GENERAL/messages", aliceCookie, nil, map[string]string{
-		"text": "hello @bot check status",
+		"text": "hello @nuage-bot check status",
 	})
 	results["post_message"] = toSnapshot(st, raw)
 	var postRes struct {
@@ -805,9 +810,9 @@ func TestContractSlackAndSocketMode(t *testing.T) {
 	results["users_info_system"] = callSlack("users.info", env.botJWT, map[string]string{"user": "U00SYSTEM"})
 	results["users_info_not_found"] = callSlack("users.info", env.botJWT, map[string]string{"user": "U99MISSING"})
 
-	// 4. Human posts @bot mention in C05GENERAL -> SSE + Socket Mode message & app_mention
+	// 4. Human posts @nuage-bot mention in C05GENERAL -> SSE + Socket Mode message & app_mention
 	st, _, raw := doJSONReq(t, http.MethodPost, base+"/api/channels/C05GENERAL/messages", aliceCookie, nil, map[string]string{
-		"text": "@bot status please",
+		"text": "@nuage-bot status please",
 	})
 	results["human_mention_post"] = toSnapshot(st, raw)
 	results["human_mention_sse_alice"] = aliceSSE.next(t)
@@ -865,7 +870,7 @@ func TestContractSlackAndSocketMode(t *testing.T) {
 
 	// DM post to Alice: only Alice's SSE receives it, only Alice receives Push
 	dmSnap := callSlack("chat.postMessage", env.botJWT, map[string]interface{}{
-		"channel": "D01ALICE",
+		"channel": domain.DMChannelID("U01ALICE", "U01BOT"),
 		"text":    "private for alice",
 	})
 	results["chat_postMessage_dm"] = dmSnap
@@ -939,21 +944,22 @@ func TestContractErrorPaths(t *testing.T) {
 	results["auth_login_invalid_json"] = toSnapshot(st, raw)
 
 	// /api/channels/:id/* 404 / 403 / 400
+	bobDMID := domain.DMChannelID("U02BOB", "U01BOT")
 	st, _, raw = doJSONReq(t, http.MethodGet, base+"/api/channels/C99UNKNOWN/messages", aliceCookie, nil, nil)
 	results["list_messages_404"] = toSnapshot(st, raw)
-	st, _, raw = doJSONReq(t, http.MethodGet, base+"/api/channels/D02BOB/messages", aliceCookie, nil, nil)
+	st, _, raw = doJSONReq(t, http.MethodGet, base+"/api/channels/"+bobDMID+"/messages", aliceCookie, nil, nil)
 	results["list_messages_403_dm"] = toSnapshot(st, raw)
 
 	st, _, raw = doJSONReq(t, http.MethodGet, base+"/api/channels/C99UNKNOWN/threads/1", aliceCookie, nil, nil)
 	results["get_thread_404_channel"] = toSnapshot(st, raw)
 	st, _, raw = doJSONReq(t, http.MethodGet, base+"/api/channels/C05GENERAL/threads/9999999999.000001", aliceCookie, nil, nil)
 	results["get_thread_404_thread"] = toSnapshot(st, raw)
-	st, _, raw = doJSONReq(t, http.MethodGet, base+"/api/channels/D02BOB/threads/1", aliceCookie, nil, nil)
+	st, _, raw = doJSONReq(t, http.MethodGet, base+"/api/channels/"+bobDMID+"/threads/1", aliceCookie, nil, nil)
 	results["get_thread_403_dm"] = toSnapshot(st, raw)
 
 	st, _, raw = doJSONReq(t, http.MethodPost, base+"/api/channels/C99UNKNOWN/messages", aliceCookie, nil, `{invalid`)
 	results["post_message_404_before_bind"] = toSnapshot(st, raw)
-	st, _, raw = doJSONReq(t, http.MethodPost, base+"/api/channels/D02BOB/messages", aliceCookie, nil, `{invalid`)
+	st, _, raw = doJSONReq(t, http.MethodPost, base+"/api/channels/"+bobDMID+"/messages", aliceCookie, nil, `{invalid`)
 	results["post_message_403_before_bind"] = toSnapshot(st, raw)
 	st, _, raw = doJSONReq(t, http.MethodPost, base+"/api/channels/C05GENERAL/messages", aliceCookie, nil, `{invalid`)
 	results["post_message_400_invalid_json"] = toSnapshot(st, raw)
@@ -967,7 +973,7 @@ func TestContractErrorPaths(t *testing.T) {
 
 	st, _, raw = doJSONReq(t, http.MethodPost, base+"/api/channels/C99UNKNOWN/read", aliceCookie, nil, map[string]string{})
 	results["mark_read_404"] = toSnapshot(st, raw)
-	st, _, raw = doJSONReq(t, http.MethodPost, base+"/api/channels/D02BOB/read", aliceCookie, nil, map[string]string{})
+	st, _, raw = doJSONReq(t, http.MethodPost, base+"/api/channels/"+bobDMID+"/read", aliceCookie, nil, map[string]string{})
 	results["mark_read_403_dm"] = toSnapshot(st, raw)
 
 	// /api/activity before whitespace trimming

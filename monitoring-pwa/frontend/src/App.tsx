@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { AppShell, EmptyState, LoadingState, Page, SplitView, TabbedStacks, ToastProvider, useIsWide, type TabDefinition } from '@nuage/ui'
 import { Bell, Home, Settings } from 'lucide-react'
 import { BrowserRouter, Navigate, useLocation, useNavigate, useParams, useRoutes } from 'react-router-dom'
+import BotStatusList from './components/BotStatusList'
 import ChannelNav from './components/ChannelNav'
 import { useChannelSearch } from './hooks/useChannelSearch'
 import { useFiringCount } from './hooks/useFiringCount'
@@ -85,18 +86,18 @@ function MobileLayout({ firingCount }: { firingCount: number }) {
 
 /** PC・タブレットの左サイドバー。検索状態と一覧ストアの購読をここに閉じ込め、main / aside の不要な再描画を防ぐ */
 function WideSidebar({ activePath, firingCount }: { activePath: string; firingCount: number }) {
-	const bot = useChatState((s) => s.bot)
+	const bots = useChatState((s) => s.bots)
 	const channels = useChatState((s) => s.channels)
 	const bootstrapLoaded = useChatState((s) => s.bootstrapLoaded)
 	const search = useChannelSearch()
 	return (
 		<Page
 			title={<span className="app-title-tap">Nuage Notify</span>}
-			subtitle={`${bot.name}: ${bot.online ? 'オンライン' : 'オフライン'}`}
+			subtitle={bots.length > 0 ? <BotStatusList bots={bots} /> : undefined}
 		>
 			<ChannelNav
 				channels={channels}
-				bot={bot}
+				bots={bots}
 				channelsLoading={!bootstrapLoaded}
 				query={search.query}
 				onQueryChange={search.setQuery}

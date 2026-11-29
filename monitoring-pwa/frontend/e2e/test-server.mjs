@@ -47,7 +47,7 @@ function makeMessages(startIdx, endIdx, channelId = 'C01GENERAL') {
 }
 
 const allGeneralMessages = makeMessages(1, 80, 'C01GENERAL')
-const dmMessages = makeMessages(1, 12, 'D01BOT')
+const dmMessages = makeMessages(1, 12, 'D01TEST-U01BOT')
 
 function makeThreadReplies(parentTs, channelId = 'C01GENERAL') {
 	const replies = []
@@ -191,7 +191,10 @@ const server = http.createServer(async (req, res) => {
 		if (pathname === '/api/bootstrap') {
 			sendJson(res, 200, {
 				user: { id: 'U01TEST', name: 'admin', display_name: 'Admin' },
-				bot: { id: 'B01BOT', user_id: 'U01BOT', name: 'nuage-bot', online: true },
+				bots: [
+					{ id: 'B01BOT', user_id: 'U01BOT', name: 'nuage-bot', display_name: 'nuage-bot', online: true },
+					{ id: 'B02ECHOBOT', user_id: 'U02ECHOBOT', name: 'echo-bot', display_name: 'Echo Bot', online: false }
+				],
 				channels: [
 					{
 						id: 'C01ALERTS',
@@ -211,11 +214,22 @@ const server = http.createServer(async (req, res) => {
 						unread_count: 2
 					},
 					{
-						id: 'D01BOT',
-						name: 'nuage-bot',
+						id: 'D01TEST-U01BOT',
+						name: 'dm-admin-nuage-bot',
 						is_channel: false,
 						is_im: true,
 						dm_user_id: 'U01TEST',
+						dm_bot_user_id: 'U01BOT',
+						created_at: '2026-11-01T00:00:00Z',
+						unread_count: 0
+					},
+					{
+						id: 'D01TEST-U02ECHOBOT',
+						name: 'dm-admin-echo-bot',
+						is_channel: false,
+						is_im: true,
+						dm_user_id: 'U01TEST',
+						dm_bot_user_id: 'U02ECHOBOT',
 						created_at: '2026-11-01T00:00:00Z',
 						unread_count: 0
 					}
@@ -264,8 +278,12 @@ const server = http.createServer(async (req, res) => {
 				sendJson(res, 200, { messages: before ? [] : alertMessages, has_more: false })
 				return
 			}
-			if (channelId === 'D01BOT') {
+			if (channelId === 'D01TEST-U01BOT') {
 				sendJson(res, 200, { messages: before ? [] : dmMessages, has_more: false })
+				return
+			}
+			if (channelId === 'D01TEST-U02ECHOBOT') {
+				sendJson(res, 200, { messages: [], has_more: false })
 				return
 			}
 			if (before) {

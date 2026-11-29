@@ -41,12 +41,15 @@
   },
   "bootstrap": {
     "body": {
-      "bot": {
-        "id": "B01BOT",
-        "name": "nuage-bot",
-        "online": false,
-        "user_id": "U01BOT"
-      },
+      "bots": [
+        {
+          "display_name": "nuage-bot",
+          "id": "B01BOT",
+          "name": "nuage-bot",
+          "online": false,
+          "user_id": "U01BOT"
+        }
+      ],
       "channels": [
         {
           "created_at": "\u003cTIME\u003e",
@@ -100,11 +103,12 @@
         },
         {
           "created_at": "\u003cTIME\u003e",
+          "dm_bot_user_id": "U01BOT",
           "dm_user_id": "U01ALICE",
-          "id": "D01ALICE",
+          "id": "D01ALICE-U01BOT",
           "is_channel": false,
           "is_im": true,
-          "name": "dm-alice",
+          "name": "dm-alice-nuage-bot",
           "purpose": "Alice と nuage-bot のダイレクトメッセージ",
           "topic": "Alice と nuage-bot のダイレクトメッセージ",
           "unread_count": 0
@@ -172,11 +176,12 @@
       },
       {
         "created_at": "\u003cTIME\u003e",
+        "dm_bot_user_id": "U01BOT",
         "dm_user_id": "U01ALICE",
-        "id": "D01ALICE",
+        "id": "D01ALICE-U01BOT",
         "is_channel": false,
         "is_im": true,
-        "name": "dm-alice",
+        "name": "dm-alice-nuage-bot",
         "purpose": "Alice と nuage-bot のダイレクトメッセージ",
         "topic": "Alice と nuage-bot のダイレクトメッセージ",
         "unread_count": 0

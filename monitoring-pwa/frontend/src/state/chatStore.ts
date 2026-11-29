@@ -28,7 +28,7 @@ export interface PostResult {
 export interface ChatState {
 	authState: AuthState
 	user: AuthUser | null
-	bot: BotInfo
+	bots: BotInfo[]
 	channels: Channel[]
 	bootstrapLoaded: boolean
 	channelData: Record<string, ChannelData>
@@ -86,8 +86,6 @@ export interface ChatContextValue {
 	actions: ChatActions
 }
 
-export const DEFAULT_BOT: BotInfo = { id: 'B01BOT', user_id: 'U01BOT', name: 'nuage-bot', online: false }
-
 export const ChatContext = createContext<ChatContextValue | null>(null)
 
 export const threadKey = (channelId: string, threadTs: string) => `${channelId}:${threadTs}`
@@ -109,8 +107,15 @@ export function useChatActions(): ChatActions {
 	return useChatContext().actions
 }
 
-export function channelTitle(channel: Channel | undefined, bot: BotInfo): string {
+export function botDisplayName(bot: BotInfo): string {
+	return bot.display_name || bot.name
+}
+
+export function channelTitle(channel: Channel | undefined, bots: BotInfo[]): string {
 	if (!channel) return ''
-	if (channel.is_im) return channel.name || bot.name
+	if (channel.is_im) {
+		const targetBot = bots.find((b) => b.user_id === channel.dm_bot_user_id)
+		return targetBot ? botDisplayName(targetBot) : channel.name
+	}
 	return `# ${channel.name}`
 }

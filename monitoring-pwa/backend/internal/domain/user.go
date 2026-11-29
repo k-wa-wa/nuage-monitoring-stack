@@ -4,15 +4,10 @@ import "strings"
 
 const (
 	TeamID = "T01NUAGE"
-	AppID  = "A01NUAGE"
 
 	SystemBotID     = "B00SYSTEM"
 	SystemBotUserID = "U00SYSTEM"
 	SystemBotName   = "nuage-notify"
-
-	SlackBotID     = "B01BOT"
-	SlackBotUserID = "U01BOT"
-	SlackBotName   = "nuage-bot"
 )
 
 // User は認証・チャット・Slack 互換 API で共通して扱う人間ユーザーである。

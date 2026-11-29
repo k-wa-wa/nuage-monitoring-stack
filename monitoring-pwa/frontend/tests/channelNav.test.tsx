@@ -3,8 +3,12 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import ChannelNav from '../src/components/ChannelNav'
+import type { BotInfo, Channel } from '../src/types/chat'
 
-const BOT = { id: 'B01BOT', user_id: 'U01BOT', name: 'nuage-bot', online: true }
+const BOTS: BotInfo[] = [
+	{ id: 'B01BOT', user_id: 'U01BOT', name: 'nuage-bot', display_name: 'nuage-bot', online: true },
+	{ id: 'B02ECHOBOT', user_id: 'U02ECHOBOT', name: 'echo-bot', display_name: 'Echo Bot', online: false }
+]
 
 function renderNav(props: Partial<Parameters<typeof ChannelNav>[0]>) {
 	return renderToStaticMarkup(
@@ -13,7 +17,7 @@ function renderNav(props: Partial<Parameters<typeof ChannelNav>[0]>) {
 			null,
 			createElement(ChannelNav, {
 				channels: [],
-				bot: BOT,
+				bots: BOTS,
 				channelsLoading: false,
 				query: '',
 				onQueryChange: () => {},
@@ -28,7 +32,7 @@ function renderNav(props: Partial<Parameters<typeof ChannelNav>[0]>) {
 	)
 }
 
-describe('ChannelNav のローディング・空表示', () => {
+describe('ChannelNav のローディング・空表示・マルチbot DM', () => {
 	test('channelsLoading 中は「チャンネルはまだない」「DM はまだない」を出さずローディング表示になる', () => {
 		const html = renderNav({ channels: [], channelsLoading: true })
 		expect(html).not.toContain('チャンネルはまだない')
@@ -37,11 +41,45 @@ describe('ChannelNav のローディング・空表示', () => {
 		expect(html).toContain('nui-skeleton')
 	})
 
-	test('channelsLoading 完了後で 0 件のときだけ空メッセージを出す', () => {
-		const html = renderNav({ channels: [], channelsLoading: false })
+	test('channelsLoading 完了後で bot 0 件のときはダイレクトメッセージ欄を出さない', () => {
+		const html = renderNav({ channels: [], bots: [], channelsLoading: false })
 		expect(html).toContain('チャンネルはまだない')
-		expect(html).toContain('DM はまだない')
+		expect(html).not.toContain('ダイレクトメッセージ')
+		expect(html).not.toContain('DM はまだない')
 		expect(html).not.toContain('読み込み中…')
+	})
+
+	test('各 bot ごとの DM と個別のオンライン/オフライン状態を表示する', () => {
+		const channels: Channel[] = [
+			{
+				id: 'D01ALICE-U01BOT',
+				name: 'dm-alice-nuage-bot',
+				is_channel: false,
+				is_im: true,
+				dm_user_id: 'U01ALICE',
+				dm_bot_user_id: 'U01BOT',
+				created_at: '2026-11-29T00:00:00Z',
+				unread_count: 0
+			},
+			{
+				id: 'D01ALICE-U02ECHOBOT',
+				name: 'dm-alice-echo-bot',
+				is_channel: false,
+				is_im: true,
+				dm_user_id: 'U01ALICE',
+				dm_bot_user_id: 'U02ECHOBOT',
+				created_at: '2026-11-29T00:00:00Z',
+				unread_count: 1
+			}
+		]
+		const html = renderNav({ channels, bots: BOTS, channelsLoading: false })
+		expect(html).toContain('ダイレクトメッセージ')
+		expect(html).toContain('nuage-bot')
+		expect(html).toContain('Echo Bot')
+		expect(html).toContain('オンライン')
+		expect(html).toContain('オフライン')
+		expect(html).toContain('data-online="true"')
+		expect(html).toContain('data-online="false"')
 	})
 
 	test('検索入力直後 (デバウンス中の結果待ち) でも検索中ローディングが出る', () => {

@@ -7,8 +7,7 @@ interface MessageTimelineProps {
 	messages: ChatMessage[]
 	currentUserId: string
 	currentUserName: string
-	botUserId: string
-	botName: string
+	botNamesByUserId?: Record<string, string>
 	channelsById: Record<string, string>
 	// メッセージからスレッド画面への URL を作る。渡さなければスレッドへのリンクを出さない。
 	threadLinkFor?: (msg: ChatMessage) => string
@@ -25,8 +24,7 @@ export default function MessageTimeline({
 	messages,
 	currentUserId,
 	currentUserName,
-	botUserId,
-	botName,
+	botNamesByUserId,
 	channelsById,
 	threadLinkFor
 }: MessageTimelineProps) {
@@ -54,8 +52,7 @@ export default function MessageTimeline({
 							message={msg}
 							currentUserId={currentUserId}
 							currentUserName={currentUserName}
-							botUserId={botUserId}
-							botName={botName}
+							botNamesByUserId={botNamesByUserId}
 							channelsById={channelsById}
 							threadLink={threadLinkFor?.(msg)}
 							compact={compact}

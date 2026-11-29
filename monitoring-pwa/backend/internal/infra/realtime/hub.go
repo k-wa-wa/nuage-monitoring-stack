@@ -143,8 +143,9 @@ func (h *Hub) PublishBrowser(targetUserID string, ev domain.BrowserEvent) {
 }
 
 // PublishMessageCreated は新規メッセージを SSE と Socket Mode へ配信する。
-// message イベントは接続中の各 bot ごとに 1 本ずつ並列配信し、
-// app_mention イベントは人間投稿かつチャンネル投稿時にメンションされた bot へだけ配信する。
+// DM の場合はその DM の相手 bot (ch.DMBotUserID) へだけ message イベントを配信する。
+// パブリックチャンネルの場合は接続中の各 bot ごとに 1 本ずつ並列配信し、
+// 人間投稿時にメンションされた bot へだけ app_mention イベントを配信する。
 func (h *Hub) PublishMessageCreated(ch domain.Channel, msg domain.Message) bool {
 	msgCopy := msg
 	h.PublishBrowser(ch.DMUserID, domain.BrowserEvent{
@@ -152,6 +153,13 @@ func (h *Hub) PublishMessageCreated(ch domain.Channel, msg domain.Message) bool 
 		ChannelID: ch.ID,
 		Message:   &msgCopy,
 	})
+
+	if ch.IsIM {
+		if ch.DMBotUserID == "" {
+			return false
+		}
+		return h.sendEventToBots(buildSocketEvent("message", ch, msg), []string{ch.DMBotUserID})
+	}
 
 	delivered := h.sendEventToBots(buildSocketEvent("message", ch, msg), nil)
 	if msg.BotID == "" && ch.IsChannel {
@@ -248,8 +256,15 @@ func (h *Hub) ConsumeTicket(ticket string) (domain.BotIdentity, bool) {
 	return entry.bot, true
 }
 
-// IsBotOnline は Socket Mode で 1 本以上の bot 接続がアクティブかを返す。
-func (h *Hub) IsBotOnline() bool {
+// IsBotOnline は指定された bot (user_id) の Socket Mode 接続が 1 本以上アクティブかを返す。
+func (h *Hub) IsBotOnline(botUserID string) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.countBotConnsLocked(botUserID) > 0
+}
+
+// IsAnyBotOnline は Socket Mode で 1 本以上の bot 接続がアクティブかを返す。
+func (h *Hub) IsAnyBotOnline() bool {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	return len(h.socketConns) > 0
@@ -275,7 +290,7 @@ func (h *Hub) RegisterSocket(bot domain.BotIdentity, sess usecase.SocketSession)
 	sc := &socketConn{id: id, bot: bot, sess: sess}
 
 	h.mu.Lock()
-	wasOnline := len(h.socketConns) > 0
+	wasBotOnline := h.countBotConnsLocked(bot.UserID) > 0
 	h.socketConns[id] = sc
 	numConns := h.countBotConnsLocked(bot.UserID)
 	h.mu.Unlock()
@@ -290,7 +305,7 @@ func (h *Hub) RegisterSocket(bot domain.BotIdentity, sess usecase.SocketSession)
 			"approximate_connection_time": 1800,
 		},
 		"connection_info": map[string]interface{}{
-			"app_id": domain.AppID,
+			"app_id": bot.AppID,
 		},
 	}
 	if err := sc.sess.SendJSON(hello); err != nil {
@@ -300,11 +315,15 @@ func (h *Hub) RegisterSocket(bot domain.BotIdentity, sess usecase.SocketSession)
 		return 0, nil, err
 	}
 
-	if !wasOnline {
-		online := true
+	if !wasBotOnline {
 		h.PublishBrowser("", domain.BrowserEvent{
-			Type:      domain.BrowserEventBotStatus,
-			BotOnline: &online,
+			Type: domain.BrowserEventBotStatus,
+			BotStatus: &domain.BotStatusEvent{
+				BotID:  bot.BotID,
+				UserID: bot.UserID,
+				Name:   bot.Name,
+				Online: true,
+			},
 		})
 	}
 
@@ -317,14 +336,18 @@ func (h *Hub) RegisterSocket(bot domain.BotIdentity, sess usecase.SocketSession)
 				close(pa.ch)
 			}
 		}
-		nowOnline := len(h.socketConns) > 0
+		nowBotOnline := h.countBotConnsLocked(bot.UserID) > 0
 		h.mu.Unlock()
 
-		if !nowOnline {
-			online := false
+		if !nowBotOnline {
 			h.PublishBrowser("", domain.BrowserEvent{
-				Type:      domain.BrowserEventBotStatus,
-				BotOnline: &online,
+				Type: domain.BrowserEventBotStatus,
+				BotStatus: &domain.BotStatusEvent{
+					BotID:  bot.BotID,
+					UserID: bot.UserID,
+					Name:   bot.Name,
+					Online: false,
+				},
 			})
 		}
 	}
@@ -420,23 +443,23 @@ func (h *Hub) sendEventToBots(event map[string]interface{}, targetUserIDs []stri
 func (h *Hub) sendToOneConnInGroup(conns []*socketConn, start int, event map[string]interface{}) bool {
 	envID := randomID("env")
 	eventID := randomID("Ev")
-	envelope := SocketEnvelope{
-		EnvelopeID:             envID,
-		Type:                   "events_api",
-		AcceptsResponsePayload: false,
-		Payload: map[string]interface{}{
-			"token":      "nuage-socket-mode",
-			"team_id":    domain.TeamID,
-			"api_app_id": domain.AppID,
-			"type":       "event_callback",
-			"event_id":   eventID,
-			"event_time": h.nowFunc().Unix(),
-			"event":      event,
-		},
-	}
 
 	for i := 0; i < len(conns); i++ {
 		sc := conns[(start+i)%len(conns)]
+		envelope := SocketEnvelope{
+			EnvelopeID:             envID,
+			Type:                   "events_api",
+			AcceptsResponsePayload: false,
+			Payload: map[string]interface{}{
+				"token":      "nuage-socket-mode",
+				"team_id":    domain.TeamID,
+				"api_app_id": sc.bot.AppID,
+				"type":       "event_callback",
+				"event_id":   eventID,
+				"event_time": h.nowFunc().Unix(),
+				"event":      event,
+			},
+		}
 		ackCh := make(chan struct{})
 		h.mu.Lock()
 		h.pendingAcks[envID] = pendingAck{

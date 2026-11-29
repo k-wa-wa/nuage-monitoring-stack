@@ -305,11 +305,33 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		await expect(page.locator('.nui-empty').filter({ visible: true })).toContainText('まだメッセージはない')
 	})
 
-	test('DM はホームのチャンネルの下に並ぶ', async ({ page }) => {
+	test('DM はホームのチャンネルの下に並び、複数 bot の状態が個別に反映される', async ({ page, request }) => {
 		await login(page)
 		await expect(page.locator('.nui-list-title').filter({ hasText: 'ダイレクトメッセージ' })).toBeVisible()
+		await expect(channelItem(page, 'nuage-bot')).toContainText('オンライン')
+		await expect(channelItem(page, 'Echo Bot')).toContainText('オフライン')
+
+		await channelItem(page, 'Echo Bot').click()
+		await expect(page).toHaveURL(/\/channels\/D01TEST-U02ECHOBOT$/)
+		await expect(page.getByText('Echo Bot はオフライン。送ったメッセージは残るが、すぐには返事が来ない。')).toBeVisible()
+
+		await request.post('/__test/sse', {
+			data: {
+				event: 'bot_status',
+				data: {
+					type: 'bot_status',
+					payload: { bot_id: 'B02ECHOBOT', user_id: 'U02ECHOBOT', name: 'echo-bot', online: true }
+				}
+			}
+		})
+		await expect(page.locator('.nui-toolbar-title-sub').filter({ visible: true }).last()).toHaveText('オンライン')
+		await expect(page.getByText('Echo Bot はオフライン。送ったメッセージは残るが、すぐには返事が来ない。')).toHaveCount(0)
+
+		await backButton(page).click()
+		await settle(page)
+		await expect(channelItem(page, 'Echo Bot')).toContainText('オンライン')
 		await channelItem(page, 'nuage-bot').click()
-		await expect(page).toHaveURL(/\/channels\/D01BOT$/)
+		await expect(page).toHaveURL(/\/channels\/D01TEST-U01BOT$/)
 	})
 
 	test('設定のログアウトは確認してから行う', async ({ page }) => {

@@ -3,8 +3,7 @@ import type { Schema } from 'hast-util-sanitize'
 import { sanitizeExternalUrl } from './url'
 
 export interface SlackFormatOptions {
-	botUserId?: string
-	botName?: string
+	botNamesByUserId?: Record<string, string>
 	channelsById?: Record<string, string>
 }
 
@@ -31,9 +30,7 @@ function replaceSlackAngleTokensOutsideCode(
 		if (mentionMatch) {
 			const uid = mentionMatch[1]
 			const label = mentionMatch[2]
-			const resolved =
-				label ||
-				(opts?.botUserId && uid === opts.botUserId ? opts.botName || 'nuage-bot' : uid)
+			const resolved = label || opts?.botNamesByUserId?.[uid] || uid
 			return `<span class="slack-mention">@${escapeHtml(resolved)}</span>`
 		}
 

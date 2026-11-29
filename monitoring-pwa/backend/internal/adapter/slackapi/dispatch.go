@@ -81,13 +81,13 @@ func (h *Handler) dispatchBotMethod(c echo.Context, method, token string, params
 	case "auth.test":
 		return h.authTest(c, bot)
 	case "conversations.list":
-		return h.conversationsList(c, params)
+		return h.conversationsList(c, bot, params)
 	case "conversations.info":
-		return h.conversationsInfo(c, params)
+		return h.conversationsInfo(c, bot, params)
 	case "conversations.history":
-		return h.conversationsHistory(c, params)
+		return h.conversationsHistory(c, bot, params)
 	case "conversations.replies":
-		return h.conversationsReplies(c, params)
+		return h.conversationsReplies(c, bot, params)
 	case "chat.postMessage":
 		return h.chatPostMessage(c, bot, params)
 	case "chat.update":
@@ -116,7 +116,7 @@ func (h *Handler) authTest(c echo.Context, bot domain.BotIdentity) error {
 	})
 }
 
-func (h *Handler) conversationsList(c echo.Context, params map[string]interface{}) error {
+func (h *Handler) conversationsList(c echo.Context, bot domain.BotIdentity, params map[string]interface{}) error {
 	typesParam := paramString(params, "types")
 	if typesParam == "" {
 		typesParam = "public_channel"
@@ -132,7 +132,7 @@ func (h *Handler) conversationsList(c echo.Context, params map[string]interface{
 		}
 	}
 
-	channels, err := h.chatUC.ListAllChannels(includePublic, includeIM)
+	channels, err := h.chatUC.ListAllChannelsForBot(bot.UserID, includePublic, includeIM)
 	if err != nil {
 		return slackErr(c, "internal_error")
 	}
@@ -156,14 +156,14 @@ func (h *Handler) conversationsList(c echo.Context, params map[string]interface{
 	})
 }
 
-func (h *Handler) conversationsInfo(c echo.Context, params map[string]interface{}) error {
+func (h *Handler) conversationsInfo(c echo.Context, bot domain.BotIdentity, params map[string]interface{}) error {
 	chID := paramString(params, "channel")
 	if chID == "" {
 		return slackErr(c, "channel_not_found")
 	}
-	ch, err := h.chatUC.GetChannel(chID)
+	ch, err := h.chatUC.AuthorizeBotChannel(bot, chID)
 	if err != nil {
-		if errors.Is(err, usecase.ErrChannelNotFound) {
+		if errors.Is(err, usecase.ErrChannelNotFound) || errors.Is(err, usecase.ErrForbidden) {
 			return slackErr(c, "channel_not_found")
 		}
 		return slackErr(c, "internal_error")
@@ -173,7 +173,7 @@ func (h *Handler) conversationsInfo(c echo.Context, params map[string]interface{
 	})
 }
 
-func (h *Handler) conversationsHistory(c echo.Context, params map[string]interface{}) error {
+func (h *Handler) conversationsHistory(c echo.Context, bot domain.BotIdentity, params map[string]interface{}) error {
 	chID := paramString(params, "channel")
 	if chID == "" {
 		return slackErr(c, "channel_not_found")
@@ -187,9 +187,9 @@ func (h *Handler) conversationsHistory(c echo.Context, params map[string]interfa
 	latest := paramString(params, "latest")
 	inclusive := paramBool(params, "inclusive")
 
-	msgs, hasMore, err := h.chatUC.ListMessagesDesc(chID, oldest, latest, inclusive, limit)
+	msgs, hasMore, err := h.chatUC.ListMessagesDescForBot(bot, chID, oldest, latest, inclusive, limit)
 	if err != nil {
-		if errors.Is(err, usecase.ErrChannelNotFound) {
+		if errors.Is(err, usecase.ErrChannelNotFound) || errors.Is(err, usecase.ErrForbidden) {
 			return slackErr(c, "channel_not_found")
 		}
 		return slackErr(c, "internal_error")
@@ -207,15 +207,18 @@ func (h *Handler) conversationsHistory(c echo.Context, params map[string]interfa
 	})
 }
 
-func (h *Handler) conversationsReplies(c echo.Context, params map[string]interface{}) error {
+func (h *Handler) conversationsReplies(c echo.Context, bot domain.BotIdentity, params map[string]interface{}) error {
 	chID := paramString(params, "channel")
 	ts := paramString(params, "ts")
 	if chID == "" || ts == "" {
 		return slackErr(c, "thread_not_found")
 	}
 
-	parent, replies, err := h.chatUC.GetThread(chID, ts)
+	parent, replies, err := h.chatUC.GetThreadForBot(bot, chID, ts)
 	if err != nil {
+		if errors.Is(err, usecase.ErrChannelNotFound) || errors.Is(err, usecase.ErrForbidden) {
+			return slackErr(c, "channel_not_found")
+		}
 		if errors.Is(err, usecase.ErrNotFound) {
 			return slackErr(c, "thread_not_found")
 		}
@@ -252,8 +255,8 @@ func (h *Handler) chatPostMessage(c echo.Context, bot domain.BotIdentity, params
 	if chID == "" {
 		return slackErr(c, "channel_not_found")
 	}
-	if _, err := h.chatUC.GetChannel(chID); err != nil {
-		if errors.Is(err, usecase.ErrChannelNotFound) {
+	if _, err := h.chatUC.AuthorizeBotChannel(bot, chID); err != nil {
+		if errors.Is(err, usecase.ErrChannelNotFound) || errors.Is(err, usecase.ErrForbidden) {
 			return slackErr(c, "channel_not_found")
 		}
 		return slackErr(c, "internal_error")
@@ -270,7 +273,7 @@ func (h *Handler) chatPostMessage(c echo.Context, bot domain.BotIdentity, params
 	msg, err := h.chatUC.PostBotMessage(c.Request().Context(), bot, chID, threadTS, username, text, blocksJSON)
 	if err != nil {
 		switch {
-		case errors.Is(err, usecase.ErrChannelNotFound):
+		case errors.Is(err, usecase.ErrChannelNotFound), errors.Is(err, usecase.ErrForbidden):
 			return slackErr(c, "channel_not_found")
 		case errors.Is(err, usecase.ErrThreadNotFound):
 			return slackErr(c, "thread_not_found")
@@ -294,8 +297,8 @@ func (h *Handler) chatUpdate(c echo.Context, bot domain.BotIdentity, params map[
 		return slackErr(c, "message_not_found")
 	}
 
-	if _, err := h.chatUC.GetChannel(chID); err != nil {
-		if errors.Is(err, usecase.ErrChannelNotFound) {
+	if _, err := h.chatUC.AuthorizeBotChannel(bot, chID); err != nil {
+		if errors.Is(err, usecase.ErrChannelNotFound) || errors.Is(err, usecase.ErrForbidden) {
 			return slackErr(c, "channel_not_found")
 		}
 		return slackErr(c, "internal_error")
@@ -309,7 +312,7 @@ func (h *Handler) chatUpdate(c echo.Context, bot domain.BotIdentity, params map[
 	updated, err := h.chatUC.UpdateBotMessage(c.Request().Context(), bot, chID, ts, text, blocksJSON)
 	if err != nil {
 		switch {
-		case errors.Is(err, usecase.ErrChannelNotFound):
+		case errors.Is(err, usecase.ErrChannelNotFound), errors.Is(err, usecase.ErrForbidden):
 			return slackErr(c, "channel_not_found")
 		case errors.Is(err, usecase.ErrNotFound):
 			return slackErr(c, "message_not_found")
@@ -336,13 +339,13 @@ func (h *Handler) usersInfo(c echo.Context, params map[string]interface{}) error
 
 	if userID == domain.SystemBotUserID {
 		return slackOK(c, map[string]interface{}{
-			"user": formatBotUserInfo(domain.SystemBotUserID, domain.SystemBotName),
+			"user": formatBotUserInfo(domain.SystemBotUserID, domain.SystemBotName, domain.SystemBotName),
 		})
 	}
 
 	if bot, ok := h.socketUC.FindBotByUserID(userID); ok {
 		return slackOK(c, map[string]interface{}{
-			"user": formatBotUserInfo(bot.UserID, bot.Name),
+			"user": formatBotUserInfo(bot.UserID, bot.Name, bot.EffectiveDisplayName()),
 		})
 	}
 
@@ -365,16 +368,19 @@ func (h *Handler) usersInfo(c echo.Context, params map[string]interface{}) error
 	return slackErr(c, "user_not_found")
 }
 
-func formatBotUserInfo(userID, name string) map[string]interface{} {
+func formatBotUserInfo(userID, name, displayName string) map[string]interface{} {
+	if displayName == "" {
+		displayName = name
+	}
 	return map[string]interface{}{
 		"id":        userID,
 		"team_id":   domain.TeamID,
 		"name":      name,
-		"real_name": name,
+		"real_name": displayName,
 		"is_bot":    true,
 		"profile": map[string]interface{}{
-			"display_name": name,
-			"real_name":    name,
+			"display_name": displayName,
+			"real_name":    displayName,
 		},
 	}
 }

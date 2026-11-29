@@ -26,7 +26,7 @@ var (
 
 // ChannelRepository はチャンネルと既読位置の永続化ポートである。
 type ChannelRepository interface {
-	EnsureUserChannels(users []domain.User) error
+	EnsureUserChannels(users []domain.User, bots []domain.BotIdentity) error
 	GetChannelByID(id string) (*domain.Channel, error)
 	ListChannelsForUser(userID string) ([]domain.Channel, error)
 	ListAllChannels(includePublic, includeIM bool) ([]domain.Channel, error)
@@ -82,13 +82,14 @@ type Locker interface {
 type EventPublisher interface {
 	PublishMessageCreated(ch domain.Channel, msg domain.Message) (deliveredToBot bool)
 	PublishMessageUpdated(ch domain.Channel, msg domain.Message)
-	IsBotOnline() bool
+	IsBotOnline(botUserID string) bool
+	IsAnyBotOnline() bool
 }
 
 // BrowserEventSubscriber はブラウザ向け SSE ストリームの購読ポートである。
 type BrowserEventSubscriber interface {
 	SubscribeBrowser(userID string) (<-chan domain.BrowserEvent, func())
-	IsBotOnline() bool
+	IsBotOnline(botUserID string) bool
 }
 
 // SocketSession は接続中の Socket Mode クライアントへの送信抽象である。
@@ -102,7 +103,8 @@ type SocketHub interface {
 	ConsumeTicket(ticket string) (domain.BotIdentity, bool)
 	RegisterSocket(bot domain.BotIdentity, sess SocketSession) (uint64, func(), error)
 	HandleAck(raw []byte) (string, bool)
-	IsBotOnline() bool
+	IsBotOnline(botUserID string) bool
+	IsAnyBotOnline() bool
 }
 
 // BotTokenVerifier は bot からの認証トークン (JWT-SVID) を検証し、呼び出し元の SPIFFE ID (sub) を返すポートである。

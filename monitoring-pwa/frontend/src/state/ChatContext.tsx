@@ -12,7 +12,6 @@ import type { ChatMessage } from '../types/chat'
 import {
 	ChatContext,
 	ChatStore,
-	DEFAULT_BOT,
 	threadKey,
 	type ChatContextValue,
 	type PostResult
@@ -28,7 +27,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 			new ChatStore({
 				authState: 'loading',
 				user: null,
-				bot: DEFAULT_BOT,
+				bots: [],
 				channels: [],
 				bootstrapLoaded: false,
 				channelData: {},
@@ -39,7 +38,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 	)
 	const setAuthState = useMemo(() => store.setter('authState'), [store])
 	const setUser = useMemo(() => store.setter('user'), [store])
-	const setBot = useMemo(() => store.setter('bot'), [store])
+	const setBots = useMemo(() => store.setter('bots'), [store])
 	const setChannels = useMemo(() => store.setter('channels'), [store])
 	const setBootstrapLoaded = useMemo(() => store.setter('bootstrapLoaded'), [store])
 	const setChannelData = useMemo(() => store.setter('channelData'), [store])
@@ -69,14 +68,14 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 			if (!data) return
 			setUser(data.user)
 			setChannels(data.channels || [])
-			setBot(data.bot)
+			setBots(data.bots || [])
 			setBootstrapLoaded(true)
 			setAuthState('authenticated')
 		} catch (err) {
 			console.error('Bootstrap failed:', err)
 			setAuthState((prev) => (prev === 'loading' ? 'unauthenticated' : prev))
 		}
-	}, [handleUnauthorized, setAuthState, setBot, setBootstrapLoaded, setChannels, setUser])
+	}, [handleUnauthorized, setAuthState, setBots, setBootstrapLoaded, setChannels, setUser])
 
 	useEffect(() => {
 		void reloadBootstrap()
@@ -256,7 +255,13 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 				if (!res) return { ok: false, error: 'ログインが切れた。もう一度ログインしてほしい。' }
 				if (!res.ok) return { ok: false, error: `送信に失敗した (HTTP ${res.status})。` }
 				const data: PostMessageResponse = await res.json()
-				setBot((prev) => ({ ...prev, online: data.bot_online }))
+				const targetChannel = store.get().channels.find((ch) => ch.id === channelId)
+				if (targetChannel?.is_im && targetChannel.dm_bot_user_id) {
+					const dmBotUserID = targetChannel.dm_bot_user_id
+					setBots((prev) =>
+						prev.map((b) => (b.user_id === dmBotUserID ? { ...b, online: data.bot_online } : b))
+					)
+				}
 				const created = data.message
 				if (!created.thread_ts) {
 					setChannelData((prev) =>
@@ -283,7 +288,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 				return { ok: false, error: 'ネットワークエラーで送信できなかった。接続を確かめて再送してほしい。' }
 			}
 		},
-		[handleUnauthorized, setBot, setChannelData, setThreadData]
+		[handleUnauthorized, setBots, setChannelData, setThreadData, store]
 	)
 
 	const enterChannel = useCallback(
@@ -307,10 +312,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 			setChannelData({})
 			setThreadData({})
 			setChannels([])
+			setBots([])
 			loadedThreadsRef.current.clear()
 			handleUnauthorized()
 		}
-	}, [handleUnauthorized, setChannelData, setChannels, setThreadData])
+	}, [handleUnauthorized, setBots, setChannelData, setChannels, setThreadData])
 
 	// 再接続・復帰時に取りこぼしを埋めるため、表示中のものを読み直す
 	const resyncRef = useRef<() => void>(() => {})
@@ -344,8 +350,18 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
 		es.addEventListener('bot_status', (event: MessageEvent) => {
 			try {
-				const parsed = JSON.parse(event.data) as { payload?: { online?: boolean } }
-				setBot((prev) => ({ ...prev, online: Boolean(parsed.payload?.online) }))
+				const parsed = JSON.parse(event.data) as {
+					payload?: { bot_id?: string; user_id?: string; name?: string; online?: boolean }
+				}
+				const p = parsed.payload
+				if (!p || (!p.user_id && !p.bot_id)) return
+				setBots((prev) =>
+					prev.map((b) =>
+						(p.user_id && b.user_id === p.user_id) || (p.bot_id && b.id === p.bot_id)
+							? { ...b, online: Boolean(p.online) }
+							: b
+					)
+				)
 			} catch {
 				// 壊れたイベントは捨てる
 			}
@@ -448,7 +464,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 			window.removeEventListener('online', handleOnline)
 			es.close()
 		}
-	}, [authState, markRead, setBot, setChannels, setChannelData, setThreadData, setActivityVersion])
+	}, [authState, markRead, setBots, setChannels, setChannelData, setThreadData, setActivityVersion])
 
 	const value = useMemo<ChatContextValue>(
 		() => ({
