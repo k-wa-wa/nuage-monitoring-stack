@@ -98,7 +98,7 @@ data:
           "id": 16,
           "type": "stat",
           "title": "コスト未算定トークン",
-          "description": "rates.yaml に単価が定義されていないモデルの選択期間内のトークン量。0 であれば全モデルのコストが計算されている。",
+          "description": "収集処理が単価未定義と判定したモデルの、選択期間内のトークン量。",
           "gridPos": {
             "h": 4,
             "w": 3,
@@ -116,7 +116,7 @@ data:
                 "type": "prometheus",
                 "uid": "VictoriaMetrics"
               },
-              "expr": "sum(increase(nuage_ai_agent_tokens_total{type!=\"thinking\",model!~\".*(opus|sonnet|haiku|flash|argon|hydrogen|(^|-)neon($|-)|(^|-)(gemini-pro-)?orchestrator-(neon|argon|g1-pro)($|-)|gpt-oss|gpt-6([.-][0-9]+)?-(astra|sol|luna|terra)($|-)).*\"}[$__range])) or vector(0)",
+              "expr": "sum(increase(nuage_ai_agent_tokens_total{type!=\"thinking\"}[$__range]) and on (model) (nuage_ai_agent_model_rate_configured == 0)) or vector(0)",
               "instant": true
             }
           ],
