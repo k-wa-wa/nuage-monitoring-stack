@@ -84,6 +84,15 @@ func LoadDBPath() string {
 	return dbPath
 }
 
+// LoadDBTarget はマイグレーションや DB 接続先の DSN / パスを返す。
+// DB_DSN が設定されていればそれを優先し、未設定の場合は DB_PATH（既定 "./monitoring-pwa.db"）を返す。
+func LoadDBTarget() string {
+	if dsn := strings.TrimSpace(os.Getenv("DB_DSN")); dsn != "" {
+		return dsn
+	}
+	return LoadDBPath()
+}
+
 // Load は環境変数から設定情報をロードする。必須の秘密情報・SPIFFE 設定についてはデフォルト値へフォールバックしない。
 func Load() (Config, error) {
 	port := strings.TrimSpace(os.Getenv("PORT"))

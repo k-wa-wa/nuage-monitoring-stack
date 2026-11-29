@@ -98,6 +98,18 @@ func TestLoadConfigValidation(t *testing.T) {
 		}
 	})
 
+	t.Run("LoadDBTarget は DB_DSN を優先し、無ければ DB_PATH を返すこと", func(t *testing.T) {
+		t.Setenv("DB_PATH", "/data/sqlite.db")
+		t.Setenv("DB_DSN", "")
+		if got := LoadDBTarget(); got != "/data/sqlite.db" {
+			t.Fatalf("expected /data/sqlite.db, got %q", got)
+		}
+		t.Setenv("DB_DSN", "postgres://user:pass@db:5432/pwa")
+		if got := LoadDBTarget(); got != "postgres://user:pass@db:5432/pwa" {
+			t.Fatalf("expected DB_DSN to take precedence, got %q", got)
+		}
+	})
+
 	t.Run("署名鍵が欠落または短い場合はエラーになること", func(t *testing.T) {
 		setValidEnv(t)
 		t.Setenv("COOKIE_SIGNING_KEY", "short")

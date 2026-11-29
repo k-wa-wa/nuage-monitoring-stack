@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	_ "modernc.org/sqlite"
+
+	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/dbmigrate"
 )
 
 // DB は SQLite データベースへの接続を管理し、永続化リポジトリを実装する。
@@ -20,7 +22,7 @@ func InitDB(path string) (*DB, error) {
 		return nil, err
 	}
 
-	if err := verifySchemaVersion(conn); err != nil {
+	if err := dbmigrate.VerifyConnectionVersion(conn, sqliteDialect{}); err != nil {
 		conn.Close()
 		return nil, err
 	}

@@ -2,30 +2,50 @@ package sqlite
 
 import (
 	"database/sql"
-	"embed"
 	"errors"
 	"fmt"
 
-	"github.com/golang-migrate/migrate/v4"
+	"github.com/golang-migrate/migrate/v4/database"
 	migratesqlite "github.com/golang-migrate/migrate/v4/database/sqlite"
-	"github.com/golang-migrate/migrate/v4/source"
-	"github.com/golang-migrate/migrate/v4/source/iofs"
+
+	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/dbmigrate"
 )
 
-//go:embed migrations/*.sql
-var migrationsFS embed.FS
-
-// migrationsTable は golang-migrate が適用済みバージョンを記録する管理テーブル名である。
-// 旧方式の schema_migrations（version, applied_at）と列構成が異なるため別名にしている。
-const migrationsTable = "migrate_versions"
-
-// schemaVersion はバイナリに埋め込まれたマイグレーション SQL の最新バージョンである。
-// DB スキーマは golang-migrate の SQL ファイル（migrations/*.sql）で増分管理し、
-// 版が上がっても既存データを破棄しない。起動時は DB の版がこの定数と一致するかだけを検証する。
-const schemaVersion uint = 2
+const (
+	migrationsTable = dbmigrate.MigrationsTable
+	schemaVersion   = dbmigrate.SchemaVersion
+)
 
 // legacySchemaVersion は golang-migrate 導入直前の旧 schema_migrations における版番号である。
 const legacySchemaVersion = 3
+
+func init() {
+	dbmigrate.RegisterDialect("sqlite", sqliteDialect{})
+}
+
+type sqliteDialect struct{}
+
+func (sqliteDialect) Name() string {
+	return "sqlite"
+}
+
+func (sqliteDialect) Open(target string) (*sql.DB, error) {
+	return openSQLiteConn(target)
+}
+
+func (sqliteDialect) TableExists(conn *sql.DB, table string) (bool, error) {
+	return tableExistsConn(conn, table)
+}
+
+func (sqliteDialect) PreMigrate(conn *sql.DB) error {
+	return checkLegacySchemaBeforeMigrate(conn)
+}
+
+func (sqliteDialect) NewDatabaseDriver(conn *sql.DB, table string) (database.Driver, error) {
+	return migratesqlite.WithInstance(conn, &migratesqlite.Config{
+		MigrationsTable: table,
+	})
+}
 
 func openSQLiteConn(path string) (*sql.DB, error) {
 	conn, err := sql.Open("sqlite", path)
@@ -39,6 +59,7 @@ func openSQLiteConn(path string) (*sql.DB, error) {
 	}
 
 	// SQLite の同時書き込みによる SQLITE_BUSY を防ぐ
+	// （Postgres へ移すときはこの PRAGMA / MaxOpenConns(1) 制約を外す）
 	conn.SetMaxOpenConns(1)
 	if _, err := conn.Exec(`PRAGMA busy_timeout = 5000;`); err != nil {
 		conn.Close()
@@ -83,13 +104,13 @@ func columnExistsConn(conn *sql.DB, table, column string) (bool, error) {
 // 移行可能な v3 スキーマまたは空 DB であることを検証する。
 // v2 以前の古い DB を誤って上書き・破損しないよう、対象外の形はエラーで停止する。
 func checkLegacySchemaBeforeMigrate(conn *sql.DB) error {
-	hasMigrateVersions, err := tableExistsConn(conn, migrationsTable)
+	hasMigrateVersions, err := tableExistsConn(conn, dbmigrate.MigrationsTable)
 	if err != nil {
 		return err
 	}
 	if hasMigrateVersions {
 		var count int
-		if err := conn.QueryRow(fmt.Sprintf(`SELECT COUNT(*) FROM %s`, migrationsTable)).Scan(&count); err != nil {
+		if err := conn.QueryRow(fmt.Sprintf(`SELECT COUNT(*) FROM %s`, dbmigrate.MigrationsTable)).Scan(&count); err != nil {
 			return err
 		}
 		if count > 0 {
@@ -152,129 +173,17 @@ func checkLegacySchemaBeforeMigrate(conn *sql.DB) error {
 	return nil
 }
 
-func newMigrator(conn *sql.DB) (*migrate.Migrate, source.Driver, error) {
-	srcDrv, err := iofs.New(migrationsFS, "migrations")
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to open embedded migrations: %w", err)
-	}
-
-	dbDrv, err := migratesqlite.WithInstance(conn, &migratesqlite.Config{
-		MigrationsTable: migrationsTable,
-	})
-	if err != nil {
-		_ = srcDrv.Close()
-		return nil, nil, fmt.Errorf("failed to initialize sqlite migrate driver: %w", err)
-	}
-
-	m, err := migrate.NewWithInstance("iofs", srcDrv, "sqlite", dbDrv)
-	if err != nil {
-		_ = srcDrv.Close()
-		return nil, nil, fmt.Errorf("failed to create migrate instance: %w", err)
-	}
-
-	return m, srcDrv, nil
-}
-
 // MigrateUp は埋め込み済みの SQL マイグレーションを最新版まで適用する。
-// すでに最新版が適用済み（migrate.ErrNoChange）の場合は正常として nil を返す。
 func MigrateUp(path string) error {
-	conn, err := openSQLiteConn(path)
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-
-	if err := checkLegacySchemaBeforeMigrate(conn); err != nil {
-		return err
-	}
-
-	m, srcDrv, err := newMigrator(conn)
-	if err != nil {
-		return err
-	}
-	defer srcDrv.Close()
-
-	if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
-		return err
-	}
-	return nil
+	return dbmigrate.Up(path)
 }
 
 // MigrateDown は適用済みのマイグレーションをすべて取り消す（テスト・検証用）。
 func MigrateDown(path string) error {
-	conn, err := openSQLiteConn(path)
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-
-	m, srcDrv, err := newMigrator(conn)
-	if err != nil {
-		return err
-	}
-	defer srcDrv.Close()
-
-	if err := m.Down(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
-		return err
-	}
-	return nil
+	return dbmigrate.Down(path)
 }
 
 // MigrateVersion は現在のマイグレーション版と dirty 状態を返す。
 func MigrateVersion(path string) (uint, bool, error) {
-	conn, err := openSQLiteConn(path)
-	if err != nil {
-		return 0, false, err
-	}
-	defer conn.Close()
-
-	return readSchemaVersion(conn)
-}
-
-func readSchemaVersion(conn *sql.DB) (uint, bool, error) {
-	exists, err := tableExistsConn(conn, migrationsTable)
-	if err != nil {
-		return 0, false, err
-	}
-	if !exists {
-		return 0, false, migrate.ErrNilVersion
-	}
-
-	var version int64
-	var dirty bool
-	err = conn.QueryRow(fmt.Sprintf(`SELECT version, dirty FROM %s LIMIT 1`, migrationsTable)).Scan(&version, &dirty)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, false, migrate.ErrNilVersion
-	}
-	if err != nil {
-		return 0, false, err
-	}
-	if version < 0 {
-		return 0, dirty, migrate.ErrNilVersion
-	}
-	return uint(version), dirty, nil
-}
-
-// verifySchemaVersion は DB のマイグレーション版が schemaVersion と一致し dirty でないことを検証する。
-func verifySchemaVersion(conn *sql.DB) error {
-	version, dirty, err := readSchemaVersion(conn)
-	if errors.Is(err, migrate.ErrNilVersion) {
-		if dirty {
-			return errors.New("database migration is dirty with nil version; migrate up has not completed cleanly")
-		}
-		return fmt.Errorf("database schema is not initialized (migrate up has not been run yet; expected version %d)", schemaVersion)
-	}
-	if err != nil {
-		return err
-	}
-	if dirty {
-		return fmt.Errorf("database migration version %d is dirty; fix and force version before starting", version)
-	}
-	if version < schemaVersion {
-		return fmt.Errorf("database schema version %d is older than expected %d (migrate up has not been run yet)", version, schemaVersion)
-	}
-	if version > schemaVersion {
-		return fmt.Errorf("database schema version %d is newer than this server (%d)", version, schemaVersion)
-	}
-	return nil
+	return dbmigrate.Version(path)
 }

@@ -29,6 +29,24 @@ func TestRunMigrateSubcommand(t *testing.T) {
 		if code := runMigrate([]string{"version"}); code != 0 {
 			t.Fatalf("expected exit code 0 on migrate version, got %d", code)
 		}
+		// down は --all なしでは拒否され、--all 付きで成功すること
+		if code := runMigrate([]string{"down"}); code == 0 {
+			t.Fatal("expected non-zero exit code for migrate down without --all")
+		}
+		if code := runMigrate([]string{"down", "--all"}); code != 0 {
+			t.Fatalf("expected exit code 0 for migrate down --all, got %d", code)
+		}
+	})
+
+	t.Run("DB_DSN で sqlite:// スキームを指定しても migrate up が動作すること", func(t *testing.T) {
+		dbPath := filepath.Join(t.TempDir(), "dsn.db")
+		t.Setenv("DB_DSN", "sqlite://"+dbPath)
+		if code := runMigrate([]string{"up"}); code != 0 {
+			t.Fatalf("expected exit code 0 on migrate up with DB_DSN, got %d", code)
+		}
+		if code := runMigrate([]string{"version"}); code != 0 {
+			t.Fatalf("expected exit code 0 on migrate version with DB_DSN, got %d", code)
+		}
 	})
 
 	t.Run("dirty な DB や不正な引数では 0 以外の終了コードを返すこと", func(t *testing.T) {

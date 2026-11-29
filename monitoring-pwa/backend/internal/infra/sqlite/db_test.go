@@ -2,14 +2,13 @@ package sqlite
 
 import (
 	"database/sql"
-	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/golang-migrate/migrate/v4/source"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/domain"
 )
 
@@ -31,31 +30,123 @@ func indexExists(t *testing.T, conn *sql.DB, name string) bool {
 	return n > 0
 }
 
-func TestEmbeddedSchemaVersionMatchesFiles(t *testing.T) {
-	entries, err := fs.ReadDir(migrationsFS, "migrations")
-	if err != nil {
-		t.Fatalf("ReadDir failed: %v", err)
-	}
-	var maxVersion uint
-	for _, e := range entries {
-		if e.IsDir() {
-			continue
-		}
-		m, err := source.DefaultParse(e.Name())
-		if err != nil {
-			t.Fatalf("unexpected file %s in migrations: %v", e.Name(), err)
-		}
-		if m.Version > maxVersion {
-			maxVersion = m.Version
-		}
-	}
-	if maxVersion != schemaVersion {
-		t.Fatalf("schemaVersion (%d) does not match max embedded migration version (%d)", schemaVersion, maxVersion)
-	}
+type columnInfo struct {
+	name      string
+	colType   string
+	notNull   int
+	dfltValue string
+	hasDflt   bool
+	pk        int
 }
 
+func readTableColumns(t *testing.T, conn *sql.DB, table string) []columnInfo {
+	t.Helper()
+	rows, err := conn.Query(`PRAGMA table_info(` + table + `)`)
+	if err != nil {
+		t.Fatalf("PRAGMA table_info(%s) failed: %v", table, err)
+	}
+	defer rows.Close()
+
+	var cols []columnInfo
+	for rows.Next() {
+		var cid int
+		var c columnInfo
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &c.name, &c.colType, &c.notNull, &dflt, &c.pk); err != nil {
+			t.Fatalf("scan table_info(%s) failed: %v", table, err)
+		}
+		c.dfltValue = dflt.String
+		c.hasDflt = dflt.Valid
+		cols = append(cols, c)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("rows.Err() for %s: %v", table, err)
+	}
+	return cols
+}
+
+func readIndexColumns(t *testing.T, conn *sql.DB, indexName string) []string {
+	t.Helper()
+	rows, err := conn.Query(`PRAGMA index_info(` + indexName + `)`)
+	if err != nil {
+		t.Fatalf("PRAGMA index_info(%s) failed: %v", indexName, err)
+	}
+	defer rows.Close()
+
+	var cols []string
+	for rows.Next() {
+		var seqno, cid int
+		var name string
+		if err := rows.Scan(&seqno, &cid, &name); err != nil {
+			t.Fatalf("scan index_info(%s) failed: %v", indexName, err)
+		}
+		cols = append(cols, name)
+	}
+	return cols
+}
+
+const legacyV3SchemaDDL = `
+	CREATE TABLE subscriptions (
+		endpoint TEXT PRIMARY KEY,
+		p256dh TEXT NOT NULL,
+		auth TEXT NOT NULL,
+		created_at TIMESTAMP NOT NULL,
+		user_id TEXT NOT NULL DEFAULT ''
+	);
+	CREATE TABLE schema_migrations (
+		version INTEGER PRIMARY KEY,
+		applied_at TIMESTAMP NOT NULL
+	);
+	INSERT INTO schema_migrations (version, applied_at) VALUES (3, '2026-10-01T00:00:00Z');
+	CREATE TABLE channels (
+		id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		is_channel INTEGER NOT NULL DEFAULT 1,
+		is_im INTEGER NOT NULL DEFAULT 0,
+		dm_user_id TEXT NOT NULL DEFAULT '',
+		topic TEXT NOT NULL DEFAULT '',
+		purpose TEXT NOT NULL DEFAULT '',
+		created_at TIMESTAMP NOT NULL
+	);
+	CREATE TABLE messages (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		channel_id TEXT NOT NULL,
+		ts TEXT NOT NULL,
+		thread_ts TEXT NOT NULL DEFAULT '',
+		user_id TEXT NOT NULL DEFAULT '',
+		bot_id TEXT NOT NULL DEFAULT '',
+		username TEXT NOT NULL DEFAULT '',
+		text TEXT NOT NULL,
+		blocks TEXT NOT NULL DEFAULT '',
+		level TEXT NOT NULL DEFAULT '',
+		source_kind TEXT NOT NULL DEFAULT '',
+		details TEXT NOT NULL DEFAULT '',
+		url TEXT NOT NULL DEFAULT '',
+		alert_status TEXT NOT NULL DEFAULT '',
+		fired_at TIMESTAMP,
+		resolved_at TIMESTAMP,
+		created_at TIMESTAMP NOT NULL,
+		updated_at TIMESTAMP NOT NULL,
+		UNIQUE(channel_id, ts)
+	);
+	CREATE INDEX idx_messages_channel_thread_ts ON messages(channel_id, thread_ts, ts);
+	CREATE INDEX idx_messages_activity ON messages(source_kind, thread_ts, ts);
+	CREATE TABLE channel_reads (
+		user_id TEXT NOT NULL,
+		channel_id TEXT NOT NULL,
+		last_read_ts TEXT NOT NULL,
+		PRIMARY KEY (user_id, channel_id)
+	);
+	CREATE TABLE alerts (
+		fingerprint TEXT PRIMARY KEY,
+		alertname TEXT NOT NULL,
+		open_thread_ts TEXT NOT NULL DEFAULT '',
+		updated_at TIMESTAMP NOT NULL
+	);
+`
+
 func TestMigrateAndInitDB(t *testing.T) {
-	t.Run("空の DB に up を流すと現行スキーマとデフォルトチャンネルが作られること", func(t *testing.T) {
+	t.Run("空の DB に up を流すと旧 v3 と同じスキーマとデフォルトチャンネルが作られること", func(t *testing.T) {
 		dbPath := filepath.Join(t.TempDir(), "test.db")
 		if err := MigrateUp(dbPath); err != nil {
 			t.Fatalf("MigrateUp failed: %v", err)
@@ -71,9 +162,25 @@ func TestMigrateAndInitDB(t *testing.T) {
 		}
 		defer db.Close()
 
-		for _, table := range []string{"subscriptions", "channels", "messages", "channel_reads", "alerts", migrationsTable} {
+		// 旧 v3 DDL で作った DB とカラム・インデックス定義を比較する
+		legacyPath := filepath.Join(t.TempDir(), "legacy-ref.db")
+		legacyConn, err := openSQLiteConn(legacyPath)
+		if err != nil {
+			t.Fatalf("openSQLiteConn failed: %v", err)
+		}
+		defer legacyConn.Close()
+		if _, err := legacyConn.Exec(legacyV3SchemaDDL); err != nil {
+			t.Fatalf("legacy ref ddl failed: %v", err)
+		}
+
+		for _, table := range []string{"subscriptions", "channels", "messages", "channel_reads", "alerts"} {
 			if !tableExists(t, db, table) {
 				t.Errorf("table %s should exist", table)
+			}
+			gotCols := readTableColumns(t, db.conn, table)
+			wantCols := readTableColumns(t, legacyConn, table)
+			if !reflect.DeepEqual(gotCols, wantCols) {
+				t.Errorf("table %s columns mismatch:\ngot:  %+v\nwant: %+v", table, gotCols, wantCols)
 			}
 		}
 		for _, absent := range []string{"notifications", "schema_migrations"} {
@@ -81,24 +188,38 @@ func TestMigrateAndInitDB(t *testing.T) {
 				t.Errorf("table %s should not exist", absent)
 			}
 		}
+		if !tableExists(t, db, migrationsTable) {
+			t.Errorf("table %s should exist", migrationsTable)
+		}
 		for _, idx := range []string{"idx_messages_channel_thread_ts", "idx_messages_activity"} {
 			if !indexExists(t, db.conn, idx) {
 				t.Errorf("index %s should exist", idx)
 			}
-		}
-		hasUserID, err := columnExistsConn(db.conn, "subscriptions", "user_id")
-		if err != nil || !hasUserID {
-			t.Fatalf("subscriptions.user_id should exist (has=%v, err=%v)", hasUserID, err)
+			gotIdx := readIndexColumns(t, db.conn, idx)
+			wantIdx := readIndexColumns(t, legacyConn, idx)
+			if !reflect.DeepEqual(gotIdx, wantIdx) {
+				t.Errorf("index %s columns mismatch: got %v, want %v", idx, gotIdx, wantIdx)
+			}
 		}
 
-		// デフォルトチャンネルが存在し、created_at が time.Time として読めること
-		for _, want := range domain.DefaultChannels(time.Now()) {
+		// デフォルトチャンネルが domain.DefaultChannels と全項目（件数・Topic・Purpose 含む）一致すること
+		defaults := domain.DefaultChannels(time.Now())
+		var channelCount int
+		if err := db.conn.QueryRow(`SELECT COUNT(*) FROM channels`).Scan(&channelCount); err != nil {
+			t.Fatalf("count channels failed: %v", err)
+		}
+		if channelCount != len(defaults) {
+			t.Fatalf("expected %d default channels, got %d", len(defaults), channelCount)
+		}
+		for _, want := range defaults {
 			got, err := db.GetChannelByID(want.ID)
 			if err != nil {
 				t.Fatalf("GetChannelByID(%s) failed: %v", want.ID, err)
 			}
-			if got.Name != want.Name || got.CreatedAt.IsZero() {
-				t.Fatalf("unexpected default channel %s: %+v", want.ID, got)
+			if got.Name != want.Name || got.IsChannel != want.IsChannel || got.IsIM != want.IsIM ||
+				got.DMUserID != want.DMUserID || got.Topic != want.Topic || got.Purpose != want.Purpose ||
+				got.CreatedAt.IsZero() {
+				t.Fatalf("default channel %s mismatch:\ngot:  %+v\nwant: %+v", want.ID, got, want)
 			}
 		}
 
@@ -115,76 +236,14 @@ func TestMigrateAndInitDB(t *testing.T) {
 			t.Fatalf("openSQLiteConn failed: %v", err)
 		}
 		// 旧 init/migrate() が作っていた v3 スキーマと既存データを用意する
-		_, err = conn.Exec(`
-			CREATE TABLE subscriptions (
-				endpoint TEXT PRIMARY KEY,
-				p256dh TEXT NOT NULL,
-				auth TEXT NOT NULL,
-				created_at TIMESTAMP NOT NULL,
-				user_id TEXT NOT NULL DEFAULT ''
-			);
+		_, err = conn.Exec(legacyV3SchemaDDL + `
 			INSERT INTO subscriptions (endpoint, p256dh, auth, created_at, user_id)
 			VALUES ('https://push.example/v3', 'p256dh-v3', 'auth-v3', '2026-10-01T00:00:00Z', 'U01ALICE');
-
-			CREATE TABLE schema_migrations (
-				version INTEGER PRIMARY KEY,
-				applied_at TIMESTAMP NOT NULL
-			);
-			INSERT INTO schema_migrations (version, applied_at) VALUES (3, '2026-10-01T00:00:00Z');
-
-			CREATE TABLE channels (
-				id TEXT PRIMARY KEY,
-				name TEXT NOT NULL,
-				is_channel INTEGER NOT NULL DEFAULT 1,
-				is_im INTEGER NOT NULL DEFAULT 0,
-				dm_user_id TEXT NOT NULL DEFAULT '',
-				topic TEXT NOT NULL DEFAULT '',
-				purpose TEXT NOT NULL DEFAULT '',
-				created_at TIMESTAMP NOT NULL
-			);
 			INSERT INTO channels (id, name, is_channel, is_im, dm_user_id, topic, purpose, created_at)
 			VALUES ('C05GENERAL', 'general', 1, 0, '', '一般チャット', 'Bot との会話や運用メモ', '2026-10-01T00:00:00Z');
-
-			CREATE TABLE messages (
-				id INTEGER PRIMARY KEY AUTOINCREMENT,
-				channel_id TEXT NOT NULL,
-				ts TEXT NOT NULL,
-				thread_ts TEXT NOT NULL DEFAULT '',
-				user_id TEXT NOT NULL DEFAULT '',
-				bot_id TEXT NOT NULL DEFAULT '',
-				username TEXT NOT NULL DEFAULT '',
-				text TEXT NOT NULL,
-				blocks TEXT NOT NULL DEFAULT '',
-				level TEXT NOT NULL DEFAULT '',
-				source_kind TEXT NOT NULL DEFAULT '',
-				details TEXT NOT NULL DEFAULT '',
-				url TEXT NOT NULL DEFAULT '',
-				alert_status TEXT NOT NULL DEFAULT '',
-				fired_at TIMESTAMP,
-				resolved_at TIMESTAMP,
-				created_at TIMESTAMP NOT NULL,
-				updated_at TIMESTAMP NOT NULL,
-				UNIQUE(channel_id, ts)
-			);
-			CREATE INDEX idx_messages_channel_thread_ts ON messages(channel_id, thread_ts, ts);
-			CREATE INDEX idx_messages_activity ON messages(source_kind, thread_ts, ts);
 			INSERT INTO messages (channel_id, ts, user_id, username, text, created_at, updated_at)
 			VALUES ('C05GENERAL', '1700000000.000100', 'U01ALICE', 'alice', 'existing v3 message', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z');
-
-			CREATE TABLE channel_reads (
-				user_id TEXT NOT NULL,
-				channel_id TEXT NOT NULL,
-				last_read_ts TEXT NOT NULL,
-				PRIMARY KEY (user_id, channel_id)
-			);
 			INSERT INTO channel_reads (user_id, channel_id, last_read_ts) VALUES ('U01ALICE', 'C05GENERAL', '1700000000.000100');
-
-			CREATE TABLE alerts (
-				fingerprint TEXT PRIMARY KEY,
-				alertname TEXT NOT NULL,
-				open_thread_ts TEXT NOT NULL DEFAULT '',
-				updated_at TIMESTAMP NOT NULL
-			);
 			INSERT INTO alerts (fingerprint, alertname, open_thread_ts, updated_at)
 			VALUES ('fp-v3', 'HighCPU', '1700000000.000100', '2026-10-01T00:00:00Z');
 		`)
