@@ -14,7 +14,7 @@ import (
 // Events はログイン済みブラウザ向けに Server-Sent Events (SSE) で新着・状態変化を配信する。
 func (h *ChatHandler) Events(c echo.Context) error {
 	user := GetUser(c)
-	ch, cancel, online := h.chatUC.SubscribeEvents(user.ID)
+	ch, cancel, initialStatuses := h.chatUC.SubscribeEvents(user.ID)
 	defer cancel()
 
 	w := c.Response()
@@ -37,12 +37,15 @@ func (h *ChatHandler) Events(c echo.Context) error {
 		return nil
 	}
 
-	// 初回に接続状態を送る
-	if err := writeEvent(domain.BrowserEvent{
-		Type:      domain.BrowserEventBotStatus,
-		BotOnline: &online,
-	}); err != nil {
-		return nil
+	// 初回に各 bot の接続状態を送る (0 件時は送信しない)
+	for i := range initialStatuses {
+		bs := initialStatuses[i]
+		if err := writeEvent(domain.BrowserEvent{
+			Type:      domain.BrowserEventBotStatus,
+			BotStatus: &bs,
+		}); err != nil {
+			return nil
+		}
 	}
 
 	ticker := time.NewTicker(25 * time.Second)

@@ -5,7 +5,31 @@ import (
 	"time"
 
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/domain"
+	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/usecase"
 )
+
+// BotStatusDTO は Bootstrap で返す bot の状態と識別情報である。
+type BotStatusDTO struct {
+	ID          string `json:"id"`
+	UserID      string `json:"user_id"`
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name"`
+	Online      bool   `json:"online"`
+}
+
+func toBotStatusDTOs(bots []usecase.BotStatus) []BotStatusDTO {
+	out := make([]BotStatusDTO, 0, len(bots))
+	for _, b := range bots {
+		out = append(out, BotStatusDTO{
+			ID:          b.ID,
+			UserID:      b.UserID,
+			Name:        b.Name,
+			DisplayName: b.DisplayName,
+			Online:      b.Online,
+		})
+	}
+	return out
+}
 
 // AuthUserDTO は認証 API・Bootstrap で返すユーザー情報である。
 type AuthUserDTO struct {
@@ -29,6 +53,7 @@ type ChannelDTO struct {
 	IsChannel   bool      `json:"is_channel"`
 	IsIM        bool      `json:"is_im"`
 	DMUserID    string    `json:"dm_user_id,omitempty"`
+	DMBotUserID string    `json:"dm_bot_user_id,omitempty"`
 	Topic       string    `json:"topic,omitempty"`
 	Purpose     string    `json:"purpose,omitempty"`
 	CreatedAt   time.Time `json:"created_at"`
@@ -44,6 +69,7 @@ func toChannelDTO(ch domain.Channel) ChannelDTO {
 		IsChannel:   ch.IsChannel,
 		IsIM:        ch.IsIM,
 		DMUserID:    ch.DMUserID,
+		DMBotUserID: ch.DMBotUserID,
 		Topic:       ch.Topic,
 		Purpose:     ch.Purpose,
 		CreatedAt:   ch.CreatedAt,
@@ -125,6 +151,7 @@ type SearchResultDTO struct {
 	ChannelID   string     `json:"channel_id"`
 	ChannelName string     `json:"channel_name"`
 	IsIM        bool       `json:"is_im"`
+	DMBotUserID string     `json:"dm_bot_user_id,omitempty"`
 	Message     MessageDTO `json:"message"`
 }
 
@@ -135,6 +162,7 @@ func toSearchResultDTOs(results []domain.SearchResult) []SearchResultDTO {
 			ChannelID:   r.ChannelID,
 			ChannelName: r.ChannelName,
 			IsIM:        r.IsIM,
+			DMBotUserID: r.DMBotUserID,
 			Message:     toMessageDTO(r.Message),
 		})
 	}
@@ -171,8 +199,13 @@ func toBrowserEventDTO(ev domain.BrowserEvent) BrowserEventDTO {
 	var payload interface{}
 	if ev.Message != nil {
 		payload = toMessageDTO(*ev.Message)
-	} else if ev.BotOnline != nil {
-		payload = map[string]bool{"online": *ev.BotOnline}
+	} else if ev.BotStatus != nil {
+		payload = map[string]interface{}{
+			"bot_id":  ev.BotStatus.BotID,
+			"user_id": ev.BotStatus.UserID,
+			"name":    ev.BotStatus.Name,
+			"online":  ev.BotStatus.Online,
+		}
 	}
 	return BrowserEventDTO{
 		Type:      string(ev.Type),

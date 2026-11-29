@@ -11,17 +11,18 @@ import (
 
 // BotStatus は画面に返す bot の識別情報とオンライン状態である。
 type BotStatus struct {
-	ID     string
-	UserID string
-	Name   string
-	Online bool
+	ID          string
+	UserID      string
+	Name        string
+	DisplayName string
+	Online      bool
 }
 
-// BootstrapResult は初期画面向けのユーザー・チャンネル・bot 状態の組である。
+// BootstrapResult は初期画面向けのユーザー・チャンネル・bot 状態一覧の組である。
 type BootstrapResult struct {
 	User     domain.User
 	Channels []domain.Channel
-	Bot      BotStatus
+	Bots     []BotStatus
 }
 
 // PostHumanMessageResult は人間ユーザーの投稿結果である。
@@ -33,12 +34,13 @@ type PostHumanMessageResult struct {
 
 // ChatUsecase はチャンネル・メッセージ・スレッド・既読・検索・SSE 購読を扱う。
 type ChatUsecase struct {
-	channels ChannelRepository
-	messages MessageRepository
-	events   EventPublisher
-	browser  BrowserEventSubscriber
-	push     PushSender
-	bots     []domain.BotIdentity
+	channels  ChannelRepository
+	messages  MessageRepository
+	events    EventPublisher
+	browser   BrowserEventSubscriber
+	push      PushSender
+	bots      []domain.BotIdentity
+	botByUser map[string]domain.BotIdentity
 }
 
 // NewChatUsecase は新しい ChatUsecase を生成する。
@@ -51,15 +53,35 @@ func NewChatUsecase(
 	bots ...domain.BotIdentity,
 ) *ChatUsecase {
 	copied := make([]domain.BotIdentity, len(bots))
-	copy(copied, bots)
-	return &ChatUsecase{
-		channels: channels,
-		messages: messages,
-		events:   events,
-		browser:  browser,
-		push:     push,
-		bots:     copied,
+	byUser := make(map[string]domain.BotIdentity, len(bots))
+	for i, b := range bots {
+		copied[i] = b
+		if b.UserID != "" {
+			byUser[b.UserID] = b
+		}
 	}
+	return &ChatUsecase{
+		channels:  channels,
+		messages:  messages,
+		events:    events,
+		browser:   browser,
+		push:      push,
+		bots:      copied,
+		botByUser: byUser,
+	}
+}
+
+func (c *ChatUsecase) filterVisibleChannels(chs []domain.Channel) []domain.Channel {
+	out := make([]domain.Channel, 0, len(chs))
+	for _, ch := range chs {
+		if ch.IsIM {
+			if _, ok := c.botByUser[ch.DMBotUserID]; !ok {
+				continue
+			}
+		}
+		out = append(out, ch)
+	}
+	return out
 }
 
 // Bootstrap はログイン後の初期表示データを返す。
@@ -68,34 +90,54 @@ func (c *ChatUsecase) Bootstrap(user domain.User) (BootstrapResult, error) {
 	if err != nil {
 		return BootstrapResult{}, err
 	}
-	online := false
-	if c.events != nil {
-		online = c.events.IsBotOnline()
+	bots := make([]BotStatus, 0, len(c.bots))
+	for _, b := range c.bots {
+		online := false
+		if c.events != nil {
+			online = c.events.IsBotOnline(b.UserID)
+		}
+		bots = append(bots, BotStatus{
+			ID:          b.BotID,
+			UserID:      b.UserID,
+			Name:        b.Name,
+			DisplayName: b.EffectiveDisplayName(),
+			Online:      online,
+		})
 	}
-	def := domain.DefaultBot(c.bots)
 	return BootstrapResult{
 		User:     user,
-		Channels: chs,
-		Bot: BotStatus{
-			ID:     def.BotID,
-			UserID: def.UserID,
-			Name:   def.Name,
-			Online: online,
-		},
+		Channels: c.filterVisibleChannels(chs),
+		Bots:     bots,
 	}, nil
 }
 
 // ListChannelsForUser はユーザーがアクセス可能なチャンネル一覧を返す。
 func (c *ChatUsecase) ListChannelsForUser(userID string) ([]domain.Channel, error) {
-	return c.channels.ListChannelsForUser(userID)
+	chs, err := c.channels.ListChannelsForUser(userID)
+	if err != nil {
+		return nil, err
+	}
+	return c.filterVisibleChannels(chs), nil
 }
 
-// ListAllChannels は Slack API 向けにチャンネル一覧を返す。
-func (c *ChatUsecase) ListAllChannels(includePublic, includeIM bool) ([]domain.Channel, error) {
-	return c.channels.ListAllChannels(includePublic, includeIM)
+// ListAllChannelsForBot は指定 bot が参照可能な Slack API 向けチャンネル一覧を返す。
+// DM チャンネルは呼び出し元 bot 自身のもの (dm_bot_user_id == botUserID) のみ返す。
+func (c *ChatUsecase) ListAllChannelsForBot(botUserID string, includePublic, includeIM bool) ([]domain.Channel, error) {
+	chs, err := c.channels.ListAllChannels(includePublic, includeIM)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Channel, 0, len(chs))
+	for _, ch := range chs {
+		if ch.IsIM && ch.DMBotUserID != botUserID {
+			continue
+		}
+		out = append(out, ch)
+	}
+	return out, nil
 }
 
-// GetChannel は ID でチャンネルを取得する (アクセス制御なし、Slack API 用)。
+// GetChannel は ID でチャンネルを取得する (アクセス制御なし、内部・人間認可補助用)。
 func (c *ChatUsecase) GetChannel(channelID string) (*domain.Channel, error) {
 	ch, err := c.channels.GetChannelByID(channelID)
 	if err != nil {
@@ -107,7 +149,20 @@ func (c *ChatUsecase) GetChannel(channelID string) (*domain.Channel, error) {
 	return ch, nil
 }
 
-// AuthorizeChannel は指定ユーザーがチャンネルへアクセスできるか検証する。
+// AuthorizeBotChannel は指定 bot がチャンネルへアクセスできるか検証する。
+// DM チャンネルは相手 bot (dm_bot_user_id == bot.UserID) にのみ許可し、他 bot の DM は ErrForbidden を返す。
+func (c *ChatUsecase) AuthorizeBotChannel(bot domain.BotIdentity, channelID string) (*domain.Channel, error) {
+	ch, err := c.GetChannel(channelID)
+	if err != nil {
+		return nil, err
+	}
+	if ch.IsIM && ch.DMBotUserID != bot.UserID {
+		return nil, ErrForbidden
+	}
+	return ch, nil
+}
+
+// AuthorizeChannel は指定人間ユーザーがチャンネルへアクセスできるか検証する。
 func (c *ChatUsecase) AuthorizeChannel(userID, channelID string) (*domain.Channel, error) {
 	ch, err := c.GetChannel(channelID)
 	if err != nil {
@@ -132,9 +187,9 @@ func (c *ChatUsecase) ListMessages(userID, channelID, beforeTS string, limit int
 	return ch, msgs, hasMore, nil
 }
 
-// ListMessagesDesc は Slack API (`conversations.history`) 向けにチャンネルのメッセージ一覧（降順）を返す。
-func (c *ChatUsecase) ListMessagesDesc(channelID, oldest, latest string, inclusive bool, limit int) ([]domain.Message, bool, error) {
-	if _, err := c.GetChannel(channelID); err != nil {
+// ListMessagesDescForBot は Slack API (`conversations.history`) 向けに指定 bot が参照可能なメッセージ一覧（降順）を返す。
+func (c *ChatUsecase) ListMessagesDescForBot(bot domain.BotIdentity, channelID, oldest, latest string, inclusive bool, limit int) ([]domain.Message, bool, error) {
+	if _, err := c.AuthorizeBotChannel(bot, channelID); err != nil {
 		return nil, false, err
 	}
 	return c.messages.ListChannelMessagesDesc(channelID, oldest, latest, inclusive, limit)
@@ -153,8 +208,11 @@ func (c *ChatUsecase) GetThreadForUser(userID, channelID, parentTS string) (*dom
 	return ch, parent, replies, nil
 }
 
-// GetThread は Slack API (`conversations.replies`) 向けにスレッドの親メッセージと返信一覧を返す。
-func (c *ChatUsecase) GetThread(channelID, parentTS string) (*domain.Message, []domain.Message, error) {
+// GetThreadForBot は Slack API (`conversations.replies`) 向けに指定 bot が参照可能なスレッドの親メッセージと返信一覧を返す。
+func (c *ChatUsecase) GetThreadForBot(bot domain.BotIdentity, channelID, parentTS string) (*domain.Message, []domain.Message, error) {
+	if _, err := c.AuthorizeBotChannel(bot, channelID); err != nil {
+		return nil, nil, err
+	}
 	return c.messages.GetThreadMessages(channelID, parentTS)
 }
 
@@ -195,7 +253,11 @@ func (c *ChatUsecase) PostHumanMessage(ctx context.Context, user domain.User, ch
 	delivered := publishMessageCreated(ctx, c.events, nil, *ch, *msg, nil)
 	online := false
 	if c.events != nil {
-		online = c.events.IsBotOnline()
+		if ch.IsIM {
+			online = c.events.IsBotOnline(ch.DMBotUserID)
+		} else {
+			online = c.events.IsAnyBotOnline()
+		}
 	}
 
 	return PostHumanMessageResult{
@@ -211,7 +273,7 @@ func (c *ChatUsecase) PostBotMessage(
 	bot domain.BotIdentity,
 	channelID, threadTS, username, text, blocksJSON string,
 ) (*domain.Message, error) {
-	ch, err := c.GetChannel(channelID)
+	ch, err := c.AuthorizeBotChannel(bot, channelID)
 	if err != nil {
 		return nil, err
 	}
@@ -267,7 +329,7 @@ func (c *ChatUsecase) UpdateBotMessage(
 	bot domain.BotIdentity,
 	channelID, ts, text, blocksJSON string,
 ) (*domain.Message, error) {
-	ch, err := c.GetChannel(channelID)
+	ch, err := c.AuthorizeBotChannel(bot, channelID)
 	if err != nil {
 		return nil, err
 	}
@@ -302,11 +364,33 @@ func (c *ChatUsecase) Search(userID, query, channelID string, limit int) ([]doma
 	if q == "" {
 		return []domain.SearchResult{}, nil
 	}
-	return c.messages.SearchMessages(q, channelID, userID, limit)
+	results, err := c.messages.SearchMessages(q, channelID, userID, limit)
+	if err != nil {
+		return nil, err
+	}
+	filtered := make([]domain.SearchResult, 0, len(results))
+	for _, r := range results {
+		if r.IsIM {
+			if _, ok := c.botByUser[r.DMBotUserID]; !ok {
+				continue
+			}
+		}
+		filtered = append(filtered, r)
+	}
+	return filtered, nil
 }
 
-// SubscribeEvents はブラウザ SSE 向けのイベントストリームを購読する。
-func (c *ChatUsecase) SubscribeEvents(userID string) (<-chan domain.BrowserEvent, func(), bool) {
+// SubscribeEvents はブラウザ SSE 向けのイベントストリームを購読し、登録済み全 bot の現在状態を返す。
+func (c *ChatUsecase) SubscribeEvents(userID string) (<-chan domain.BrowserEvent, func(), []domain.BotStatusEvent) {
 	ch, cancel := c.browser.SubscribeBrowser(userID)
-	return ch, cancel, c.browser.IsBotOnline()
+	statuses := make([]domain.BotStatusEvent, 0, len(c.bots))
+	for _, b := range c.bots {
+		statuses = append(statuses, domain.BotStatusEvent{
+			BotID:  b.BotID,
+			UserID: b.UserID,
+			Name:   b.Name,
+			Online: c.browser.IsBotOnline(b.UserID),
+		})
+	}
+	return ch, cancel, statuses
 }

@@ -9,8 +9,10 @@ function renderRichText(text: string, blocks?: Parameters<typeof SlackRichText>[
 		createElement(SlackRichText, {
 			text,
 			blocks,
-			botUserId: 'U01BOT',
-			botName: 'nuage-bot',
+			botNamesByUserId: {
+				U01BOT: 'nuage-bot',
+				U02ECHOBOT: 'Echo Bot'
+			},
 			channelsById: { C01ALERTMGR: 'alertmanager' }
 		})
 	)
@@ -19,14 +21,17 @@ function renderRichText(text: string, blocks?: Parameters<typeof SlackRichText>[
 describe('preprocessSlackSyntax', () => {
 	test('山括弧記法を変換しつつコードブロック内はそのまま残す', () => {
 		const out = preprocessSlackSyntax(
-			'Hi <@U01BOT> in <#C01ALERTMGR> <!here> <https://monitoring.wpcapp.net|Grafana> `<@U01BOT>`',
+			'Hi <@U01BOT> and <@U02ECHOBOT> in <#C01ALERTMGR> <!here> <https://monitoring.wpcapp.net|Grafana> `<@U01BOT>`',
 			{
-				botUserId: 'U01BOT',
-				botName: 'nuage-bot',
+				botNamesByUserId: {
+					U01BOT: 'nuage-bot',
+					U02ECHOBOT: 'Echo Bot'
+				},
 				channelsById: { C01ALERTMGR: 'alertmanager' }
 			}
 		)
 		expect(out).toContain('@nuage-bot')
+		expect(out).toContain('@Echo Bot')
 		expect(out).toContain('#alertmanager')
 		expect(out).toContain('@here')
 		expect(out).toContain('[Grafana](https://monitoring.wpcapp.net/)')

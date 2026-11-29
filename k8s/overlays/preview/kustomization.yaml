@@ -22,6 +22,11 @@ resources:
   - echo-bot.yaml
   - ingress.yaml
 
+configMapGenerator:
+  - name: monitoring-pwa-slack-apps
+    files:
+      - slack-apps.yaml
+
 patches:
   # base/monitoring-pwa には Grafana ダッシュボードのConfigMapも含まれるが、
   # preview に prod と同名のダッシュボードを増やしたくないため取り除く。
@@ -117,5 +122,17 @@ patches:
       - op: add
         path: /spec/template/spec/containers/0/env/-
         value:
-          name: BOT_USERS_JSON
-          value: '[{"sub":"spiffe://nuage/ns/$(POD_NAMESPACE)/sa/echo-bot","user_id":"U02ECHOBOT","bot_id":"B02ECHOBOT","name":"echo-bot","is_default":true},{"sub":"spiffe://nuage/host/atelier/bot","user_id":"U01BOT","bot_id":"B01BOT","name":"nuage-bot"}]'
+          name: SLACK_APPS_CONFIG_PATH
+          value: "/etc/monitoring-pwa/slack-apps.yaml"
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts/-
+        value:
+          name: slack-apps-config
+          mountPath: /etc/monitoring-pwa
+          readOnly: true
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value:
+          name: slack-apps-config
+          configMap:
+            name: monitoring-pwa-slack-apps

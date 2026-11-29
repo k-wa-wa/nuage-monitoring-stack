@@ -21,7 +21,7 @@ func NewChatHandler(chatUC *usecase.ChatUsecase) *ChatHandler {
 	return &ChatHandler{chatUC: chatUC}
 }
 
-// Bootstrap はログイン後の初期画面に必要なユーザー・チャンネル・bot 状態を一括返却する。
+// Bootstrap はログイン後の初期画面に必要なユーザー・チャンネル・bot 状態一覧を一括返却する。
 func (h *ChatHandler) Bootstrap(c echo.Context) error {
 	user := GetUser(c)
 	res, err := h.chatUC.Bootstrap(*user)
@@ -32,12 +32,7 @@ func (h *ChatHandler) Bootstrap(c echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]interface{}{
 		"user":     toAuthUserDTO(&res.User),
 		"channels": toChannelDTOs(res.Channels),
-		"bot": map[string]interface{}{
-			"id":      res.Bot.ID,
-			"user_id": res.Bot.UserID,
-			"name":    res.Bot.Name,
-			"online":  res.Bot.Online,
-		},
+		"bots":     toBotStatusDTOs(res.Bots),
 	})
 }
 

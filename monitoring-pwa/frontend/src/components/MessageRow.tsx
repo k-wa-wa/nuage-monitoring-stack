@@ -9,8 +9,7 @@ interface MessageRowProps {
 	message: ChatMessage
 	currentUserId: string
 	currentUserName: string
-	botUserId: string
-	botName: string
+	botNamesByUserId?: Record<string, string>
 	channelsById?: Record<string, string>
 	// スレッドへのリンクを出すか (チャンネル画面のみ)
 	threadLink?: string
@@ -45,14 +44,14 @@ export default function MessageRow({
 	message,
 	currentUserId,
 	currentUserName,
-	botUserId,
-	botName,
+	botNamesByUserId,
 	channelsById,
 	threadLink,
 	compact = false
 }: MessageRowProps) {
 	const isSelf = !message.bot_id && message.user_id === currentUserId
-	const author = message.username || (message.bot_id ? botName : currentUserName || 'User')
+	const resolvedBotName = message.user_id ? botNamesByUserId?.[message.user_id] : undefined
+	const author = message.username || (message.bot_id ? resolvedBotName || 'Bot' : currentUserName || 'User')
 	const avatar = avatarFor(message, isSelf, (author || '?').slice(0, 1).toUpperCase())
 	const replyCount = message.reply_count || 0
 	const hasDetail = Boolean(message.details || message.url)
@@ -93,8 +92,7 @@ export default function MessageRow({
 					<SlackRichText
 						text={message.text}
 						blocks={message.blocks}
-						botUserId={botUserId}
-						botName={botName}
+						botNamesByUserId={botNamesByUserId}
 						channelsById={channelsById}
 					/>
 				</div>

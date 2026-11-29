@@ -52,8 +52,8 @@ func (r *recordingSession) events() []map[string]interface{} {
 
 func TestHubPerBotRoutingAndMentions(t *testing.T) {
 	hub := realtime.NewHub()
-	botEcho := domain.BotIdentity{Sub: "spiffe://nuage/ns/pr-1/sa/echo-bot", UserID: "U02ECHOBOT", BotID: "B02ECHOBOT", Name: "echo-bot"}
-	botNuage := domain.BotIdentity{Sub: "spiffe://nuage/host/atelier/bot", UserID: "U01BOT", BotID: "B01BOT", Name: "nuage-bot"}
+	botEcho := domain.BotIdentity{AppID: "A02ECHOBOT", Sub: "spiffe://nuage/ns/pr-1/sa/echo-bot", UserID: "U02ECHOBOT", BotID: "B02ECHOBOT", Name: "echo-bot"}
+	botNuage := domain.BotIdentity{AppID: "A01NUAGE", Sub: "spiffe://nuage/host/atelier/bot", UserID: "U01BOT", BotID: "B01BOT", Name: "nuage-bot"}
 
 	echoSess1 := &recordingSession{}
 	echoSess2 := &recordingSession{}
@@ -216,5 +216,121 @@ func TestHubSlowBotDoesNotBlockOtherBotsAndCleansPendingAcks(t *testing.T) {
 	_, _ = hub.HandleAck([]byte(`{"envelope_id":"env-unknown"}`))
 	if hub.PendingAckCount() != 0 {
 		t.Fatalf("expected expired pending ack to be pruned, got %d", hub.PendingAckCount())
+	}
+}
+
+func TestHubAppIDDMIsolationAndPerBotStatus(t *testing.T) {
+	hub := realtime.NewHub()
+	botEcho := domain.BotIdentity{AppID: "A02ECHOBOT", Sub: "spiffe://nuage/ns/pr-1/sa/echo-bot", UserID: "U02ECHOBOT", BotID: "B02ECHOBOT", Name: "echo-bot"}
+	botNuage := domain.BotIdentity{AppID: "A01NUAGE", Sub: "spiffe://nuage/host/atelier/bot", UserID: "U01BOT", BotID: "B01BOT", Name: "nuage-bot"}
+
+	browserCh, cancelBrowser := hub.SubscribeBrowser("U01ALICE")
+	defer cancelBrowser()
+
+	echoSess1 := &recordingSession{}
+	echoSess2 := &recordingSession{}
+	nuageSess := &recordingSession{}
+
+	// 1. bot ごとの接続・切断に応じて bot_status SSE が個別発火し、同一 bot の 2 本目は重複発火しない
+	_, cleanEcho1, err := hub.RegisterSocket(botEcho, echoSess1)
+	if err != nil {
+		t.Fatalf("RegisterSocket echo1 failed: %v", err)
+	}
+	ev1 := <-browserCh
+	if ev1.Type != domain.BrowserEventBotStatus || ev1.BotStatus == nil ||
+		ev1.BotStatus.UserID != "U02ECHOBOT" || ev1.BotStatus.BotID != "B02ECHOBOT" || !ev1.BotStatus.Online {
+		t.Fatalf("unexpected bot_status on echo1 connect: %+v", ev1)
+	}
+
+	_, cleanEcho2, err := hub.RegisterSocket(botEcho, echoSess2)
+	if err != nil {
+		t.Fatalf("RegisterSocket echo2 failed: %v", err)
+	}
+	select {
+	case unexpected := <-browserCh:
+		t.Fatalf("did not expect duplicate bot_status on echo2 connect: %+v", unexpected)
+	case <-time.After(30 * time.Millisecond):
+	}
+
+	_, cleanNuage, err := hub.RegisterSocket(botNuage, nuageSess)
+	if err != nil {
+		t.Fatalf("RegisterSocket nuage failed: %v", err)
+	}
+	ev2 := <-browserCh
+	if ev2.Type != domain.BrowserEventBotStatus || ev2.BotStatus == nil ||
+		ev2.BotStatus.UserID != "U01BOT" || !ev2.BotStatus.Online {
+		t.Fatalf("unexpected bot_status on nuage connect: %+v", ev2)
+	}
+
+	// hello.connection_info.app_id が接続ごとの AppID であること
+	if echoSess1.frames[0]["connection_info"].(map[string]interface{})["app_id"] != "A02ECHOBOT" {
+		t.Fatalf("expected echo hello app_id A02ECHOBOT, got %+v", echoSess1.frames[0])
+	}
+	if nuageSess.frames[0]["connection_info"].(map[string]interface{})["app_id"] != "A01NUAGE" {
+		t.Fatalf("expected nuage hello app_id A01NUAGE, got %+v", nuageSess.frames[0])
+	}
+
+	// 2. DM 投稿はその DM の相手 bot にだけ配送され、他 bot へ誤配信されない + api_app_id がアプリ別であること
+	echoDM := domain.Channel{
+		ID:          domain.DMChannelID("U01ALICE", botEcho.UserID),
+		IsIM:        true,
+		DMUserID:    "U01ALICE",
+		DMBotUserID: botEcho.UserID,
+	}
+	delivered := hub.PublishMessageCreated(echoDM, domain.Message{
+		ChannelID: echoDM.ID,
+		TS:        "1700000100.000001",
+		UserID:    "U01ALICE",
+		Text:      "dm only for echo",
+	})
+	if !delivered {
+		t.Fatal("expected DM message to be delivered to echo-bot")
+	}
+
+	echoTotal := append(echoSess1.events(), echoSess2.events()...)
+	if len(echoTotal) != 1 || echoTotal[0]["text"] != "dm only for echo" {
+		t.Fatalf("expected echo-bot to receive 1 DM message, got %+v", echoTotal)
+	}
+	if len(nuageSess.events()) != 0 {
+		t.Fatalf("nuage-bot must not receive echo-bot's DM, got %+v", nuageSess.events())
+	}
+
+	// api_app_id の確認
+	var echoEnvAppID string
+	for _, s := range []*recordingSession{echoSess1, echoSess2} {
+		for _, f := range s.frames {
+			if f["type"] == "events_api" {
+				echoEnvAppID = f["payload"].(map[string]interface{})["api_app_id"].(string)
+			}
+		}
+	}
+	if echoEnvAppID != "A02ECHOBOT" {
+		t.Fatalf("expected api_app_id A02ECHOBOT, got %q", echoEnvAppID)
+	}
+
+	// 3. echo1 切断だけでは echo2 が残るため offline にならず、echo2 も切れて初めて offline イベントが飛ぶ
+	cleanEcho1()
+	if !hub.IsBotOnline("U02ECHOBOT") {
+		t.Fatal("expected echo-bot to remain online while echo2 is connected")
+	}
+	cleanEcho2()
+	// browserCh には DM message_created が 1 つ入っているので先に読み飛ばす
+	msgEv := <-browserCh
+	if msgEv.Type != domain.BrowserEventMessageCreated {
+		t.Fatalf("expected message_created before offline event, got %+v", msgEv)
+	}
+	offEv := <-browserCh
+	if offEv.Type != domain.BrowserEventBotStatus || offEv.BotStatus == nil ||
+		offEv.BotStatus.UserID != "U02ECHOBOT" || offEv.BotStatus.Online {
+		t.Fatalf("expected offline bot_status for echo-bot, got %+v", offEv)
+	}
+	if !hub.IsBotOnline("U01BOT") {
+		t.Fatal("expected nuage-bot to remain online")
+	}
+	cleanNuage()
+	offNuage := <-browserCh
+	if offNuage.Type != domain.BrowserEventBotStatus || offNuage.BotStatus == nil ||
+		offNuage.BotStatus.UserID != "U01BOT" || offNuage.BotStatus.Online {
+		t.Fatalf("expected offline bot_status for nuage-bot, got %+v", offNuage)
 	}
 }

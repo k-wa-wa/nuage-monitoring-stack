@@ -6,7 +6,13 @@ import { useActivity } from '../src/hooks/useActivity'
 import { useChannelSearch } from '../src/hooks/useChannelSearch'
 import { usePushSettings } from '../src/hooks/usePushSettings'
 import { ChatProvider } from '../src/state/ChatContext'
-import { ChatContext, ChatStore, DEFAULT_BOT, useChatActions, useChatState, type ChatActions } from '../src/state/chatStore'
+import { ChatContext, ChatStore, useChatActions, useChatState, type ChatActions } from '../src/state/chatStore'
+import type { BotInfo } from '../src/types/chat'
+
+const TEST_BOTS: BotInfo[] = [
+	{ id: 'B01BOT', user_id: 'U01BOT', name: 'nuage-bot', display_name: 'nuage-bot', online: false },
+	{ id: 'B02ECHOBOT', user_id: 'U02ECHOBOT', name: 'echo-bot', display_name: 'Echo Bot', online: false }
+]
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' })
 const savedGlobals: Partial<Record<'window' | 'document' | 'navigator' | 'HTMLElement' | 'Node', unknown>> = {
@@ -47,7 +53,7 @@ function createMockStore(activityVersion = 0) {
 	return new ChatStore({
 		authState: 'authenticated',
 		user: { id: 'U1', name: 'admin', display_name: 'Admin' },
-		bot: DEFAULT_BOT,
+		bots: TEST_BOTS,
 		channels: [],
 		bootstrapLoaded: true,
 		channelData: {},
@@ -359,7 +365,7 @@ describe('ChatContext のロード中 SSE 割り込み防止', () => {
 				return new Response(
 					JSON.stringify({
 						user: { id: 'U1', name: 'admin', display_name: 'Admin' },
-						bot: DEFAULT_BOT,
+						bots: TEST_BOTS,
 						channels: []
 					}),
 					{ status: 200 }
@@ -377,6 +383,7 @@ describe('ChatContext のロード中 SSE 割り込み防止', () => {
 			const { result } = renderHook(
 				() => ({
 					authState: useChatState((s) => s.authState),
+					bots: useChatState((s) => s.bots),
 					chData: useChatState((s) => s.channelData.C1),
 					actions: useChatActions()
 				}),
@@ -386,6 +393,26 @@ describe('ChatContext のロード中 SSE 割り込み防止', () => {
 			)
 
 			await waitFor(() => expect(result.current.authState).toBe('authenticated'))
+
+			// bot_status SSE が対象 bot (U02ECHOBOT) の状態だけを個別に更新すること
+			act(() => {
+				for (const fn of sseListeners.get('bot_status') ?? []) {
+					fn(
+						new MessageEvent('bot_status', {
+							data: JSON.stringify({
+								payload: {
+									bot_id: 'B02ECHOBOT',
+									user_id: 'U02ECHOBOT',
+									name: 'echo-bot',
+									online: true
+								}
+							})
+						})
+					)
+				}
+			})
+			expect(result.current.bots.find((b) => b.user_id === 'U01BOT')?.online).toBe(false)
+			expect(result.current.bots.find((b) => b.user_id === 'U02ECHOBOT')?.online).toBe(true)
 
 			let loadPromise!: Promise<void>
 			act(() => {

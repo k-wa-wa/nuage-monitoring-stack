@@ -65,8 +65,8 @@ func setupSlackTestEnv(t *testing.T) (*usecase.AuthUsecase, *realtime.Hub, *mock
 		{ID: "U02BOB", Name: "bob", DisplayName: "Bob", PassphraseHash: string(hash)},
 	}
 	bots := []domain.BotIdentity{
-		{Sub: "spiffe://nuage/ns/pr-1/sa/echo-bot", UserID: "U02ECHOBOT", BotID: "B02ECHOBOT", Name: "echo-bot", IsDefault: true},
-		{Sub: "spiffe://nuage/host/atelier/bot", UserID: "U01BOT", BotID: "B01BOT", Name: "nuage-bot"},
+		{AppID: "A02ECHOBOT", Sub: "spiffe://nuage/ns/pr-1/sa/echo-bot", UserID: "U02ECHOBOT", BotID: "B02ECHOBOT", Name: "echo-bot", DisplayName: "Echo Bot"},
+		{AppID: "A01NUAGE", Sub: "spiffe://nuage/host/atelier/bot", UserID: "U01BOT", BotID: "B01BOT", Name: "nuage-bot", DisplayName: "nuage-bot"},
 	}
 
 	db, err := sqlite.InitDB(filepath.Join(t.TempDir(), "slack_test.db"))
@@ -74,7 +74,7 @@ func setupSlackTestEnv(t *testing.T) (*usecase.AuthUsecase, *realtime.Hub, *mock
 		t.Fatalf("InitDB failed: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	if err := db.EnsureUserChannels(users); err != nil {
+	if err := db.EnsureUserChannels(users, bots); err != nil {
 		t.Fatalf("EnsureUserChannels failed: %v", err)
 	}
 
@@ -186,7 +186,7 @@ func TestSlackWebAPIMethods(t *testing.T) {
 			t.Fatalf("unexpected echo auth.test: %+v", authEcho)
 		}
 
-		// conversations.list (form-urlencoded でも動くこと)
+		// conversations.list (form-urlencoded でも動くこと、自分の DM のみ見えること)
 		listForm := url.Values{}
 		listForm.Set("types", "public_channel,im")
 		listRes := callSlackMethod(t, e, "conversations.list", testNuageJWTToken, listForm)
@@ -194,8 +194,14 @@ func TestSlackWebAPIMethods(t *testing.T) {
 			t.Fatalf("conversations.list failed: %+v", listRes)
 		}
 		channels := listRes["channels"].([]interface{})
-		if len(channels) < 6 {
-			t.Fatalf("expected >= 6 channels, got %d", len(channels))
+		if len(channels) != 7 { // 5 public + 2 human DMs for nuage-bot
+			t.Fatalf("expected 7 channels (5 public + 2 nuage DMs), got %d", len(channels))
+		}
+		for _, rawCh := range channels {
+			chObj := rawCh.(map[string]interface{})
+			if chObj["is_im"] == true && strings.HasSuffix(chObj["id"].(string), "-U02ECHOBOT") {
+				t.Fatalf("nuage-bot must not see echo-bot DM in conversations.list: %+v", chObj)
+			}
 		}
 
 		// conversations.info
@@ -320,8 +326,10 @@ func TestSlackWebAPIMethods(t *testing.T) {
 
 		// DM への chat.postMessage は該当ユーザー (U01ALICE) の購読にのみ Push 送信すること
 		prevBroadcastCount := len(sender.payloads)
+		aliceNuageDM := domain.DMChannelID("U01ALICE", "U01BOT")
+		aliceEchoDM := domain.DMChannelID("U01ALICE", "U02ECHOBOT")
 		dmPost := callSlackMethod(t, e, "chat.postMessage", testNuageJWTToken, map[string]interface{}{
-			"channel": domain.DMChannelID("U01ALICE"),
+			"channel": aliceNuageDM,
 			"text":    "Alice 宛の DM",
 		})
 		if dmPost["ok"] != true {
@@ -332,6 +340,27 @@ func TestSlackWebAPIMethods(t *testing.T) {
 		}
 		if len(sender.userPayloads["U01ALICE"]) != 1 || len(sender.userPayloads["U02BOB"]) != 0 {
 			t.Fatalf("expected DM push only to U01ALICE, got %+v", sender.userPayloads)
+		}
+
+		// 他 bot の DM への投稿・参照・更新は channel_not_found で拒否されること
+		crossPost := callSlackMethod(t, e, "chat.postMessage", testNuageJWTToken, map[string]interface{}{
+			"channel": aliceEchoDM,
+			"text":    "cross bot DM",
+		})
+		if crossPost["ok"] != false || crossPost["error"] != "channel_not_found" {
+			t.Fatalf("expected channel_not_found posting to other bot DM, got %+v", crossPost)
+		}
+		crossInfo := callSlackMethod(t, e, "conversations.info", testNuageJWTToken, map[string]string{"channel": aliceEchoDM})
+		if crossInfo["ok"] != false || crossInfo["error"] != "channel_not_found" {
+			t.Fatalf("expected channel_not_found on conversations.info for other bot DM, got %+v", crossInfo)
+		}
+		crossHist := callSlackMethod(t, e, "conversations.history", testNuageJWTToken, map[string]string{"channel": aliceEchoDM})
+		if crossHist["ok"] != false || crossHist["error"] != "channel_not_found" {
+			t.Fatalf("expected channel_not_found on conversations.history for other bot DM, got %+v", crossHist)
+		}
+		crossRep := callSlackMethod(t, e, "conversations.replies", testNuageJWTToken, map[string]string{"channel": aliceEchoDM, "ts": "1.0"})
+		if crossRep["ok"] != false || crossRep["error"] != "channel_not_found" {
+			t.Fatalf("expected channel_not_found on conversations.replies for other bot DM, got %+v", crossRep)
 		}
 	})
 
@@ -401,8 +430,8 @@ func TestSocketModeLifecycleAndEvents(t *testing.T) {
 		t.Fatalf("expected 401 when connecting without ticket, resp=%v err=%v", resp, err)
 	}
 
-	// 2. apps.connections.open で echo-bot と nuage-bot の WS URL を取得
-	openSocket := func(jwtTok string) *websocket.Conn {
+	// 2. apps.connections.open で echo-bot と nuage-bot の WS URL を取得し、各 hello.connection_info.app_id を検証
+	openSocket := func(jwtTok, wantAppID string) *websocket.Conn {
 		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/slack/api/apps.connections.open", nil)
 		req.Header.Set("Authorization", "Bearer "+jwtTok)
 		resp, err := http.DefaultClient.Do(req)
@@ -427,22 +456,26 @@ func TestSocketModeLifecycleAndEvents(t *testing.T) {
 		if err := ws.ReadJSON(&hello); err != nil || hello["type"] != "hello" {
 			t.Fatalf("failed to read hello: %+v err=%v", hello, err)
 		}
+		connInfo, _ := hello["connection_info"].(map[string]interface{})
+		if connInfo["app_id"] != wantAppID {
+			t.Fatalf("expected hello app_id %q, got %+v", wantAppID, hello)
+		}
 		return ws
 	}
 
-	wsEcho := openSocket(testEchoJWTToken)
+	wsEcho := openSocket(testEchoJWTToken, "A02ECHOBOT")
 	defer wsEcho.Close()
-	wsNuage := openSocket(testNuageJWTToken)
+	wsNuage := openSocket(testNuageJWTToken, "A01NUAGE")
 	defer wsNuage.Close()
 
-	if !hub.IsBotOnline() {
-		t.Fatal("expected bot to be online after hello")
+	if !hub.IsBotOnline("U02ECHOBOT") || !hub.IsBotOnline("U01BOT") {
+		t.Fatal("expected both bots to be online after hello")
 	}
 
-	// 3. 人間ユーザーとしてチャンネルに @bot (default: echo-bot) メンション投稿
-	//    -> 両方に message が届き、echo-bot にだけ app_mention が届く
+	// 3. 人間ユーザーとしてチャンネルに @echo-bot メンション投稿
+	//    -> 両方に message が届き、echo-bot にだけ app_mention が届く (api_app_id はそれぞれ別)
 	token, _ := authUC.IssueSessionToken("U01ALICE", time.Now())
-	postReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/channels/"+domain.ChannelGeneral+"/messages", strings.NewReader(`{"text":"@bot ステータス教えて"}`))
+	postReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/channels/"+domain.ChannelGeneral+"/messages", strings.NewReader(`{"text":"@echo-bot ステータス教えて"}`))
 	postReq.Header.Set("Content-Type", "application/json")
 	postReq.AddCookie(&http.Cookie{Name: usecase.SessionCookieName, Value: token})
 	postResp, err := http.DefaultClient.Do(postReq)
@@ -457,6 +490,9 @@ func TestSocketModeLifecycleAndEvents(t *testing.T) {
 		var env realtime.SocketEnvelope
 		if err := wsEcho.ReadJSON(&env); err != nil {
 			t.Fatalf("failed to read echo envelope %d: %v", i, err)
+		}
+		if env.Payload["api_app_id"] != "A02ECHOBOT" {
+			t.Fatalf("expected api_app_id A02ECHOBOT, got %v", env.Payload["api_app_id"])
 		}
 		ev := env.Payload["event"].(map[string]interface{})
 		seenEcho[ev["type"].(string)] = env.EnvelopeID
@@ -473,10 +509,39 @@ func TestSocketModeLifecycleAndEvents(t *testing.T) {
 	if err := wsNuage.ReadJSON(&nuageEnv); err != nil {
 		t.Fatalf("failed to read nuage envelope: %v", err)
 	}
+	if nuageEnv.Payload["api_app_id"] != "A01NUAGE" {
+		t.Fatalf("expected api_app_id A01NUAGE, got %v", nuageEnv.Payload["api_app_id"])
+	}
 	if nuageEnv.Payload["event"].(map[string]interface{})["type"] != "message" {
 		t.Fatalf("expected message for nuage-bot, got %+v", nuageEnv)
 	}
 	_ = wsNuage.WriteJSON(map[string]string{"envelope_id": nuageEnv.EnvelopeID})
+
+	// 3b. echo-bot への DM 投稿は wsEcho にだけ届き、wsNuage には届かないこと
+	dmReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/channels/"+domain.DMChannelID("U01ALICE", "U02ECHOBOT")+"/messages", strings.NewReader(`{"text":"echo dm only"}`))
+	dmReq.Header.Set("Content-Type", "application/json")
+	dmReq.AddCookie(&http.Cookie{Name: usecase.SessionCookieName, Value: token})
+	dmResp, err := http.DefaultClient.Do(dmReq)
+	if err != nil || dmResp.StatusCode != http.StatusCreated {
+		t.Fatalf("DM post failed: status=%v err=%v", dmResp, err)
+	}
+	dmResp.Body.Close()
+
+	_ = wsEcho.SetReadDeadline(time.Now().Add(3 * time.Second))
+	var echoDMEnv realtime.SocketEnvelope
+	if err := wsEcho.ReadJSON(&echoDMEnv); err != nil {
+		t.Fatalf("failed to read echo DM envelope: %v", err)
+	}
+	if echoDMEnv.Payload["event"].(map[string]interface{})["text"] != "echo dm only" {
+		t.Fatalf("unexpected DM envelope: %+v", echoDMEnv)
+	}
+	_ = wsEcho.WriteJSON(map[string]string{"envelope_id": echoDMEnv.EnvelopeID})
+
+	_ = wsNuage.SetReadDeadline(time.Now().Add(80 * time.Millisecond))
+	var unexpectedNuage realtime.SocketEnvelope
+	if err := wsNuage.ReadJSON(&unexpectedNuage); err == nil {
+		t.Fatalf("nuage-bot must not receive echo-bot DM event: %+v", unexpectedNuage)
+	}
 
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
@@ -743,4 +808,28 @@ func TestSlackAlertAndNotificationMetadata(t *testing.T) {
 			t.Fatalf("missing notification metadata in conversations.replies: %+v", repMsg)
 		}
 	})
+}
+
+func TestSlackAPIZeroBotsReturnsInvalidAuth(t *testing.T) {
+	db, err := sqlite.InitDB(filepath.Join(t.TempDir(), "zero_slack.db"))
+	if err != nil {
+		t.Fatalf("InitDB failed: %v", err)
+	}
+	defer db.Close()
+
+	hub := realtime.NewHub()
+	authUC := usecase.NewAuthUsecase([]byte(strings.Repeat("k", 32)), nil)
+	chatUC := usecase.NewChatUsecase(db, db, hub, hub, &mockSender{})
+	socketUC := usecase.NewSocketUsecase(hub, stubBotVerifier{subs: map[string]string{"any": "spiffe://nuage/host/atelier/bot"}}, nil)
+	slackH := slackapi.NewHandler("8080", chatUC, authUC, socketUC)
+
+	e := echo.New()
+	e.POST("/slack/api/:method", slackH.DispatchMethod)
+
+	for _, method := range []string{"auth.test", "apps.connections.open", "conversations.list"} {
+		res := callSlackMethod(t, e, method, "any", map[string]interface{}{})
+		if res["ok"] != false || res["error"] != "invalid_auth" {
+			t.Fatalf("%s: expected invalid_auth with 0 bots, got %+v", method, res)
+		}
+	}
 }
