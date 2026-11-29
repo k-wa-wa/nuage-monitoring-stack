@@ -684,7 +684,7 @@ data:
         {
           "id": 10,
           "type": "piechart",
-          "title": "エージェント・モデル別トークン内訳",
+          "title": "モデル別トークン内訳",
           "gridPos": {
             "h": 8,
             "w": 8,
@@ -702,8 +702,8 @@ data:
                 "type": "prometheus",
                 "uid": "VictoriaMetrics"
               },
-              "expr": "sum by (agent, model) (increase(nuage_ai_agent_tokens_total{type!=\"thinking\"}[$__range]))",
-              "legendFormat": "{{agent}} / {{model}}",
+              "expr": "sum by (model) (increase(nuage_ai_agent_tokens_total{type!=\"thinking\"}[$__range]))",
+              "legendFormat": "{{model}}",
               "instant": true
             }
           ],
