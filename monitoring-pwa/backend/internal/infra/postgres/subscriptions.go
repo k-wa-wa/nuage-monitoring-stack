@@ -1,4 +1,4 @@
-package sqlite
+package postgres
 
 import (
 	"log/slog"
@@ -11,12 +11,12 @@ import (
 func (db *DB) AddForUser(sub domain.PushSubscription, userID string) error {
 	_, err := db.conn.Exec(
 		`INSERT INTO subscriptions (endpoint, p256dh, auth, user_id, created_at)
-		 VALUES (?, ?, ?, ?, ?)
-		 ON CONFLICT(endpoint) DO UPDATE SET
-			p256dh = excluded.p256dh,
-			auth = excluded.auth,
-			user_id = CASE WHEN excluded.user_id != '' THEN excluded.user_id ELSE subscriptions.user_id END,
-			created_at = excluded.created_at`,
+		 VALUES ($1, $2, $3, $4, $5)
+		 ON CONFLICT (endpoint) DO UPDATE SET
+			p256dh = EXCLUDED.p256dh,
+			auth = EXCLUDED.auth,
+			user_id = CASE WHEN EXCLUDED.user_id != '' THEN EXCLUDED.user_id ELSE subscriptions.user_id END,
+			created_at = EXCLUDED.created_at`,
 		sub.Endpoint, sub.P256dh, sub.Auth, userID, time.Now(),
 	)
 	return err
@@ -24,7 +24,7 @@ func (db *DB) AddForUser(sub domain.PushSubscription, userID string) error {
 
 // Remove は指定された endpoint の購読情報をデータベースから削除する。
 func (db *DB) Remove(endpoint string) {
-	_, err := db.conn.Exec(`DELETE FROM subscriptions WHERE endpoint = ?`, endpoint)
+	_, err := db.conn.Exec(`DELETE FROM subscriptions WHERE endpoint = $1`, endpoint)
 	if err != nil {
 		slog.Error("failed to remove subscription", "endpoint", endpoint, "error", err)
 	}
@@ -37,7 +37,7 @@ func (db *DB) List() []domain.PushSubscription {
 
 // ListByUser は指定ユーザーに紐づく購読情報一覧を取得する。
 func (db *DB) ListByUser(userID string) []domain.PushSubscription {
-	return db.listSubscriptionsWhere("WHERE user_id = ?", []interface{}{userID})
+	return db.listSubscriptionsWhere("WHERE user_id = $1", []interface{}{userID})
 }
 
 func (db *DB) listSubscriptionsWhere(where string, args []interface{}) []domain.PushSubscription {

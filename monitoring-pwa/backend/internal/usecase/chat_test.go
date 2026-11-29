@@ -3,17 +3,21 @@ package usecase_test
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"testing"
 
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/domain"
+	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/postgres"
+	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/postgrestest"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/realtime"
-	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/sqlite"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/usecase"
 )
 
 func TestChatUsecase_MultiBotPostUpdateBootstrapAndDMIsolation(t *testing.T) {
-	db, err := sqlite.InitDB(filepath.Join(t.TempDir(), "chat_uc.db"))
+	dsn := postgrestest.CreateTestDSN(t)
+	if err := postgres.MigrateUp(dsn); err != nil {
+		t.Fatalf("MigrateUp failed: %v", err)
+	}
+	db, err := postgres.InitDB(dsn)
 	if err != nil {
 		t.Fatalf("InitDB failed: %v", err)
 	}
@@ -121,7 +125,11 @@ func TestChatUsecase_MultiBotPostUpdateBootstrapAndDMIsolation(t *testing.T) {
 }
 
 func TestChatUsecase_ZeroBots(t *testing.T) {
-	db, err := sqlite.InitDB(filepath.Join(t.TempDir(), "chat_zero.db"))
+	dsn := postgrestest.CreateTestDSN(t)
+	if err := postgres.MigrateUp(dsn); err != nil {
+		t.Fatalf("MigrateUp failed: %v", err)
+	}
+	db, err := postgres.InitDB(dsn)
 	if err != nil {
 		t.Fatalf("InitDB failed: %v", err)
 	}
@@ -150,7 +158,11 @@ func TestChatUsecase_ZeroBots(t *testing.T) {
 }
 
 func TestChatUsecase_DMVisibilityAndSearchFilters(t *testing.T) {
-	db, err := sqlite.InitDB(filepath.Join(t.TempDir(), "chat_filter.db"))
+	dsn := postgrestest.CreateTestDSN(t)
+	if err := postgres.MigrateUp(dsn); err != nil {
+		t.Fatalf("MigrateUp failed: %v", err)
+	}
+	db, err := postgres.InitDB(dsn)
 	if err != nil {
 		t.Fatalf("InitDB failed: %v", err)
 	}

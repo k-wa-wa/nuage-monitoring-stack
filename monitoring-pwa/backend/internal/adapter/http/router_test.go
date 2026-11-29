@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -16,8 +15,9 @@ import (
 
 	httpadapter "github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/adapter/http"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/domain"
+	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/postgres"
+	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/postgrestest"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/realtime"
-	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/sqlite"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/usecase"
 )
 
@@ -39,7 +39,11 @@ func TestEndToEndAuthBoundary(t *testing.T) {
 		{AppID: "A01NUAGE", UserID: "U01BOT", BotID: "B01BOT", Name: "nuage-bot", DisplayName: "nuage-bot"},
 	}
 
-	db, err := sqlite.InitDB(filepath.Join(t.TempDir(), "e2e.db"))
+	dsn := postgrestest.CreateTestDSN(t)
+	if err := postgres.MigrateUp(dsn); err != nil {
+		t.Fatalf("MigrateUp failed: %v", err)
+	}
+	db, err := postgres.InitDB(dsn)
 	if err != nil {
 		t.Fatalf("InitDB failed: %v", err)
 	}
@@ -156,7 +160,11 @@ func TestLoginRateLimitBehindTrustedProxy(t *testing.T) {
 		{ID: "U01ALICE", Name: "alice", DisplayName: "Alice", PassphraseHash: string(hashAlice)},
 	}
 
-	db, err := sqlite.InitDB(filepath.Join(t.TempDir(), "ratelimit.db"))
+	dsn := postgrestest.CreateTestDSN(t)
+	if err := postgres.MigrateUp(dsn); err != nil {
+		t.Fatalf("MigrateUp failed: %v", err)
+	}
+	db, err := postgres.InitDB(dsn)
 	if err != nil {
 		t.Fatalf("InitDB failed: %v", err)
 	}

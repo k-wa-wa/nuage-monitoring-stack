@@ -1,21 +1,30 @@
-package sqlite
+package postgres
 
 import (
-	"database/sql"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/domain"
+	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/postgrestest"
 )
+
+func openMigratedTestDB(t *testing.T) *DB {
+	t.Helper()
+	dsn := postgrestest.CreateTestDSN(t)
+	if err := MigrateUp(dsn); err != nil {
+		t.Fatalf("MigrateUp failed: %v", err)
+	}
+	db, err := InitDB(dsn)
+	if err != nil {
+		t.Fatalf("InitDB failed: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
 
 func TestChatDBOperations(t *testing.T) {
 	t.Run("TS単調増加・未読管理・検索・ユーザー別・bot別DM分離が動作すること", func(t *testing.T) {
-		db, err := InitDB(filepath.Join(t.TempDir(), "chat.db"))
-		if err != nil {
-			t.Fatalf("InitDB failed: %v", err)
-		}
-		defer db.Close()
+		db := openMigratedTestDB(t)
 
 		users := []domain.User{
 			{ID: "U01ALICE", Name: "alice", DisplayName: "Alice", PassphraseHash: "$2a$04$dummy"},
@@ -38,7 +47,7 @@ func TestChatDBOperations(t *testing.T) {
 			UserID:    botNuage.UserID,
 			BotID:     botNuage.BotID,
 			Username:  botNuage.Name,
-			Text:      "secret for alice",
+			Text:      "Secret for Alice 100% _check_ \\ok",
 		})
 		if err != nil {
 			t.Fatalf("CreateMessage failed: %v", err)
@@ -48,7 +57,7 @@ func TestChatDBOperations(t *testing.T) {
 			UserID:    botNuage.UserID,
 			BotID:     botNuage.BotID,
 			Username:  botNuage.Name,
-			Text:      "secret for bob",
+			Text:      "secret for bob 100% _check_",
 		})
 		if err != nil {
 			t.Fatalf("CreateMessage 2 failed: %v", err)
@@ -83,12 +92,15 @@ func TestChatDBOperations(t *testing.T) {
 			t.Fatalf("expected Alice echo DM channel %s", dmAliceEcho)
 		}
 
-		res, err := db.SearchMessages("secret", "", "U01ALICE", 20)
-		if err != nil {
-			t.Fatalf("SearchMessages failed: %v", err)
-		}
-		if len(res) != 1 || res[0].ChannelID != dmAlice || res[0].DMBotUserID != botNuage.UserID {
-			t.Fatalf("expected only Alice's DM in search, got %+v", res)
+		// 大文字小文字を区別せず、特殊文字 % _ \ をリテラル一致で検索できること
+		for _, q := range []string{"secret", "100%", "_check_", `\ok`} {
+			res, err := db.SearchMessages(q, "", "U01ALICE", 20)
+			if err != nil {
+				t.Fatalf("SearchMessages(%q) failed: %v", q, err)
+			}
+			if len(res) != 1 || res[0].ChannelID != dmAlice || res[0].DMBotUserID != botNuage.UserID {
+				t.Fatalf("SearchMessages(%q): expected only Alice's DM, got %+v", q, res)
+			}
 		}
 
 		// 既読更新で未読 0 になること
@@ -104,11 +116,7 @@ func TestChatDBOperations(t *testing.T) {
 	})
 
 	t.Run("bot 0 件時は DM チャンネルを作成しないこと", func(t *testing.T) {
-		db, err := InitDB(filepath.Join(t.TempDir(), "zero_bots.db"))
-		if err != nil {
-			t.Fatalf("InitDB failed: %v", err)
-		}
-		defer db.Close()
+		db := openMigratedTestDB(t)
 
 		users := []domain.User{{ID: "U01ALICE", Name: "alice", DisplayName: "Alice"}}
 		if err := db.EnsureUserChannels(users, nil); err != nil {
@@ -125,89 +133,8 @@ func TestChatDBOperations(t *testing.T) {
 		}
 	})
 
-	t.Run("dm_bot_user_id 列のない既存 DB でも migrateChatSchema で安全に列追加され、旧 DM 行を壊さないこと", func(t *testing.T) {
-		dbPath := filepath.Join(t.TempDir(), "legacy.db")
-		rawConn, err := sql.Open("sqlite", dbPath)
-		if err != nil {
-			t.Fatalf("sql.Open failed: %v", err)
-		}
-		_, err = rawConn.Exec(`
-			CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TIMESTAMP NOT NULL);
-			INSERT INTO schema_migrations (version, applied_at) VALUES (3, '2026-11-28T00:00:00Z');
-			CREATE TABLE channels (
-				id TEXT PRIMARY KEY,
-				name TEXT NOT NULL,
-				is_channel INTEGER NOT NULL DEFAULT 1,
-				is_im INTEGER NOT NULL DEFAULT 0,
-				dm_user_id TEXT NOT NULL DEFAULT '',
-				topic TEXT NOT NULL DEFAULT '',
-				purpose TEXT NOT NULL DEFAULT '',
-				created_at TIMESTAMP NOT NULL
-			);
-			CREATE TABLE messages (
-				id INTEGER PRIMARY KEY AUTOINCREMENT,
-				channel_id TEXT NOT NULL,
-				ts TEXT NOT NULL,
-				thread_ts TEXT NOT NULL DEFAULT '',
-				user_id TEXT NOT NULL DEFAULT '',
-				bot_id TEXT NOT NULL DEFAULT '',
-				username TEXT NOT NULL DEFAULT '',
-				text TEXT NOT NULL,
-				blocks TEXT NOT NULL DEFAULT '',
-				level TEXT NOT NULL DEFAULT '',
-				source_kind TEXT NOT NULL DEFAULT '',
-				details TEXT NOT NULL DEFAULT '',
-				url TEXT NOT NULL DEFAULT '',
-				alert_status TEXT NOT NULL DEFAULT '',
-				fired_at TIMESTAMP,
-				resolved_at TIMESTAMP,
-				created_at TIMESTAMP NOT NULL,
-				updated_at TIMESTAMP NOT NULL,
-				UNIQUE(channel_id, ts)
-			);
-			INSERT INTO channels (id, name, is_channel, is_im, dm_user_id, topic, purpose, created_at)
-			VALUES ('D01ALICE', 'dm-alice', 0, 1, 'U01ALICE', 'old', 'old', '2026-11-28T00:00:00Z');
-			INSERT INTO messages (channel_id, ts, user_id, username, text, created_at, updated_at)
-			VALUES ('D01ALICE', '1700000001.000001', 'U01ALICE', 'Alice', 'legacy-dm-history', '2026-11-28T00:00:00Z', '2026-11-28T00:00:00Z');
-		`)
-		if err != nil {
-			t.Fatalf("seed legacy schema failed: %v", err)
-		}
-		_ = rawConn.Close()
-
-		db, err := InitDB(dbPath)
-		if err != nil {
-			t.Fatalf("InitDB on legacy schema failed: %v", err)
-		}
-		defer db.Close()
-
-		users := []domain.User{{ID: "U01ALICE", Name: "alice", DisplayName: "Alice"}}
-		bots := []domain.BotIdentity{{AppID: "A01NUAGE", UserID: "U01BOT", BotID: "B01BOT", Name: "nuage-bot", DisplayName: "nuage-bot"}}
-		if err := db.EnsureUserChannels(users, bots); err != nil {
-			t.Fatalf("EnsureUserChannels on migrated DB failed: %v", err)
-		}
-		ch, err := db.GetChannelByID(domain.DMChannelID("U01ALICE", "U01BOT"))
-		if err != nil || ch.DMBotUserID != "U01BOT" {
-			t.Fatalf("expected migrated DM channel with dm_bot_user_id=U01BOT, got %+v err=%v", ch, err)
-		}
-
-		// 旧 DM 行自体は dm_bot_user_id='' のまま残り、新規 DM と別レコードであること
-		legacyCh, err := db.GetChannelByID("D01ALICE")
-		if err != nil || legacyCh.DMBotUserID != "" {
-			t.Fatalf("expected legacy DM channel preserved with empty dm_bot_user_id, got %+v err=%v", legacyCh, err)
-		}
-		legacyMsgs, _, err := db.ListChannelMessagesAsc("D01ALICE", "", 10)
-		if err != nil || len(legacyMsgs) != 1 || legacyMsgs[0].Text != "legacy-dm-history" {
-			t.Fatalf("expected legacy DM messages preserved, got %+v err=%v", legacyMsgs, err)
-		}
-	})
-
-	t.Run("ts は実際の時刻 (µs) で振られ、同じ µs に重なっても書き直して一意になること", func(t *testing.T) {
-		db, err := InitDB(filepath.Join(t.TempDir(), "ts.db"))
-		if err != nil {
-			t.Fatalf("InitDB failed: %v", err)
-		}
-		defer db.Close()
+	t.Run("ts は実際の時刻 (µs) で振られ、同じ µs に重なっても SQLSTATE 23505 を検知して書き直して一意になること", func(t *testing.T) {
+		db := openMigratedTestDB(t)
 
 		fixed := time.Date(2026, 11, 26, 12, 0, 0, 123456000, time.UTC)
 		nowFunc = func() time.Time { return fixed }
@@ -235,11 +162,7 @@ func TestChatDBOperations(t *testing.T) {
 	})
 
 	t.Run("通知タブの一覧は、アラート・通知のスレッドの親だけを絞り込んで返すこと", func(t *testing.T) {
-		db, err := InitDB(filepath.Join(t.TempDir(), "activity.db"))
-		if err != nil {
-			t.Fatalf("InitDB failed: %v", err)
-		}
-		defer db.Close()
+		db := openMigratedTestDB(t)
 
 		now := time.Now()
 		firing, _ := db.CreateMessage(domain.CreateMessageParams{ChannelID: domain.ChannelAlertmanager, Username: "Alertmanager", Text: "firing", SourceKind: "alert", AlertStatus: "firing", FiredAt: &now})
@@ -292,6 +215,31 @@ func TestChatDBOperations(t *testing.T) {
 		page, hasMore, err := db.ListActivity(domain.ActivityAll, notice.TS, 1)
 		if err != nil || len(page) != 1 || page[0].Message.TS != resolved.TS || !hasMore {
 			t.Fatalf("unexpected page: %+v hasMore=%v err=%v", page, hasMore, err)
+		}
+	})
+
+	t.Run("購読の登録・更新・ユーザー別一覧・削除が動作すること", func(t *testing.T) {
+		db := openMigratedTestDB(t)
+
+		sub := domain.PushSubscription{Endpoint: "https://push.example/1", P256dh: "p1", Auth: "a1"}
+		if err := db.AddForUser(sub, "U01ALICE"); err != nil {
+			t.Fatalf("AddForUser failed: %v", err)
+		}
+		// 同じ endpoint で user_id 空のまま更新しても既存の user_id が保持されること
+		sub.P256dh = "p2"
+		if err := db.AddForUser(sub, ""); err != nil {
+			t.Fatalf("AddForUser update failed: %v", err)
+		}
+		aliceSubs := db.ListByUser("U01ALICE")
+		if len(aliceSubs) != 1 || aliceSubs[0].P256dh != "p2" || aliceSubs[0].UserID != "U01ALICE" {
+			t.Fatalf("unexpected Alice subscriptions: %+v", aliceSubs)
+		}
+		if len(db.List()) != 1 {
+			t.Fatalf("expected 1 subscription total, got %d", len(db.List()))
+		}
+		db.Remove(sub.Endpoint)
+		if len(db.List()) != 0 {
+			t.Fatalf("expected 0 subscriptions after Remove, got %d", len(db.List()))
 		}
 	})
 }

@@ -3,14 +3,14 @@ package usecase_test
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/domain"
+	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/postgres"
+	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/postgrestest"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/realtime"
-	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/sqlite"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/usecase"
 )
 
@@ -46,9 +46,13 @@ func (f fakeLister) ListAlerts(context.Context) ([]domain.ActiveAlert, error) {
 	return f.alerts, f.err
 }
 
-func newNotifyTestEnv(t *testing.T) (*usecase.AlertUsecase, *usecase.NotificationUsecase, *sqlite.DB, *recordingSender) {
+func newNotifyTestEnv(t *testing.T) (*usecase.AlertUsecase, *usecase.NotificationUsecase, *postgres.DB, *recordingSender) {
 	t.Helper()
-	db, err := sqlite.InitDB(filepath.Join(t.TempDir(), "notify.db"))
+	dsn := postgrestest.CreateTestDSN(t)
+	if err := postgres.MigrateUp(dsn); err != nil {
+		t.Fatalf("MigrateUp failed: %v", err)
+	}
+	db, err := postgres.InitDB(dsn)
 	if err != nil {
 		t.Fatalf("InitDB failed: %v", err)
 	}
@@ -73,7 +77,7 @@ func diskAlert(status string) domain.IncomingAlert {
 	}
 }
 
-func roots(t *testing.T, db *sqlite.DB) []domain.Message {
+func roots(t *testing.T, db *postgres.DB) []domain.Message {
 	t.Helper()
 	msgs, _, err := db.ListChannelMessagesAsc(domain.ChannelAlertmanager, "", 50)
 	if err != nil {

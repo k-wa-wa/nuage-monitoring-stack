@@ -112,6 +112,77 @@ func main() {
 '''
 
 
+_DB_TOOL_GO = r'''package main
+
+import (
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"os"
+
+	_ "github.com/jackc/pgx/v5/stdlib"
+)
+
+func main() {
+	action := os.Args[1]
+	baseDSN := os.Args[2]
+	u, err := url.Parse(baseDSN)
+	if err != nil {
+		panic(err)
+	}
+	conn, err := sql.Open("pgx", baseDSN)
+	if err != nil {
+		panic(err)
+	}
+	defer conn.Close()
+
+	switch action {
+	case "create":
+		buf := make([]byte, 8)
+		if _, err := rand.Read(buf); err != nil {
+			panic(err)
+		}
+		dbName := "e2e_" + hex.EncodeToString(buf)
+		if _, err := conn.Exec(fmt.Sprintf(`CREATE DATABASE %s`, dbName)); err != nil {
+			panic(err)
+		}
+		testURL := *u
+		testURL.Path = "/" + dbName
+		out, _ := json.Marshal(map[string]string{
+			"db_name": dbName,
+			"dsn":     testURL.String(),
+		})
+		fmt.Println(string(out))
+	case "drop":
+		dbName := os.Args[3]
+		if _, err := conn.Exec(fmt.Sprintf(`DROP DATABASE IF EXISTS %s WITH (FORCE)`, dbName)); err != nil {
+			panic(err)
+		}
+	default:
+		panic("unknown action: " + action)
+	}
+}
+'''
+
+
+def _create_e2e_postgres_db(tmpdir: str, backend_dir: str, base_dsn: str) -> tuple[str, str, str]:
+    src_path = os.path.join(tmpdir, "dbtool.go")
+    with open(src_path, "w", encoding="utf-8") as f:
+        f.write(_DB_TOOL_GO)
+    res = subprocess.run(
+        ["go", "run", src_path, "create", base_dsn],
+        cwd=backend_dir,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    data = json.loads(res.stdout)
+    return src_path, data["db_name"], data["dsn"]
+
+
 def _generate_test_spiffe_material(tmpdir: str, audience: str) -> dict:
     src_path = os.path.join(tmpdir, "jwttool.go")
     with open(src_path, "w", encoding="utf-8") as f:
@@ -164,6 +235,13 @@ class BoltGoBackendE2ETest(unittest.TestCase):
 """
 
         with tempfile.TemporaryDirectory() as tmpdir:
+            base_postgres_dsn = os.environ.get("TEST_POSTGRES_DSN", "").strip()
+            if not base_postgres_dsn:
+                self.fail("TEST_POSTGRES_DSN is required for echo-bot E2E test")
+            db_tool_path, e2e_db_name, e2e_postgres_dsn = _create_e2e_postgres_db(
+                tmpdir, backend_dir, base_postgres_dsn
+            )
+
             material = _generate_test_spiffe_material(tmpdir, audience)
             jwks_bytes = json.dumps(material["jwks"]).encode("utf-8")
 
@@ -236,7 +314,7 @@ class BoltGoBackendE2ETest(unittest.TestCase):
             env.update(
                 {
                     "PORT": str(port),
-                    "DB_PATH": os.path.join(tmpdir, "e2e.db"),
+                    "POSTGRES_DSN": e2e_postgres_dsn,
                     "VAPID_PUBLIC_KEY": "test-vapid-public-key",
                     "VAPID_PRIVATE_KEY": "test-vapid-private-key",
                     "VAPID_SUBJECT": "mailto:test@example.com",
@@ -246,6 +324,12 @@ class BoltGoBackendE2ETest(unittest.TestCase):
                     "SPIFFE_JWT_AUDIENCE": audience,
                     "SLACK_APPS_CONFIG_PATH": slack_apps_file,
                 }
+            )
+
+            subprocess.run(
+                [server_bin, "migrate", "up"],
+                env={"POSTGRES_DSN": env["POSTGRES_DSN"], "PATH": env.get("PATH", "")},
+                check=True,
             )
 
             srv = subprocess.Popen(
@@ -433,6 +517,11 @@ class BoltGoBackendE2ETest(unittest.TestCase):
                 proxy_srv.server_close()
                 jwks_srv.shutdown()
                 jwks_srv.server_close()
+                subprocess.run(
+                    ["go", "run", db_tool_path, "drop", base_postgres_dsn, e2e_db_name],
+                    cwd=backend_dir,
+                    check=False,
+                )
 
 
 if __name__ == "__main__":

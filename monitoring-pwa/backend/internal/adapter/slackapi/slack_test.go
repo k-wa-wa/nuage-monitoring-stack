@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -19,8 +18,9 @@ import (
 	httpadapter "github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/adapter/http"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/adapter/slackapi"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/domain"
+	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/postgres"
+	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/postgrestest"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/realtime"
-	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/sqlite"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/usecase"
 )
 
@@ -69,7 +69,11 @@ func setupSlackTestEnv(t *testing.T) (*usecase.AuthUsecase, *realtime.Hub, *mock
 		{AppID: "A01NUAGE", Sub: "spiffe://nuage/host/atelier/bot", UserID: "U01BOT", BotID: "B01BOT", Name: "nuage-bot", DisplayName: "nuage-bot"},
 	}
 
-	db, err := sqlite.InitDB(filepath.Join(t.TempDir(), "slack_test.db"))
+	dsn := postgrestest.CreateTestDSN(t)
+	if err := postgres.MigrateUp(dsn); err != nil {
+		t.Fatalf("MigrateUp failed: %v", err)
+	}
+	db, err := postgres.InitDB(dsn)
 	if err != nil {
 		t.Fatalf("InitDB failed: %v", err)
 	}
@@ -811,7 +815,11 @@ func TestSlackAlertAndNotificationMetadata(t *testing.T) {
 }
 
 func TestSlackAPIZeroBotsReturnsInvalidAuth(t *testing.T) {
-	db, err := sqlite.InitDB(filepath.Join(t.TempDir(), "zero_slack.db"))
+	dsn := postgrestest.CreateTestDSN(t)
+	if err := postgres.MigrateUp(dsn); err != nil {
+		t.Fatalf("MigrateUp failed: %v", err)
+	}
+	db, err := postgres.InitDB(dsn)
 	if err != nil {
 		t.Fatalf("InitDB failed: %v", err)
 	}

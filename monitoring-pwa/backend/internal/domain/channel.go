@@ -45,6 +45,8 @@ func DMChannelID(userID, botUserID string) string {
 }
 
 // DefaultChannels は初期構築時に用意する既定のパブリックチャンネル一覧を返す。
+// DB への初期投入は internal/infra/dbmigrate/migrations/001_initial_schema.up.sql で行うため、
+// チャンネルを追加・変更する場合はここだけを変えず、新しいマイグレーション SQL を追加する。
 func DefaultChannels(now time.Time) []Channel {
 	return []Channel{
 		{ID: ChannelAlertmanager, Name: "alertmanager", IsChannel: true, Topic: "Alertmanager アラート", Purpose: "Prometheus / Alertmanager の発報と解決スレッド", CreatedAt: now},

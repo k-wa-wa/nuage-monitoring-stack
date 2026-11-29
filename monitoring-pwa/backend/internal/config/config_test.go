@@ -45,6 +45,7 @@ func TestLoadConfigValidation(t *testing.T) {
 
 	setValidEnv := func(t *testing.T, yamlContent string) {
 		t.Helper()
+		t.Setenv("POSTGRES_DSN", "postgres://user:pass@localhost:5432/monitoring_pwa?sslmode=disable")
 		t.Setenv("VAPID_PUBLIC_KEY", "pub-key")
 		t.Setenv("VAPID_PRIVATE_KEY", "priv-key")
 		t.Setenv("COOKIE_SIGNING_KEY", strings.Repeat("a", 32))
@@ -191,6 +192,49 @@ func TestLoadConfigValidation(t *testing.T) {
 		t.Setenv("ALERT_RECONCILE", "false")
 		if _, err := Load(); err == nil {
 			t.Fatal("expected error for unknown ALERT_RECONCILE value")
+		}
+	})
+
+	t.Run("DB_AUTO_MIGRATE は既定で false、true で有効、不正値はエラーになること", func(t *testing.T) {
+		setValidEnv(t, validYAML)
+		cfg, err := Load()
+		if err != nil || cfg.DBAutoMigrate {
+			t.Fatalf("expected DBAutoMigrate false by default, got %v (err=%v)", cfg.DBAutoMigrate, err)
+		}
+		t.Setenv("DB_AUTO_MIGRATE", "true")
+		if cfg, err := Load(); err != nil || !cfg.DBAutoMigrate {
+			t.Fatalf("expected DBAutoMigrate true, got %v (err=%v)", cfg.DBAutoMigrate, err)
+		}
+		t.Setenv("DB_AUTO_MIGRATE", "invalid")
+		if _, err := Load(); err == nil {
+			t.Fatal("expected error for invalid DB_AUTO_MIGRATE value")
+		}
+	})
+
+	t.Run("POSTGRES_DSN が欠落または不正な場合は既定値へフォールバックせずエラーになること", func(t *testing.T) {
+		for _, bad := range []string{"", "   ", "sqlite:///data/db", "./monitoring-pwa.db", "postgres://", "http://localhost:5432/db"} {
+			setValidEnv(t, validYAML)
+			t.Setenv("POSTGRES_DSN", bad)
+			if _, err := Load(); err == nil {
+				t.Fatalf("expected error for invalid POSTGRES_DSN %q", bad)
+			}
+			if _, err := LoadPostgresDSN(); err == nil {
+				t.Fatalf("expected LoadPostgresDSN error for invalid POSTGRES_DSN %q", bad)
+			}
+		}
+
+		t.Setenv("POSTGRES_DSN", "postgres://u:supersecret%zz@h/db")
+		if _, err := Load(); err == nil || strings.Contains(err.Error(), "supersecret") {
+			t.Fatalf("expected error without leaking password, got %v", err)
+		}
+		if _, err := LoadPostgresDSN(); err == nil || strings.Contains(err.Error(), "supersecret") {
+			t.Fatalf("expected LoadPostgresDSN error without leaking password, got %v", err)
+		}
+
+		t.Setenv("POSTGRES_DSN", "postgresql://user:pass@postgres:5432/monitoring_pwa?sslmode=disable")
+		got, err := LoadPostgresDSN()
+		if err != nil || got != "postgresql://user:pass@postgres:5432/monitoring_pwa?sslmode=disable" {
+			t.Fatalf("expected valid DSN from LoadPostgresDSN, got %q (err=%v)", got, err)
 		}
 	})
 

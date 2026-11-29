@@ -95,6 +95,18 @@ patches:
       kind: PodDisruptionBudget
       metadata:
         name: monitoring-pwa-frontend-pdb
+  # preview の AppProject (nuage-cluster の preview-apps) は NetworkPolicy を許可リストに入れていない。
+  # 入れたままだと Sync 全体が拒否されるため除外する。preview は preview-isolation-guardrail
+  # (CiliumClusterwideNetworkPolicy) で隔てられている。NetworkPolicy が効くかは本番で確かめる。
+  - target:
+      kind: NetworkPolicy
+      name: postgres-allow-backend
+    patch: |-
+      $patch: delete
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata:
+        name: postgres-allow-backend
   # preview は nuage-cluster の preview-isolation-guardrail (CiliumClusterwideNetworkPolicy) で
   # 本番の namespace へ通れず、本番の Alertmanager と突き合わせられない。明示的に止める
   # (Alertmanager の Webhook も preview には届かない。試す時は preview の /webhook/alertmanager に送る)。

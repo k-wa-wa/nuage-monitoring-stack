@@ -38,7 +38,10 @@ type Config struct {
 	VAPIDPublicKey  string
 	VAPIDPrivateKey string
 	VAPIDSubject    string
-	DBPath          string
+	PostgresDSN     string
+	// DBAutoMigrate はサーバー起動時に未適用のマイグレーションを自動適用するか (DB_AUTO_MIGRATE=true|false、既定は false)。
+	// 本番マニフェストでは使わず、initContainer (`server migrate up`) を使う。ローカル開発・テスト向け。
+	DBAutoMigrate   bool
 	AlertmanagerURL string
 	// AlertReconcile は Alertmanager との突き合わせを行うか (ALERT_RECONCILE=on|off、既定は on)。
 	// preview は NetworkPolicy で本番の Alertmanager へ通れないため off にする。
@@ -50,17 +53,51 @@ type Config struct {
 	SlackApps         []SlackAppConfig
 }
 
+// LoadPostgresDSN は POSTGRES_DSN 環境変数を読み込み、形式を検証して返す。
+// migrate サブコマンドなど、秘密情報を必要としない処理からも利用する。
+func LoadPostgresDSN() (string, error) {
+	dsn := strings.TrimSpace(os.Getenv("POSTGRES_DSN"))
+	if err := validatePostgresDSN(dsn); err != nil {
+		return "", err
+	}
+	return dsn, nil
+}
+
+func validatePostgresDSN(raw string) error {
+	dsn := strings.TrimSpace(raw)
+	if dsn == "" {
+		return errors.New("POSTGRES_DSN の設定が必須である")
+	}
+	u, err := url.Parse(dsn)
+	if err != nil {
+		var uerr *url.Error
+		if errors.As(err, &uerr) && uerr.Err != nil {
+			return fmt.Errorf("POSTGRES_DSN が不正である: %v", uerr.Err)
+		}
+		return errors.New("POSTGRES_DSN が不正である")
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if (scheme != "postgres" && scheme != "postgresql") || strings.TrimSpace(u.Host) == "" {
+		return errors.New("POSTGRES_DSN は postgres:// または postgresql:// で始まる有効な接続 URL である必要がある")
+	}
+	return nil
+}
+
 // Load は環境変数および設定ファイルから設定情報をロードする。
-// 必須の秘密情報およびアプリ 1 件以上登録時の SPIFFE 設定についてはデフォルト値へフォールバックしない。
+// 必須の秘密情報・DB 設定およびアプリ 1 件以上登録時の SPIFFE 設定についてはデフォルト値へフォールバックしない。
 func Load() (Config, error) {
 	port := strings.TrimSpace(os.Getenv("PORT"))
 	if port == "" {
 		port = "8080"
 	}
 
-	dbPath := strings.TrimSpace(os.Getenv("DB_PATH"))
-	if dbPath == "" {
-		dbPath = "./monitoring-pwa.db"
+	dbAutoMigrate := false
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("DB_AUTO_MIGRATE"))) {
+	case "", "false", "0", "off":
+	case "true", "1", "on":
+		dbAutoMigrate = true
+	default:
+		return Config{}, fmt.Errorf("DB_AUTO_MIGRATE は true か false で指定する (%q は使えない)", os.Getenv("DB_AUTO_MIGRATE"))
 	}
 
 	alertReconcile := true
@@ -82,7 +119,8 @@ func Load() (Config, error) {
 		VAPIDPublicKey:    strings.TrimSpace(os.Getenv("VAPID_PUBLIC_KEY")),
 		VAPIDPrivateKey:   strings.TrimSpace(os.Getenv("VAPID_PRIVATE_KEY")),
 		VAPIDSubject:      strings.TrimSpace(os.Getenv("VAPID_SUBJECT")),
-		DBPath:            dbPath,
+		PostgresDSN:       strings.TrimSpace(os.Getenv("POSTGRES_DSN")),
+		DBAutoMigrate:     dbAutoMigrate,
 		AlertmanagerURL:   alertmanagerURL,
 		AlertReconcile:    alertReconcile,
 		CookieSigningKey:  strings.TrimSpace(os.Getenv("COOKIE_SIGNING_KEY")),
@@ -115,10 +153,13 @@ func Load() (Config, error) {
 	return cfg, nil
 }
 
-// Validate は起動に必要な秘密情報・ユーザー定義・アプリ定義・SPIFFE 設定が揃っているか検証する。
+// Validate は起動に必要な秘密情報・DB 設定・ユーザー定義・アプリ定義・SPIFFE 設定が揃っているか検証する。
 func (c Config) Validate() error {
 	var errs []string
 
+	if err := validatePostgresDSN(c.PostgresDSN); err != nil {
+		errs = append(errs, err.Error())
+	}
 	if c.VAPIDPublicKey == "" || c.VAPIDPrivateKey == "" {
 		errs = append(errs, "VAPID_PUBLIC_KEY と VAPID_PRIVATE_KEY の設定が必須である")
 	}
