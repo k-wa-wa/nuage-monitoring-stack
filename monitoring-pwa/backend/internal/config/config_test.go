@@ -138,6 +138,29 @@ func TestLoadConfigValidation(t *testing.T) {
 		}
 	})
 
+	t.Run("POD_NAMESPACE 以外の環境変数参照は拒否され秘密値がエラー文に出ないこと", func(t *testing.T) {
+		secretYAML := `apps:
+  - id: A01NUAGE
+    name: nuage-bot
+    auth:
+      spiffe_id: spiffe://nuage/$(COOKIE_SIGNING_KEY)
+    bot_user:
+      user_id: U01BOT
+      bot_id: B01BOT
+      display_name: nuage-bot
+`
+		setValidEnv(t, secretYAML)
+		secretVal := "super-secret-cookie-signing-key-value!"
+		t.Setenv("COOKIE_SIGNING_KEY", secretVal)
+		_, err := Load()
+		if err == nil {
+			t.Fatal("expected error for disallowed env var reference")
+		}
+		if strings.Contains(err.Error(), secretVal) {
+			t.Fatalf("error message leaked secret env value: %v", err)
+		}
+	})
+
 	t.Run("name に bot を使っても予約名エラーにならないこと", func(t *testing.T) {
 		botNameYAML := `apps:
   - id: A01BOT

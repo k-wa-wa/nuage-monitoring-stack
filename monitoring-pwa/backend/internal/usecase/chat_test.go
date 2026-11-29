@@ -148,3 +148,163 @@ func TestChatUsecase_ZeroBots(t *testing.T) {
 		}
 	}
 }
+
+func TestChatUsecase_DMVisibilityAndSearchFilters(t *testing.T) {
+	db, err := sqlite.InitDB(filepath.Join(t.TempDir(), "chat_filter.db"))
+	if err != nil {
+		t.Fatalf("InitDB failed: %v", err)
+	}
+	defer db.Close()
+
+	botEcho := domain.BotIdentity{AppID: "A02ECHOBOT", Sub: "spiffe://nuage/ns/pr-1/sa/echo-bot", UserID: "U02ECHOBOT", BotID: "B02ECHOBOT", Name: "echo-bot", DisplayName: "Echo Bot"}
+	botNuage := domain.BotIdentity{AppID: "A01NUAGE", Sub: "spiffe://nuage/host/atelier/bot", UserID: "U01BOT", BotID: "B01BOT", Name: "nuage-bot", DisplayName: "nuage-bot"}
+	user := domain.User{ID: "U01ALICE", Name: "alice", DisplayName: "Alice", PassphraseHash: "$2a$04$dummy"}
+
+	// 初期状態では両 bot の DM を作成し、それぞれへメッセージを保存する
+	if err := db.EnsureUserChannels([]domain.User{user}, []domain.BotIdentity{botEcho, botNuage}); err != nil {
+		t.Fatalf("EnsureUserChannels failed: %v", err)
+	}
+	dmEcho := domain.DMChannelID(user.ID, botEcho.UserID)
+	dmNuage := domain.DMChannelID(user.ID, botNuage.UserID)
+	if _, err := db.CreateMessage(domain.CreateMessageParams{
+		ChannelID: dmEcho,
+		UserID:    botEcho.UserID,
+		BotID:     botEcho.BotID,
+		Username:  botEcho.Name,
+		Text:      "filter-token echo secret",
+	}); err != nil {
+		t.Fatalf("CreateMessage echo DM failed: %v", err)
+	}
+	if _, err := db.CreateMessage(domain.CreateMessageParams{
+		ChannelID: dmNuage,
+		UserID:    botNuage.UserID,
+		BotID:     botNuage.BotID,
+		Username:  botNuage.Name,
+		Text:      "filter-token nuage secret",
+	}); err != nil {
+		t.Fatalf("CreateMessage nuage DM failed: %v", err)
+	}
+
+	// echo-bot を YAML から外して nuage-bot だけで起動した場合を模擬
+	hub := realtime.NewHub()
+	chatOnlyNuage := usecase.NewChatUsecase(db, db, hub, hub, &recordingSender{}, botNuage)
+
+	boot, err := chatOnlyNuage.Bootstrap(user)
+	if err != nil {
+		t.Fatalf("Bootstrap failed: %v", err)
+	}
+	for _, ch := range boot.Channels {
+		if ch.ID == dmEcho {
+			t.Fatalf("removed bot's DM (%s) must be hidden from Bootstrap", dmEcho)
+		}
+	}
+
+	chs, err := chatOnlyNuage.ListChannelsForUser(user.ID)
+	if err != nil {
+		t.Fatalf("ListChannelsForUser failed: %v", err)
+	}
+	var seenNuageDM bool
+	for _, ch := range chs {
+		if ch.ID == dmEcho {
+			t.Fatalf("removed bot's DM (%s) must be hidden from ListChannelsForUser", dmEcho)
+		}
+		if ch.ID == dmNuage {
+			seenNuageDM = true
+		}
+	}
+	if !seenNuageDM {
+		t.Fatalf("expected active bot DM (%s) in ListChannelsForUser", dmNuage)
+	}
+
+	// Search でも外された bot の DM メッセージは除外され、登録済み bot の DM だけ返る
+	searchRes, err := chatOnlyNuage.Search(user.ID, "filter-token", "", 20)
+	if err != nil {
+		t.Fatalf("Search failed: %v", err)
+	}
+	if len(searchRes) != 1 || searchRes[0].ChannelID != dmNuage {
+		t.Fatalf("expected only active bot DM in search results, got %+v", searchRes)
+	}
+
+	// 0 件起動時は登録済み bot が 0 のため全 DM が検索・一覧から除外される
+	chatZero := usecase.NewChatUsecase(db, db, hub, hub, &recordingSender{})
+	zeroSearch, err := chatZero.Search(user.ID, "filter-token", "", 20)
+	if err != nil {
+		t.Fatalf("Search(zero bots) failed: %v", err)
+	}
+	if len(zeroSearch) != 0 {
+		t.Fatalf("expected 0 DM search results with 0 bots, got %+v", zeroSearch)
+	}
+
+	// 旧形式 (dm_bot_user_id == '') の DM チャンネルが DB に残っていても、Bootstrap・ListChannelsForUser・Search に出ないこと
+	legacyCh := domain.Channel{ID: "D01ALICE", Name: "dm-alice", IsIM: true, DMUserID: user.ID, DMBotUserID: ""}
+	legacyRepo := &legacyDMRepoWrapper{
+		ChannelRepository: db,
+		MessageRepository: db,
+		legacyCh:          legacyCh,
+		legacyMsg: domain.Message{
+			ChannelID: "D01ALICE",
+			TS:        "1700000001.000001",
+			UserID:    user.ID,
+			Username:  user.DisplayName,
+			Text:      "filter-token legacy-dm",
+		},
+	}
+	chatWithLegacy := usecase.NewChatUsecase(legacyRepo, legacyRepo, hub, hub, &recordingSender{}, botNuage)
+
+	bootLegacy, err := chatWithLegacy.Bootstrap(user)
+	if err != nil {
+		t.Fatalf("Bootstrap(legacy) failed: %v", err)
+	}
+	for _, ch := range bootLegacy.Channels {
+		if ch.ID == "D01ALICE" {
+			t.Fatalf("legacy DM channel must be hidden from Bootstrap, got %+v", ch)
+		}
+	}
+	chsLegacy, err := chatWithLegacy.ListChannelsForUser(user.ID)
+	if err != nil {
+		t.Fatalf("ListChannelsForUser(legacy) failed: %v", err)
+	}
+	for _, ch := range chsLegacy {
+		if ch.ID == "D01ALICE" {
+			t.Fatalf("legacy DM channel must be hidden from ListChannelsForUser, got %+v", ch)
+		}
+	}
+	searchLegacy, err := chatWithLegacy.Search(user.ID, "filter-token", "", 20)
+	if err != nil {
+		t.Fatalf("Search(legacy) failed: %v", err)
+	}
+	for _, r := range searchLegacy {
+		if r.ChannelID == "D01ALICE" {
+			t.Fatalf("legacy DM message must be hidden from Search, got %+v", r)
+		}
+	}
+}
+
+type legacyDMRepoWrapper struct {
+	usecase.ChannelRepository
+	usecase.MessageRepository
+	legacyCh  domain.Channel
+	legacyMsg domain.Message
+}
+
+func (w *legacyDMRepoWrapper) ListChannelsForUser(userID string) ([]domain.Channel, error) {
+	chs, err := w.ChannelRepository.ListChannelsForUser(userID)
+	if err != nil {
+		return nil, err
+	}
+	return append(chs, w.legacyCh), nil
+}
+
+func (w *legacyDMRepoWrapper) SearchMessages(query, channelID, userID string, limit int) ([]domain.SearchResult, error) {
+	res, err := w.MessageRepository.SearchMessages(query, channelID, userID, limit)
+	if err != nil {
+		return nil, err
+	}
+	return append(res, domain.SearchResult{
+		ChannelID:   w.legacyCh.ID,
+		ChannelName: w.legacyCh.Name,
+		IsIM:        true,
+		DMBotUserID: "",
+		Message:     w.legacyMsg,
+	}), nil
+}

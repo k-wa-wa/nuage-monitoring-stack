@@ -22,6 +22,10 @@ var (
 	reservedBotNames = map[string]bool{
 		"nuage-notify": true,
 	}
+
+	allowedEnvRefs = map[string]bool{
+		"POD_NAMESPACE": true,
+	}
 )
 
 // SlackAppConfig は SLACK_APPS_CONFIG_PATH で読み込む Slack App 単位の定義である。
@@ -79,19 +83,29 @@ func loadSlackAppsFile(path string) ([]SlackAppConfig, error) {
 	return doc.Apps, nil
 }
 
-// expandEnvRefs は YAML 内の $(ENV_VAR) 参照を環境変数で展開する。
+// expandEnvRefs は YAML 内の $(POD_NAMESPACE) 参照を環境変数で展開する。
 // preview 環境で ConfigMap に書かれた $(POD_NAMESPACE) を Pod の Downward API 値へ解決するために使う。
+// 秘密情報を含む他環境変数の誤展開・ログ漏えいを防ぐため、許可リストにある変数名のみ展開する。
 func expandEnvRefs(raw string) (string, error) {
+	var disallowed []string
 	var missing []string
 	expanded := envRefRe.ReplaceAllStringFunc(raw, func(match string) string {
 		sub := envRefRe.FindStringSubmatch(match)
-		val := strings.TrimSpace(os.Getenv(sub[1]))
+		name := sub[1]
+		if !allowedEnvRefs[name] {
+			disallowed = append(disallowed, name)
+			return ""
+		}
+		val := strings.TrimSpace(os.Getenv(name))
 		if val == "" {
-			missing = append(missing, sub[1])
+			missing = append(missing, name)
 			return ""
 		}
 		return val
 	})
+	if len(disallowed) > 0 {
+		return "", fmt.Errorf("許可されていない環境変数 %q を参照している", strings.Join(disallowed, ", "))
+	}
 	if len(missing) > 0 {
 		return "", fmt.Errorf("未設定または空の環境変数 %q を参照している", strings.Join(missing, ", "))
 	}

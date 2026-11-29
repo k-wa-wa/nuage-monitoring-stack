@@ -125,7 +125,7 @@ func TestChatDBOperations(t *testing.T) {
 		}
 	})
 
-	t.Run("dm_bot_user_id 列のない既存 DB でも migrateChatSchema で安全に列追加されること", func(t *testing.T) {
+	t.Run("dm_bot_user_id 列のない既存 DB でも migrateChatSchema で安全に列追加され、旧 DM 行を壊さないこと", func(t *testing.T) {
 		dbPath := filepath.Join(t.TempDir(), "legacy.db")
 		rawConn, err := sql.Open("sqlite", dbPath)
 		if err != nil {
@@ -144,8 +144,31 @@ func TestChatDBOperations(t *testing.T) {
 				purpose TEXT NOT NULL DEFAULT '',
 				created_at TIMESTAMP NOT NULL
 			);
+			CREATE TABLE messages (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				channel_id TEXT NOT NULL,
+				ts TEXT NOT NULL,
+				thread_ts TEXT NOT NULL DEFAULT '',
+				user_id TEXT NOT NULL DEFAULT '',
+				bot_id TEXT NOT NULL DEFAULT '',
+				username TEXT NOT NULL DEFAULT '',
+				text TEXT NOT NULL,
+				blocks TEXT NOT NULL DEFAULT '',
+				level TEXT NOT NULL DEFAULT '',
+				source_kind TEXT NOT NULL DEFAULT '',
+				details TEXT NOT NULL DEFAULT '',
+				url TEXT NOT NULL DEFAULT '',
+				alert_status TEXT NOT NULL DEFAULT '',
+				fired_at TIMESTAMP,
+				resolved_at TIMESTAMP,
+				created_at TIMESTAMP NOT NULL,
+				updated_at TIMESTAMP NOT NULL,
+				UNIQUE(channel_id, ts)
+			);
 			INSERT INTO channels (id, name, is_channel, is_im, dm_user_id, topic, purpose, created_at)
 			VALUES ('D01ALICE', 'dm-alice', 0, 1, 'U01ALICE', 'old', 'old', '2026-11-28T00:00:00Z');
+			INSERT INTO messages (channel_id, ts, user_id, username, text, created_at, updated_at)
+			VALUES ('D01ALICE', '1700000001.000001', 'U01ALICE', 'Alice', 'legacy-dm-history', '2026-11-28T00:00:00Z', '2026-11-28T00:00:00Z');
 		`)
 		if err != nil {
 			t.Fatalf("seed legacy schema failed: %v", err)
@@ -166,6 +189,16 @@ func TestChatDBOperations(t *testing.T) {
 		ch, err := db.GetChannelByID(domain.DMChannelID("U01ALICE", "U01BOT"))
 		if err != nil || ch.DMBotUserID != "U01BOT" {
 			t.Fatalf("expected migrated DM channel with dm_bot_user_id=U01BOT, got %+v err=%v", ch, err)
+		}
+
+		// 旧 DM 行自体は dm_bot_user_id='' のまま残り、新規 DM と別レコードであること
+		legacyCh, err := db.GetChannelByID("D01ALICE")
+		if err != nil || legacyCh.DMBotUserID != "" {
+			t.Fatalf("expected legacy DM channel preserved with empty dm_bot_user_id, got %+v err=%v", legacyCh, err)
+		}
+		legacyMsgs, _, err := db.ListChannelMessagesAsc("D01ALICE", "", 10)
+		if err != nil || len(legacyMsgs) != 1 || legacyMsgs[0].Text != "legacy-dm-history" {
+			t.Fatalf("expected legacy DM messages preserved, got %+v err=%v", legacyMsgs, err)
 		}
 	})
 
