@@ -237,15 +237,52 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		await expect(page).toHaveURL(/\/tabs\/home\/channels\/C01GENERAL$/)
 	})
 
-	test('メッセージの右上のスレッド操作から、返信の無いメッセージのスレッドも開ける', async ({ page }) => {
+	test('メッセージを長押しすると操作シートが開き、返信の無いメッセージのスレッドも開ける', async ({ page }) => {
 		await login(page)
 		await openGeneral(page)
 		const row = page.locator('#chat-msg-1700000079\\.000100')
-		const action = row.getByRole('link', { name: 'スレッドを開く' })
-		await expect(action).toBeVisible()
-		await action.click()
+		// 触れる画面では右上の帯を出さない
+		await expect(row.locator('.msg-actions')).toHaveCSS('width', '1px')
+		await row.dispatchEvent('pointerdown', {
+			pointerType: 'touch',
+			pointerId: 1,
+			isPrimary: true,
+			button: 0,
+			clientX: 120,
+			clientY: 120
+		})
+		const dialog = page.getByRole('dialog')
+		await expect(dialog).toBeVisible()
+		await expect(dialog).toContainText('メッセージの操作')
+		await dialog.getByRole('button', { name: '閉じる' }).click()
+		await expect(dialog).toHaveCount(0)
+
+		await row.dispatchEvent('pointerdown', {
+			pointerType: 'touch',
+			pointerId: 1,
+			isPrimary: true,
+			button: 0,
+			clientX: 120,
+			clientY: 120
+		})
+		await expect(dialog).toBeVisible()
+		await dialog.getByRole('button', { name: 'スレッドを開く' }).click()
 		await expect(page).toHaveURL(/\/tabs\/home\/channels\/C01GENERAL\/threads\/1700000079\.000100$/)
 		await expect(page.getByText('返信はまだない')).toBeVisible()
+
+		// スレッド内の親メッセージにはスレッド操作が無いため、長押ししてもシートは出ない
+		const parentInThread = page.locator('#chat-msg-1700000079\\.000100').filter({ visible: true }).last()
+		await parentInThread.dispatchEvent('pointerdown', {
+			pointerType: 'touch',
+			pointerId: 1,
+			isPrimary: true,
+			button: 0,
+			clientX: 120,
+			clientY: 120
+		})
+		await page.waitForTimeout(600)
+		await expect(page.getByRole('dialog')).toHaveCount(0)
+
 		await settle(page)
 		await backButton(page).click()
 		await settle(page)

@@ -314,25 +314,63 @@
   }
 }
 
-/* 触れる画面ではホバーできないので、帯を出しっぱなしにせずアイコンだけを常に出す */
+/* 触れる画面では右上の帯を出さず、長押しの操作シートから開く。読み上げ用にリンクは残す */
 @media (hover: none) {
-  .msg-row.has-actions .msg-main {
-    padding-right: 32px;
-  }
-
   .msg-actions {
+    position: absolute;
     top: 0;
     right: var(--space-2);
+    width: 1px;
+    height: 1px;
     padding: 0;
-    border: none;
+    overflow: hidden;
+    clip-path: inset(50%);
+    border: 0;
     background: none;
     box-shadow: none;
+    pointer-events: none;
   }
 
-  .msg-action {
-    width: 28px;
-    height: 28px;
+  /* 長押しで iOS の標準メニューが出ないようにする (文字の選択自体は残す) */
+  .msg-row.has-actions .nui-selectable,
+  .msg-row.has-actions .nui-selectable * {
+    -webkit-touch-callout: none;
   }
+}
+
+.msg-sheet-preview {
+  margin-bottom: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+
+.msg-sheet-meta {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+.msg-sheet-author {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.msg-sheet-time {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.msg-sheet-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--muted);
 }
 
 .thread-detail {

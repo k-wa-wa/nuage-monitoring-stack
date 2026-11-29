@@ -1,7 +1,8 @@
-import { describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { JSDOM } from 'jsdom'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import MessageRow from '../src/components/MessageRow'
 import type { ChatMessage } from '../src/types/chat'
 
@@ -64,5 +65,174 @@ describe('MessageRow のスレッド操作', () => {
 		)
 		expect(html).toContain('3 件の返信')
 		expect(html).toContain('aria-label="スレッドを開く"')
+	})
+})
+
+describe('MessageRow の長押し操作シート', () => {
+	let dom: JSDOM
+	let savedGlobals: Partial<Record<'window' | 'document' | 'navigator' | 'HTMLElement' | 'Node', unknown>>
+	let rtl: typeof import('@testing-library/react')
+
+	beforeAll(async () => {
+		dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' })
+		savedGlobals = {
+			window: (globalThis as Record<string, unknown>).window,
+			document: (globalThis as Record<string, unknown>).document,
+			navigator: (globalThis as Record<string, unknown>).navigator,
+			HTMLElement: (globalThis as Record<string, unknown>).HTMLElement,
+			Node: (globalThis as Record<string, unknown>).Node
+		}
+		Object.assign(globalThis, {
+			window: dom.window,
+			document: dom.window.document,
+			navigator: dom.window.navigator,
+			HTMLElement: dom.window.HTMLElement,
+			Node: dom.window.Node
+		})
+		rtl = await import('@testing-library/react')
+	})
+
+	afterAll(() => {
+		for (const [k, v] of Object.entries(savedGlobals)) {
+			if (v === undefined) delete (globalThis as Record<string, unknown>)[k]
+			else (globalThis as Record<string, unknown>)[k] = v
+		}
+		dom.window.close()
+	})
+
+	afterEach(() => {
+		rtl.cleanup()
+		dom.window.document.body.innerHTML = ''
+	})
+
+	function renderInteractiveRow(message: ChatMessage = MESSAGE, threadLink?: string) {
+		const container = dom.window.document.createElement('div')
+		dom.window.document.body.appendChild(container)
+		return rtl.render(
+			createElement(
+				MemoryRouter,
+				{ initialEntries: ['/tabs/home/channels/C01GENERAL'] },
+				createElement(
+					Routes,
+					null,
+					createElement(Route, {
+						path: '/tabs/home/channels/C01GENERAL',
+						element: createElement(MessageRow, {
+							message,
+							currentUserId: 'U01TEST',
+							currentUserName: 'Admin',
+							channelsById: {},
+							threadLink
+						})
+					}),
+					createElement(Route, {
+						path: '/tabs/home/channels/C01GENERAL/threads/:ts',
+						element: createElement('div', { 'data-testid': 'thread-screen' }, 'スレッド画面')
+					})
+				)
+			),
+			{ container, baseElement: dom.window.document.body }
+		)
+	}
+
+	function waitLongPress(ms = 550) {
+		return rtl.act(async () => {
+			await new Promise((resolve) => setTimeout(resolve, ms))
+		})
+	}
+
+	function bodyQueries() {
+		return rtl.within(dom.window.document.body)
+	}
+
+	test('タッチ長押しで操作シートが開き、スレッドを開くを押すと遷移する', async () => {
+		const msg: ChatMessage = {
+			...MESSAGE,
+			text: '```sh\nkubectl get pods\n```'
+		}
+		renderInteractiveRow(msg, '/tabs/home/channels/C01GENERAL/threads/1700000079.000100')
+		const article = dom.window.document.getElementById('chat-msg-1700000079.000100')!
+
+		rtl.fireEvent.pointerDown(article, {
+			pointerType: 'touch',
+			isPrimary: true,
+			button: 0,
+			clientX: 100,
+			clientY: 100
+		})
+		await waitLongPress()
+
+		const ui = bodyQueries()
+		const dialog = ui.getByRole('dialog')
+		expect(dialog.textContent).toContain('メッセージの操作')
+		expect(dialog.textContent).toContain('nuage-bot')
+		expect(dialog.textContent).toContain('kubectl get pods')
+		expect(dialog.textContent).not.toContain('```')
+
+		rtl.fireEvent.click(ui.getByRole('button', { name: 'スレッドを開く' }))
+		expect(ui.getByTestId('thread-screen').textContent).toBe('スレッド画面')
+	})
+
+	test('短いタップ・指の移動・マウス長押し・リンク上では操作シートを開かない', async () => {
+		const msg: ChatMessage = {
+			...MESSAGE,
+			text: '詳細: <https://example.com|リンク>'
+		}
+		renderInteractiveRow(msg, '/tabs/home/channels/C01GENERAL/threads/1700000079.000100')
+		const article = dom.window.document.getElementById('chat-msg-1700000079.000100')!
+		const ui = bodyQueries()
+
+		// 短いタップ
+		rtl.fireEvent.pointerDown(article, { pointerType: 'touch', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
+		rtl.fireEvent.pointerUp(article, { pointerType: 'touch', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
+		await waitLongPress()
+		expect(ui.queryByRole('dialog')).toBeNull()
+
+		// 10px を超える移動 (スクロール)
+		rtl.fireEvent.pointerDown(article, { pointerType: 'touch', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
+		rtl.fireEvent.pointerMove(article, { pointerType: 'touch', isPrimary: true, clientX: 50, clientY: 65 })
+		await waitLongPress()
+		expect(ui.queryByRole('dialog')).toBeNull()
+
+		// マルチタッチ (2本目の指)
+		rtl.fireEvent.pointerDown(article, { pointerType: 'touch', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
+		rtl.fireEvent.pointerDown(article, { pointerType: 'touch', isPrimary: false, button: 0, clientX: 80, clientY: 80 })
+		await waitLongPress()
+		expect(ui.queryByRole('dialog')).toBeNull()
+
+		// マウスでの長押し
+		rtl.fireEvent.pointerDown(article, { pointerType: 'mouse', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
+		await waitLongPress()
+		expect(ui.queryByRole('dialog')).toBeNull()
+
+		// リンク上での長押し
+		const link = ui.getByRole('link', { name: 'リンク' })
+		rtl.fireEvent.pointerDown(link, { pointerType: 'touch', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
+		await waitLongPress()
+		expect(ui.queryByRole('dialog')).toBeNull()
+	})
+
+	test('threadLink が無い場合は長押ししても操作シートを開かない', async () => {
+		renderInteractiveRow(MESSAGE)
+		const article = dom.window.document.getElementById('chat-msg-1700000079.000100')!
+		rtl.fireEvent.pointerDown(article, { pointerType: 'touch', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
+		await waitLongPress()
+		expect(bodyQueries().queryByRole('dialog')).toBeNull()
+	})
+
+	test('text が空でも blocks に本文があれば操作シートのプレビューに表示する', async () => {
+		const blockMsg: ChatMessage = {
+			...MESSAGE,
+			text: '',
+			blocks: [{ type: 'section', text: { type: 'mrkdwn', text: '**アラート** を確認' } }]
+		}
+		renderInteractiveRow(blockMsg, '/tabs/home/channels/C01GENERAL/threads/1700000079.000100')
+		const article = dom.window.document.getElementById('chat-msg-1700000079.000100')!
+		rtl.fireEvent.pointerDown(article, { pointerType: 'touch', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
+		await waitLongPress()
+
+		const dialog = bodyQueries().getByRole('dialog')
+		expect(dialog.textContent).toContain('アラート を確認')
+		expect(dialog.textContent).not.toContain('**')
 	})
 })
