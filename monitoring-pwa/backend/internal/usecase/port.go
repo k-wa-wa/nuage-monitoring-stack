@@ -28,12 +28,13 @@ var (
 type ChannelRepository interface {
 	EnsureUserChannels(users []domain.User, bots []domain.BotIdentity) error
 	GetChannelByID(id string) (*domain.Channel, error)
+	GetChannelByIDOrName(idOrName string) (*domain.Channel, error)
 	ListChannelsForUser(userID string) ([]domain.Channel, error)
 	ListAllChannels(includePublic, includeIM bool) ([]domain.Channel, error)
 	MarkChannelRead(userID, channelID, ts string) error
 }
 
-// MessageRepository はメッセージ・スレッド・検索・通知一覧の永続化ポートである。
+// MessageRepository はメッセージ・スレッド・検索・アラート・通知一覧の永続化ポートである。
 type MessageRepository interface {
 	CreateMessage(p domain.CreateMessageParams) (*domain.Message, error)
 	UpdateMessage(channelID, ts, text, blocks string) (*domain.Message, error)
@@ -43,7 +44,8 @@ type MessageRepository interface {
 	ListChannelMessagesAsc(channelID, beforeTS string, limit int) ([]domain.Message, bool, error)
 	GetThreadMessages(channelID, parentTS string) (*domain.Message, []domain.Message, error)
 	SearchMessages(query, channelID, userID string, limit int) ([]domain.SearchResult, error)
-	ListActivity(filter domain.ActivityFilter, beforeTS string, limit int) ([]domain.ActivityItem, bool, error)
+	ListAlerts(filter domain.AlertFilter, beforeTS string, limit int) ([]domain.AlertItem, bool, error)
+	ListNotifications(beforeTS string, limit int) ([]domain.NotificationItem, bool, error)
 	CountFiringAlerts() (int, error)
 }
 

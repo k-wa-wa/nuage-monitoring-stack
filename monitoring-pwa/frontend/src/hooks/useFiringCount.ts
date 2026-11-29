@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { fetchFiringCount } from '../api/activity'
+import { fetchFiringCount } from '../api/alerts'
 import { useChatState } from '../state/chatStore'
 
 /** 発生中のアラート件数 (タブ・サイドバーのバッジ用) を購読する。 */
 export function useFiringCount(): number {
-	const activityVersion = useChatState((s) => s.activityVersion)
+	const alertsVersion = useChatState((s) => s.alertsVersion)
 	const [count, setCount] = useState(0)
 
 	useEffect(() => {
@@ -17,7 +17,7 @@ export function useFiringCount(): number {
 			})
 			.catch(() => {})
 		return () => controller.abort()
-	}, [activityVersion])
+	}, [alertsVersion])
 
 	return count
 }

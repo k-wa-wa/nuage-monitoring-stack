@@ -4,9 +4,9 @@ import { usePushSettings } from '../hooks/usePushSettings'
 import { botDisplayName, useChatActions, useChatState } from '../state/chatStore'
 import { isViewportDebugEnabled, setViewportDebugEnabled } from '../utils/viewportDebug'
 
-const WEBHOOK_CURL_EXAMPLE = `curl -X POST https://monitoring.wpcapp.net/webhook/generic \\
+const WEBHOOK_CURL_EXAMPLE = `curl -X POST http://monitoring-pwa-backend.nuage-monitoring-stack.svc.cluster.local/webhook/channels/general \\
   -H "Content-Type: application/json" \\
-  -d '{"title": "デプロイ完了", "body": "アプリを更新した。", "level": "info", "url": "https://argocd.wpcapp.net", "details": "revision: abc1234"}'`
+  -d '{"username": "Deploy Bot", "text": "**デプロイ完了**\\nアプリを更新した。", "level": "info", "url": "https://argocd.wpcapp.net", "details": "revision: abc1234"}'`
 
 export default function SettingsPage() {
 	const user = useChatState((s) => s.user)

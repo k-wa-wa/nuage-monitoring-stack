@@ -3,18 +3,21 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/labstack/echo/v4"
 
+	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/adapter/batch"
 	httpadapter "github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/adapter/http"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/adapter/slackapi"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/config"
@@ -38,19 +41,37 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
-	if len(os.Args) > 1 {
+	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
 		switch os.Args[1] {
 		case "migrate":
 			os.Exit(runMigrate(os.Args[2:]))
 		default:
-			slog.Error("unknown command", "command", os.Args[1], "usage", "server [migrate <up|down --all|version>]")
+			slog.Error("unknown command", "command", os.Args[1], "usage", "server [migrate <up|down --all|version>] [-mode all|api|batch] [-once]")
 			os.Exit(1)
 		}
 	}
 
+	modeFlag := flag.String("mode", "", "起動モード (all | api | batch)")
+	onceFlag := flag.Bool("once", false, "batch モード時に 1 回だけ実行して終了する")
+	flag.Parse()
+
 	cfg, err := config.Load()
 	if err != nil {
 		slog.Error("invalid configuration", "error", err)
+		os.Exit(1)
+	}
+	if strings.TrimSpace(*modeFlag) != "" {
+		cfg.RunMode = strings.TrimSpace(*modeFlag)
+		if err := cfg.Validate(); err != nil {
+			slog.Error("invalid configuration", "error", err)
+			os.Exit(1)
+		}
+	}
+	if cfg.RunMode == "" {
+		cfg.RunMode = config.RunModeAll
+	}
+	if *onceFlag && cfg.RunMode != config.RunModeBatch {
+		slog.Error("-once flag requires batch mode")
 		os.Exit(1)
 	}
 
@@ -83,19 +104,42 @@ func main() {
 	sender := webpush.NewSender(cfg.VAPIDPublicKey, cfg.VAPIDPrivateKey, cfg.VAPIDSubject, db)
 	verifier := spiffe.NewVerifier(cfg.SPIFFEJWKSURL, cfg.SPIFFEJWTAudience)
 	e, alertUC := buildApp(cfg, users, bots, verifier, db, hub, sender)
+	reconciler := batch.NewAlertReconciler(alertUC, amClient, alertReconcileInterval)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// 注意: 現状はプロセス内メモリを使う realtime.Hub と realtime.LocalLocker を利用している。
+	// そのため RUN_MODE=api と RUN_MODE=batch を別プロセス・別 Pod に分離して稼働させる場合は、
+	// batch 側の更新イベントを API プロセスの SSE / Socket Mode に届けられず、アラート処理の排他も共有されない。
+	// また RUN_MODE=batch は HTTP サーバー (/health を含む) を起動しないため、常駐 Deployment にする場合は
+	// HTTP probe を使わずプロセス生存確認などへ切り替えるか、-once による CronJob として実行する必要がある。
+	if cfg.RunMode == config.RunModeBatch {
+		if *onceFlag {
+			slog.Info("running alert reconciler once", "db", redactDSN(cfg.PostgresDSN))
+			if err := reconciler.RunOnce(ctx); err != nil {
+				slog.Error("alert reconcile failed", "error", err)
+				os.Exit(1)
+			}
+			return
+		}
+		slog.Info("starting alert reconciler worker", "db", redactDSN(cfg.PostgresDSN))
+		reconciler.Run(ctx)
+		slog.Info("alert reconciler worker stopped")
+		return
+	}
+
 	// 解決・発生の Webhook の取りこぼしを、Alertmanager との突き合わせで埋める
-	if cfg.AlertReconcile {
-		go alertUC.RunReconciler(ctx, amClient, alertReconcileInterval)
+	if cfg.RunMode == config.RunModeAll && cfg.AlertReconcile {
+		go reconciler.Run(ctx)
+	} else if cfg.RunMode == config.RunModeAPI {
+		slog.Info("running in API-only mode; alert reconciler is disabled")
 	} else {
 		slog.Warn("alert reconcile is disabled by ALERT_RECONCILE=off; missed alertmanager webhooks will not be recovered")
 	}
 
 	go func() {
-		slog.Info("starting server", "port", cfg.Port, "db", redactDSN(cfg.PostgresDSN))
+		slog.Info("starting server", "port", cfg.Port, "db", redactDSN(cfg.PostgresDSN), "mode", cfg.RunMode)
 		if err := e.Start(":" + cfg.Port); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			slog.Error("server stopped", "error", err)
 			os.Exit(1)
@@ -202,9 +246,8 @@ func buildApp(
 ) (*echo.Echo, *usecase.AlertUsecase) {
 	authUC := usecase.NewAuthUsecase([]byte(cfg.CookieSigningKey), users)
 	chatUC := usecase.NewChatUsecase(db, db, hub, hub, sender, bots...)
-	activityUC := usecase.NewActivityUsecase(db)
 	alertUC := usecase.NewAlertUsecase(db, db, hub, sender, realtime.NewLocalLocker())
-	notifyUC := usecase.NewNotificationUsecase(db, hub, sender)
+	notifyUC := usecase.NewNotificationUsecase(db, db, hub, sender)
 	subUC := usecase.NewSubscriptionUsecase(cfg.VAPIDPublicKey, db, sender)
 	socketUC := usecase.NewSocketUsecase(hub, verifier, bots)
 	slackH := slackapi.NewHandler(cfg.Port, chatUC, authUC, socketUC)
@@ -212,7 +255,6 @@ func buildApp(
 	e := httpadapter.NewRouter(httpadapter.Dependencies{
 		Auth:         authUC,
 		Chat:         chatUC,
-		Activity:     activityUC,
 		Alert:        alertUC,
 		Notification: notifyUC,
 		Subscription: subUC,

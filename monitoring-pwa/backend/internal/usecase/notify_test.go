@@ -59,7 +59,7 @@ func newNotifyTestEnv(t *testing.T) (*usecase.AlertUsecase, *usecase.Notificatio
 	t.Cleanup(func() { db.Close() })
 	sender := &recordingSender{}
 	alertUC := usecase.NewAlertUsecase(db, db, nil, sender, realtime.NewLocalLocker())
-	notifyUC := usecase.NewNotificationUsecase(db, nil, sender)
+	notifyUC := usecase.NewNotificationUsecase(db, db, nil, sender)
 	return alertUC, notifyUC, db, sender
 }
 
@@ -237,9 +237,16 @@ func TestHandleAlertRequiresFingerprint(t *testing.T) {
 }
 
 func TestPostNotification(t *testing.T) {
-	_, notifyUC, db, sender := newNotifyTestEnv(t)
+	alertUC, notifyUC, db, sender := newNotifyTestEnv(t)
+	if err := db.EnsureUserChannels(
+		[]domain.User{{ID: "U01ALICE", Name: "alice", DisplayName: "Alice"}},
+		[]domain.BotIdentity{{AppID: "A01", UserID: "U01BOT", BotID: "B01BOT", Name: "nuage-bot", DisplayName: "nuage-bot"}},
+	); err != nil {
+		t.Fatalf("EnsureUserChannels failed: %v", err)
+	}
+
 	msg, err := notifyUC.PostNotification(context.Background(), domain.Notification{
-		Source: "argocd", Title: "Sync succeeded", Body: "monitoring-pwa", Level: "success", URL: "https://argocd.example/app",
+		Channel: "argocd", Text: "**Sync succeeded**\nmonitoring-pwa", Level: "success", URL: "https://argocd.example/app",
 	})
 	if err != nil {
 		t.Fatalf("PostNotification failed: %v", err)
@@ -247,11 +254,41 @@ func TestPostNotification(t *testing.T) {
 	if msg.ChannelID != domain.ChannelArgoCD || msg.Username != "Argo CD" || msg.SourceKind != "notification" || msg.URL != "https://argocd.example/app" {
 		t.Fatalf("unexpected message: %+v", msg)
 	}
-	if sender.count() != 1 || sender.payloads[0].URL != domain.ThreadURL(domain.ChannelArgoCD, msg.TS) || sender.payloads[0].TargetURL != "https://argocd.example/app" {
+	if sender.count() != 1 || sender.payloads[0].URL != domain.ThreadURL(domain.ChannelArgoCD, msg.TS) ||
+		sender.payloads[0].TargetURL != "https://argocd.example/app" ||
+		sender.payloads[0].Title != "Argo CD (#argocd)" ||
+		sender.payloads[0].Body != "Sync succeeded\nmonitoring-pwa" {
 		t.Fatalf("unexpected push: %+v", sender.payloads)
 	}
-	items, _, _ := db.ListActivity(domain.ActivityNotice, "", 10)
-	if len(items) != 1 || items[0].Message.TS != msg.TS {
-		t.Fatalf("notification should appear in activity, got %+v", items)
+
+	notifs, err := notifyUC.List("", 10)
+	if err != nil || len(notifs.Items) != 1 || notifs.Items[0].Message.TS != msg.TS {
+		t.Fatalf("notification should appear in ListNotifications, got %+v (err=%v)", notifs, err)
+	}
+	alerts, _, err := db.ListAlerts(domain.AlertAll, "", 10)
+	if err != nil || len(alerts) != 0 {
+		t.Fatalf("notification must not appear in ListAlerts, got %+v (err=%v)", alerts, err)
+	}
+
+	// アラート投稿時は ListAlerts にのみ現れ、ListNotifications には混ざらない
+	if err := alertUC.HandleAlert(context.Background(), diskAlert("firing")); err != nil {
+		t.Fatalf("HandleAlert failed: %v", err)
+	}
+	alertRes, err := alertUC.List(domain.AlertFiring, "", 10)
+	if err != nil || len(alertRes.Items) != 1 || alertRes.FiringCount != 1 {
+		t.Fatalf("expected 1 firing alert, got %+v (err=%v)", alertRes, err)
+	}
+	notifsAfter, _, err := db.ListNotifications("", 10)
+	if err != nil || len(notifsAfter) != 1 {
+		t.Fatalf("alerts must not mix into notifications, got %+v (err=%v)", notifsAfter, err)
+	}
+
+	// 存在しないチャンネルと DM チャンネルへの投稿はエラーになる
+	if _, err := notifyUC.PostNotification(context.Background(), domain.Notification{Channel: "missing", Text: "hi"}); !errors.Is(err, usecase.ErrChannelNotFound) {
+		t.Fatalf("expected ErrChannelNotFound, got %v", err)
+	}
+	dmID := domain.DMChannelID("U01ALICE", "U01BOT")
+	if _, err := notifyUC.PostNotification(context.Background(), domain.Notification{Channel: dmID, Text: "hi"}); !errors.Is(err, usecase.ErrForbidden) {
+		t.Fatalf("expected ErrForbidden for DM channel, got %v", err)
 	}
 }

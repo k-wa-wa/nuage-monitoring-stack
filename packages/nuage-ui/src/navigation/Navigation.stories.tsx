@@ -62,11 +62,11 @@ export const Tabs: StoryObj = {
 							]
 						},
 						{
-							key: 'activity',
-							label: '通知',
+							key: 'alerts',
+							label: 'アラート',
 							icon: <Bell size={20} />,
-							basePath: '/tabs/activity',
-							routes: [{ path: '/tabs/activity', element: <Simple title="通知" /> }]
+							basePath: '/tabs/alerts',
+							routes: [{ path: '/tabs/alerts', element: <Simple title="アラート" /> }]
 						},
 						{
 							key: 'settings',

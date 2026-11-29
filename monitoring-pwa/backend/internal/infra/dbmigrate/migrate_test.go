@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/source"
 	"github.com/jackc/pgx/v5"
 
@@ -250,4 +251,50 @@ func TestUpWithWait(t *testing.T) {
 			t.Fatalf("got version=%d dirty=%v err=%v, want version=%d dirty=false", ver, dirty, err, SchemaVersion)
 		}
 	})
+}
+
+func TestMigration002RemovesGenericChannel(t *testing.T) {
+	dsn := postgrestest.CreateTestDSN(t)
+	conn, err := OpenConn(dsn)
+	if err != nil {
+		t.Fatalf("OpenConn failed: %v", err)
+	}
+	if err := runMigration(conn, func(m *migrate.Migrate) error { return m.Migrate(1) }); err != nil {
+		t.Fatalf("migrate to v1 failed: %v", err)
+	}
+
+	// v1 時点では C04GENERIC が存在するため、関連レコードを入れてから v2 へ上げる
+	admin, err := OpenConn(dsn)
+	if err != nil {
+		t.Fatalf("OpenConn failed: %v", err)
+	}
+	defer admin.Close()
+
+	if _, err := admin.Exec(`
+		INSERT INTO messages (channel_id, ts, username, text, created_at, updated_at)
+		VALUES
+			('C04GENERIC', '1700000000.000001', 'bot', 'old generic', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+			('C05GENERAL', '1700000000.000002', 'alice', 'keep me', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+		INSERT INTO channel_reads (user_id, channel_id, last_read_ts)
+		VALUES ('U01ALICE', 'C04GENERIC', '1700000000.000001');
+	`); err != nil {
+		t.Fatalf("seed v1 data failed: %v", err)
+	}
+
+	if err := Up(dsn); err != nil {
+		t.Fatalf("Up to v2 failed: %v", err)
+	}
+
+	var genericChannels, genericMsgs, genericReads, generalMsgs int
+	_ = admin.QueryRow(`SELECT COUNT(*) FROM channels WHERE id = 'C04GENERIC'`).Scan(&genericChannels)
+	_ = admin.QueryRow(`SELECT COUNT(*) FROM messages WHERE channel_id = 'C04GENERIC'`).Scan(&genericMsgs)
+	_ = admin.QueryRow(`SELECT COUNT(*) FROM channel_reads WHERE channel_id = 'C04GENERIC'`).Scan(&genericReads)
+	_ = admin.QueryRow(`SELECT COUNT(*) FROM messages WHERE channel_id = 'C05GENERAL' AND text = 'keep me'`).Scan(&generalMsgs)
+
+	if genericChannels != 0 || genericMsgs != 0 || genericReads != 0 {
+		t.Fatalf("expected C04GENERIC data deleted, got ch=%d msg=%d read=%d", genericChannels, genericMsgs, genericReads)
+	}
+	if generalMsgs != 1 {
+		t.Fatalf("expected C05GENERAL message preserved, got %d", generalMsgs)
+	}
 }

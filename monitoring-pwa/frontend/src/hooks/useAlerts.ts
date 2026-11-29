@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
-import { fetchActivity } from '../api/activity'
+import { fetchAlerts } from '../api/alerts'
 import { useChatState } from '../state/chatStore'
-import type { ActivityFilter, ActivityItem } from '../types/chat'
+import type { AlertFilter, FeedItem } from '../types/chat'
 
-/** 通知一覧の取得・絞り込み・エラー再試行を管理する。 */
-export function useActivity() {
-	const activityVersion = useChatState((s) => s.activityVersion)
-	const [items, setItems] = useState<ActivityItem[] | null>(null)
+/** アラート一覧の取得・絞り込み・エラー再試行を管理する。 */
+export function useAlerts() {
+	const alertsVersion = useChatState((s) => s.alertsVersion)
+	const [items, setItems] = useState<FeedItem[] | null>(null)
 	const [firingCount, setFiringCount] = useState(0)
-	const [filter, setFilter] = useState<ActivityFilter>('all')
+	const [filter, setFilter] = useState<AlertFilter>('all')
 	const [loading, setLoading] = useState(true)
 	const [error, setError] = useState<string | null>(null)
 	const [reloadToken, setReloadToken] = useState(0)
 
-	const changeFilter = useCallback((next: ActivityFilter) => {
+	const changeFilter = useCallback((next: AlertFilter) => {
 		setFilter(next)
 		setItems(null)
 		setLoading(true)
@@ -28,7 +28,7 @@ export function useActivity() {
 
 	useEffect(() => {
 		const controller = new AbortController()
-		fetchActivity(filter, 100, controller.signal)
+		fetchAlerts(filter, 100, controller.signal)
 			.then((data) => {
 				if (controller.signal.aborted) return
 				setItems(data.items)
@@ -38,12 +38,12 @@ export function useActivity() {
 			})
 			.catch((err: unknown) => {
 				if (controller.signal.aborted) return
-				console.error('Failed to fetch activity:', err)
-				setError('通知を読み込めなかった。')
+				console.error('Failed to fetch alerts:', err)
+				setError('アラートを読み込めなかった。')
 				setLoading(false)
 			})
 		return () => controller.abort()
-	}, [filter, activityVersion, reloadToken])
+	}, [filter, alertsVersion, reloadToken])
 
 	return {
 		items,

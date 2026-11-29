@@ -373,27 +373,6 @@
         },
         {
           "created": "\u003cUNIX_TIME\u003e",
-          "id": "C04GENERIC",
-          "is_archived": false,
-          "is_channel": true,
-          "is_group": false,
-          "is_im": false,
-          "is_member": true,
-          "is_private": false,
-          "name": "generic",
-          "purpose": {
-            "creator": "U00SYSTEM",
-            "last_set": "\u003cUNIX_TIME\u003e",
-            "value": "汎用 Webhook から送信された通知"
-          },
-          "topic": {
-            "creator": "U00SYSTEM",
-            "last_set": "\u003cUNIX_TIME\u003e",
-            "value": "汎用 Webhook 通知"
-          }
-        },
-        {
-          "created": "\u003cUNIX_TIME\u003e",
           "id": "C05GENERAL",
           "is_archived": false,
           "is_channel": true,

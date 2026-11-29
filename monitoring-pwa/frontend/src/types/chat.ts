@@ -70,19 +70,24 @@ export interface SearchResult {
 	message: ChatMessage
 }
 
-export type ActivityFilter = 'all' | 'firing' | 'resolved' | 'notice'
+export type AlertFilter = 'all' | 'firing' | 'resolved'
 
-// 通知タブの 1 件 (アラート・通知のスレッドの親メッセージ)
-export interface ActivityItem {
+// アラート・通知一覧の 1 件 (スレッドの親メッセージ)
+export interface FeedItem {
 	channel_id: string
 	channel_name: string
 	message: ChatMessage
 }
 
-export interface ActivityResponse {
-	items: ActivityItem[]
+export interface AlertsResponse {
+	items: FeedItem[]
 	has_more: boolean
 	firing_count: number
+}
+
+export interface NotificationsResponse {
+	items: FeedItem[]
+	has_more: boolean
 }
 
 export interface BootstrapResponse {

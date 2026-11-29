@@ -2,8 +2,9 @@ import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:tes
 import { JSDOM } from 'jsdom'
 import { createElement, type ReactNode } from 'react'
 import { getServiceWorkerRegistration } from '../src/api/push'
-import { useActivity } from '../src/hooks/useActivity'
+import { useAlerts } from '../src/hooks/useAlerts'
 import { useChannelSearch } from '../src/hooks/useChannelSearch'
+import { useNotifications } from '../src/hooks/useNotifications'
 import { usePushSettings } from '../src/hooks/usePushSettings'
 import { ChatProvider } from '../src/state/ChatContext'
 import { ChatContext, ChatStore, useChatActions, useChatState, type ChatActions } from '../src/state/chatStore'
@@ -49,7 +50,7 @@ afterEach(() => {
 	delete (dom.window as unknown as Record<string, unknown>).PushManager
 })
 
-function createMockStore(activityVersion = 0) {
+function createMockStore(alertsVersion = 0, notificationsVersion = 0) {
 	return new ChatStore({
 		authState: 'authenticated',
 		user: { id: 'U1', name: 'admin', display_name: 'Admin' },
@@ -58,7 +59,8 @@ function createMockStore(activityVersion = 0) {
 		bootstrapLoaded: true,
 		channelData: {},
 		threadData: {},
-		activityVersion
+		alertsVersion,
+		notificationsVersion
 	})
 }
 
@@ -177,8 +179,8 @@ describe('useChannelSearch', () => {
 	})
 })
 
-describe('useActivity', () => {
-	test('取得失敗時に items を空配列にせず error を保持し、reload で回復する', async () => {
+describe('useAlerts と useNotifications', () => {
+	test('useAlerts は取得失敗時に items を空配列にせず error を保持し、reload で回復する', async () => {
 		let attempt = 0
 		const requestedUrls: string[] = []
 		globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -192,12 +194,14 @@ describe('useActivity', () => {
 					items: [
 						{
 							channel_id: 'C1',
-							channel_name: 'alerts',
+							channel_name: 'alertmanager',
 							message: {
 								channel_id: 'C1',
 								ts: '1.0',
 								username: 'Alertmanager',
 								text: 'KubeJobFailed',
+								source_kind: 'alert',
+								alert_status: 'firing',
 								created_at: '2026-11-27T00:00:00Z',
 								updated_at: '2026-11-27T00:00:00Z'
 							}
@@ -211,10 +215,10 @@ describe('useActivity', () => {
 		}) as unknown as typeof fetch
 
 		const store = createMockStore()
-		const { result } = renderHook(() => useActivity(), { wrapper: makeWrapper(store) })
+		const { result } = renderHook(() => useAlerts(), { wrapper: makeWrapper(store) })
 
 		await waitFor(() => expect(result.current.loading).toBe(false))
-		expect(result.current.error).toBe('通知を読み込めなかった。')
+		expect(result.current.error).toBe('アラートを読み込めなかった。')
 		expect(result.current.items).toBeNull()
 
 		act(() => {
@@ -234,7 +238,55 @@ describe('useActivity', () => {
 		expect(result.current.items).toBeNull()
 		expect(result.current.loading).toBe(true)
 		await waitFor(() => expect(result.current.loading).toBe(false))
-		expect(requestedUrls[requestedUrls.length - 1]).toContain('filter=firing')
+		expect(requestedUrls[requestedUrls.length - 1]).toContain('/api/alerts?filter=firing')
+	})
+
+	test('useNotifications は /api/notifications を取得し、エラー時の再読み込みで回復する', async () => {
+		let attempt = 0
+		const requestedUrls: string[] = []
+		globalThis.fetch = (async (input: RequestInfo | URL) => {
+			requestedUrls.push(String(input))
+			attempt += 1
+			if (attempt === 1) {
+				return new Response('err', { status: 500 })
+			}
+			return new Response(
+				JSON.stringify({
+					items: [
+						{
+							channel_id: 'C02ARGOCD',
+							channel_name: 'argocd',
+							message: {
+								channel_id: 'C02ARGOCD',
+								ts: '2.0',
+								username: 'Argo CD',
+								text: 'synced',
+								source_kind: 'notification',
+								created_at: '2026-11-27T00:00:00Z',
+								updated_at: '2026-11-27T00:00:00Z'
+							}
+						}
+					],
+					has_more: false
+				}),
+				{ status: 200 }
+			)
+		}) as unknown as typeof fetch
+
+		const store = createMockStore()
+		const { result } = renderHook(() => useNotifications(), { wrapper: makeWrapper(store) })
+
+		await waitFor(() => expect(result.current.loading).toBe(false))
+		expect(result.current.error).toBe('通知を読み込めなかった。')
+		expect(result.current.items).toBeNull()
+
+		act(() => {
+			result.current.reload()
+		})
+		await waitFor(() => expect(result.current.loading).toBe(false))
+		expect(result.current.error).toBeNull()
+		expect(result.current.items).toHaveLength(1)
+		expect(requestedUrls[requestedUrls.length - 1]).toContain('/api/notifications?')
 	})
 })
 

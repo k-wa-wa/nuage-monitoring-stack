@@ -8,7 +8,13 @@ export { StackView, useStack, useIsTopPage, usePageLocation, type NuageNav } fro
 export { TabbedStacks, type TabDefinition } from './navigation/TabbedStacks'
 export { TabBar, type TabBarItem } from './navigation/TabBar'
 export { BackButton } from './navigation/BackButton'
-export { SplitView } from './navigation/SplitView'
+export {
+	SplitView,
+	DEFAULT_ASIDE_WIDTH,
+	MIN_ASIDE_WIDTH,
+	MAX_ASIDE_WIDTH,
+	type SplitViewProps
+} from './navigation/SplitView'
 
 export { Page } from './components/Page'
 export { Toolbar } from './components/Toolbar'

@@ -3,7 +3,7 @@
 # *.wpcapp.net は CoreDNS (nix/hosts/loadbalancer/dns.nix) がワイルドカードで
 # 192.168.5.200 に解決するため、PRごとのホスト追加は不要。
 #
-# preview 環境では monitoring-pwa の API・Webhook・フロントエンドのみを公開する。
+# preview 環境では monitoring-pwa の API・Slack API・フロントエンドのみを公開する（/webhook はクラスタ内通信専用）。
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -21,13 +21,6 @@ spec:
       http:
         paths:
           - path: /api
-            pathType: Prefix
-            backend:
-              service:
-                name: monitoring-pwa-backend
-                port:
-                  number: 80
-          - path: /webhook
             pathType: Prefix
             backend:
               service:

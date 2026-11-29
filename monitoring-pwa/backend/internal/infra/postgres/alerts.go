@@ -57,3 +57,36 @@ func (db *DB) ListOpenAlerts() ([]domain.AlertState, error) {
 	}
 	return out, rows.Err()
 }
+
+// ListAlerts はアラートスレッドの親メッセージを新しい順に返す。beforeTS より古いものだけを返す。
+func (db *DB) ListAlerts(filter domain.AlertFilter, beforeTS string, limit int) ([]domain.AlertItem, bool, error) {
+	conds := []string{"m.source_kind = 'alert'"}
+	switch filter {
+	case domain.AlertFiring:
+		conds = append(conds, "m.alert_status = 'firing'")
+	case domain.AlertResolved:
+		conds = append(conds, "m.alert_status = 'resolved'")
+	}
+	rows, hasMore, err := db.listThreadRoots(conds, nil, beforeTS, limit)
+	if err != nil {
+		return nil, false, err
+	}
+	items := make([]domain.AlertItem, len(rows))
+	for i, r := range rows {
+		items[i] = domain.AlertItem{
+			ChannelID:   r.ChannelID,
+			ChannelName: r.ChannelName,
+			Message:     r.Message,
+		}
+	}
+	return items, hasMore, nil
+}
+
+// CountFiringAlerts は発生中のアラート (スレッドの親メッセージ) の数を返す。
+func (db *DB) CountFiringAlerts() (int, error) {
+	var n int
+	err := db.conn.QueryRow(
+		`SELECT COUNT(*) FROM messages WHERE thread_ts = '' AND source_kind = 'alert' AND alert_status = 'firing'`,
+	).Scan(&n)
+	return n, err
+}

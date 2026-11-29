@@ -1,11 +1,13 @@
 package postgres
 
 import (
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/domain"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/postgrestest"
+	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/usecase"
 )
 
 func openMigratedTestDB(t *testing.T) *DB {
@@ -161,7 +163,7 @@ func TestChatDBOperations(t *testing.T) {
 		}
 	})
 
-	t.Run("通知タブの一覧は、アラート・通知のスレッドの親だけを絞り込んで返すこと", func(t *testing.T) {
+	t.Run("アラート一覧と通知一覧が分離され、絞り込みとページ送りができること", func(t *testing.T) {
 		db := openMigratedTestDB(t)
 
 		now := time.Now()
@@ -174,47 +176,78 @@ func TestChatDBOperations(t *testing.T) {
 		if _, err := db.UpdateAlertRoot(domain.ChannelAlertmanager, resolved.TS, domain.AlertRootUpdate{Status: "resolved", Level: "success", ResolvedAt: &now}); err != nil {
 			t.Fatalf("UpdateAlertRoot failed: %v", err)
 		}
-		notice, _ := db.CreateMessage(domain.CreateMessageParams{ChannelID: domain.ChannelArgoCD, Username: "Argo CD", Text: "synced", SourceKind: "notification"})
+		notice1, _ := db.CreateMessage(domain.CreateMessageParams{ChannelID: domain.ChannelArgoCD, Username: "Argo CD", Text: "synced", SourceKind: "notification"})
+		notice2, _ := db.CreateMessage(domain.CreateMessageParams{ChannelID: domain.ChannelKeel, Username: "Keel", Text: "updated", SourceKind: "notification"})
 		// 普通の会話は出ない
 		if _, err := db.CreateMessage(domain.CreateMessageParams{ChannelID: domain.ChannelGeneral, Username: "a", Text: "hello"}); err != nil {
 			t.Fatalf("chat failed: %v", err)
 		}
 
-		check := func(filter domain.ActivityFilter, want ...string) {
+		checkAlerts := func(filter domain.AlertFilter, want ...string) {
 			t.Helper()
-			items, _, err := db.ListActivity(filter, "", 10)
+			items, _, err := db.ListAlerts(filter, "", 10)
 			if err != nil {
-				t.Fatalf("ListActivity(%s) failed: %v", filter, err)
+				t.Fatalf("ListAlerts(%s) failed: %v", filter, err)
 			}
 			var got []string
 			for _, it := range items {
 				got = append(got, it.Message.TS)
 			}
 			if len(got) != len(want) {
-				t.Fatalf("ListActivity(%s) = %v, want %v", filter, got, want)
+				t.Fatalf("ListAlerts(%s) = %v, want %v", filter, got, want)
 			}
 			for i := range want {
 				if got[i] != want[i] {
-					t.Fatalf("ListActivity(%s) = %v, want %v", filter, got, want)
+					t.Fatalf("ListAlerts(%s) = %v, want %v", filter, got, want)
 				}
 			}
 		}
-		check(domain.ActivityAll, notice.TS, resolved.TS, firing.TS)
-		check(domain.ActivityFiring, firing.TS)
-		check(domain.ActivityResolved, resolved.TS)
-		check(domain.ActivityNotice, notice.TS)
+		checkAlerts(domain.AlertAll, resolved.TS, firing.TS)
+		checkAlerts(domain.AlertFiring, firing.TS)
+		checkAlerts(domain.AlertResolved, resolved.TS)
 
-		items, _, _ := db.ListActivity(domain.ActivityNotice, "", 10)
-		if items[0].ChannelName != "argocd" {
-			t.Fatalf("expected channel name argocd, got %q", items[0].ChannelName)
-		}
 		if n, err := db.CountFiringAlerts(); err != nil || n != 1 {
 			t.Fatalf("expected 1 firing alert, got %d (err=%v)", n, err)
 		}
-		// before より古いものだけを返す (ページ送り)
-		page, hasMore, err := db.ListActivity(domain.ActivityAll, notice.TS, 1)
-		if err != nil || len(page) != 1 || page[0].Message.TS != resolved.TS || !hasMore {
-			t.Fatalf("unexpected page: %+v hasMore=%v err=%v", page, hasMore, err)
+		// アラートのページ送り
+		alertPage, hasMore, err := db.ListAlerts(domain.AlertAll, resolved.TS, 1)
+		if err != nil || len(alertPage) != 1 || alertPage[0].Message.TS != firing.TS || hasMore {
+			t.Fatalf("unexpected alert page: %+v hasMore=%v err=%v", alertPage, hasMore, err)
+		}
+
+		// 通知一覧は通知のみ返す
+		notifs, hasMore, err := db.ListNotifications("", 10)
+		if err != nil || hasMore || len(notifs) != 2 {
+			t.Fatalf("ListNotifications failed: items=%+v hasMore=%v err=%v", notifs, hasMore, err)
+		}
+		if notifs[0].Message.TS != notice2.TS || notifs[0].ChannelName != "keel" ||
+			notifs[1].Message.TS != notice1.TS || notifs[1].ChannelName != "argocd" {
+			t.Fatalf("unexpected notifications: %+v", notifs)
+		}
+		// 通知のページ送り
+		notifPage, hasMore, err := db.ListNotifications(notice2.TS, 1)
+		if err != nil || len(notifPage) != 1 || notifPage[0].Message.TS != notice1.TS || hasMore {
+			t.Fatalf("unexpected notif page: %+v hasMore=%v err=%v", notifPage, hasMore, err)
+		}
+	})
+
+	t.Run("マイグレーション後の DB では C04GENERIC が削除され GetChannelByIDOrName で ID と名前の両方から解決できること", func(t *testing.T) {
+		db := openMigratedTestDB(t)
+
+		if _, err := db.GetChannelByID("C04GENERIC"); !errors.Is(err, usecase.ErrNotFound) {
+			t.Fatalf("expected C04GENERIC channel deleted, got err=%v", err)
+		}
+
+		chByID, err := db.GetChannelByIDOrName(domain.ChannelGeneral)
+		if err != nil || chByID.ID != domain.ChannelGeneral {
+			t.Fatalf("GetChannelByIDOrName by ID failed: %+v err=%v", chByID, err)
+		}
+		chByName, err := db.GetChannelByIDOrName("ArgoCD")
+		if err != nil || chByName.ID != domain.ChannelArgoCD {
+			t.Fatalf("GetChannelByIDOrName by name failed: %+v err=%v", chByName, err)
+		}
+		if _, err := db.GetChannelByIDOrName("generic"); !errors.Is(err, usecase.ErrNotFound) {
+			t.Fatalf("expected generic not found, got %v", err)
 		}
 	})
 
