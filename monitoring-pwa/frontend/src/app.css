@@ -21,30 +21,6 @@
   padding: var(--space-3) var(--space-4) 0;
 }
 
-.bot-status-list {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
-}
-
-.bot-status-line {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-full);
-  background: var(--muted);
-}
-
-.status-dot[data-online='true'] {
-  background: var(--success);
-}
-
 .dm-avatar {
   position: relative;
   display: inline-flex;
@@ -165,6 +141,7 @@
 }
 
 .msg-row {
+  position: relative;
   display: flex;
   gap: var(--space-3);
   padding: var(--space-2) var(--space-4);
@@ -298,6 +275,64 @@
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--accent);
+}
+
+/* Slack と同じく、メッセージの右上に出す操作の帯 (今はスレッドだけ) */
+.msg-actions {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-2);
+  display: flex;
+  padding: var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  box-shadow: var(--shadow-pop);
+}
+
+.msg-action {
+  width: 32px;
+  height: 32px;
+  color: var(--muted);
+}
+
+@media (hover: hover) {
+  .msg-actions {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+  }
+
+  .msg-row:hover .msg-actions,
+  .msg-row:focus-within .msg-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .msg-action:hover {
+    color: var(--fg);
+  }
+}
+
+/* 触れる画面ではホバーできないので、帯を出しっぱなしにせずアイコンだけを常に出す */
+@media (hover: none) {
+  .msg-row.has-actions .msg-main {
+    padding-right: 32px;
+  }
+
+  .msg-actions {
+    top: 0;
+    right: var(--space-2);
+    padding: 0;
+    border: none;
+    background: none;
+    box-shadow: none;
+  }
+
+  .msg-action {
+    width: 28px;
+    height: 28px;
+  }
 }
 
 .thread-detail {

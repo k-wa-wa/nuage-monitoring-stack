@@ -2,7 +2,6 @@ import { useEffect, useMemo } from 'react'
 import { AppShell, EmptyState, LoadingState, Page, SplitView, TabbedStacks, ToastProvider, useIsWide, type TabDefinition } from '@nuage/ui'
 import { Bell, Home, Settings } from 'lucide-react'
 import { BrowserRouter, Navigate, useLocation, useNavigate, useParams, useRoutes } from 'react-router-dom'
-import BotStatusList from './components/BotStatusList'
 import ChannelNav from './components/ChannelNav'
 import { useChannelSearch } from './hooks/useChannelSearch'
 import { useFiringCount } from './hooks/useFiringCount'
@@ -91,10 +90,7 @@ function WideSidebar({ activePath, firingCount }: { activePath: string; firingCo
 	const bootstrapLoaded = useChatState((s) => s.bootstrapLoaded)
 	const search = useChannelSearch()
 	return (
-		<Page
-			title={<span className="app-title-tap">Nuage Notify</span>}
-			subtitle={bots.length > 0 ? <BotStatusList bots={bots} /> : undefined}
-		>
+		<Page title={<span className="app-title-tap">Nuage Notify</span>}>
 			<ChannelNav
 				channels={channels}
 				bots={bots}

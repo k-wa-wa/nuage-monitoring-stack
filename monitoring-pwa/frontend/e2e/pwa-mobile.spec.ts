@@ -110,6 +110,8 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		await page.locator('#passphrase-input').fill('nuage-preview')
 		await page.getByRole('button', { name: 'ログイン' }).click()
 		await expect(page.locator('.nui-tabbar')).toBeVisible()
+		// タイトルの下に bot のオンライン状態は出さない
+		await expect(page.locator('.nui-toolbar-title-sub').filter({ visible: true })).toHaveCount(0)
 		expect(await fontSize(page.locator('.nui-search-input').filter({ visible: true }))).toBeGreaterThanOrEqual(16)
 
 		await openGeneral(page)
@@ -229,6 +231,21 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		await page.getByText('25 件の返信').click()
 		await expect(page).toHaveURL(/\/tabs\/home\/channels\/C01GENERAL\/threads\/1700000080\.000100$/)
 		await expect(page.getByText('スレッド返信 #25')).toBeVisible()
+		await settle(page)
+		await backButton(page).click()
+		await settle(page)
+		await expect(page).toHaveURL(/\/tabs\/home\/channels\/C01GENERAL$/)
+	})
+
+	test('メッセージの右上のスレッド操作から、返信の無いメッセージのスレッドも開ける', async ({ page }) => {
+		await login(page)
+		await openGeneral(page)
+		const row = page.locator('#chat-msg-1700000079\\.000100')
+		const action = row.getByRole('link', { name: 'スレッドを開く' })
+		await expect(action).toBeVisible()
+		await action.click()
+		await expect(page).toHaveURL(/\/tabs\/home\/channels\/C01GENERAL\/threads\/1700000079\.000100$/)
+		await expect(page.getByText('返信はまだない')).toBeVisible()
 		await settle(page)
 		await backButton(page).click()
 		await settle(page)
@@ -359,6 +376,7 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 			'data-selected',
 			'true'
 		)
+		await expect(page.locator('.nui-split-sidebar .nui-toolbar-title-sub')).toHaveCount(0)
 		await expect(page.locator('.nui-split-main .nui-toolbar-title-main')).toHaveText('# alertmanager')
 		await expect(page.locator('.nui-split-aside .history-detail-panel')).toBeVisible()
 		await expect(page.locator('.nui-tabbar')).toHaveCount(0)

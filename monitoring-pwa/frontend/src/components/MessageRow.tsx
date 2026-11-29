@@ -55,12 +55,13 @@ export default function MessageRow({
 	const avatar = avatarFor(message, isSelf, (author || '?').slice(0, 1).toUpperCase())
 	const replyCount = message.reply_count || 0
 	const hasDetail = Boolean(message.details || message.url)
+	const hasThreadAction = Boolean(threadLink)
 
 	return (
 		<article
 			id={`chat-msg-${message.ts}`}
 			data-msg-ts={message.ts}
-			className={`msg-row ${compact ? 'compact' : ''} ${message.level ? `level-${message.level}` : ''}`}
+			className={`msg-row ${compact ? 'compact' : ''} ${hasThreadAction ? 'has-actions' : ''} ${message.level ? `level-${message.level}` : ''}`}
 		>
 			<div className="msg-gutter">
 				{compact ? (
@@ -103,6 +104,18 @@ export default function MessageRow({
 					</Link>
 				)}
 			</div>
+			{threadLink && (
+				<div className="msg-actions">
+					<Link
+						to={threadLink}
+						className="nui-icon-button nui-pressable msg-action"
+						aria-label="スレッドを開く"
+						title="スレッドを開く"
+					>
+						<MessageSquare size={16} aria-hidden="true" />
+					</Link>
+				</div>
+			)}
 		</article>
 	)
 }

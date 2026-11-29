@@ -317,7 +317,7 @@ const server = http.createServer(async (req, res) => {
 				allGeneralMessages.find((m) => m.ts === ts) || allGeneralMessages[allGeneralMessages.length - 1]
 			sendJson(res, 200, {
 				parent,
-				replies: makeThreadReplies(parent.ts, channelId)
+				replies: parent.reply_count ? makeThreadReplies(parent.ts, channelId) : []
 			})
 			return
 		}
