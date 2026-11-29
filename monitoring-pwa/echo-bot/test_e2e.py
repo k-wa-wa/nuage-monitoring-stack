@@ -243,6 +243,12 @@ class BoltGoBackendE2ETest(unittest.TestCase):
                 }
             )
 
+            subprocess.run(
+                [server_bin, "migrate", "up"],
+                env={"DB_PATH": env["DB_PATH"], "PATH": env.get("PATH", "")},
+                check=True,
+            )
+
             srv = subprocess.Popen(
                 [server_bin], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE
             )

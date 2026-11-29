@@ -13,7 +13,11 @@ import (
 )
 
 func TestChatUsecase_MultiBotPostUpdateAndBootstrap(t *testing.T) {
-	db, err := sqlite.InitDB(filepath.Join(t.TempDir(), "chat_uc.db"))
+	dbPath := filepath.Join(t.TempDir(), "chat_uc.db")
+	if err := sqlite.MigrateUp(dbPath); err != nil {
+		t.Fatalf("MigrateUp failed: %v", err)
+	}
+	db, err := sqlite.InitDB(dbPath)
 	if err != nil {
 		t.Fatalf("InitDB failed: %v", err)
 	}

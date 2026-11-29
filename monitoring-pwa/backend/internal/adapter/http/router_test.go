@@ -35,7 +35,11 @@ func TestEndToEndAuthBoundary(t *testing.T) {
 		{ID: "U02BOB", Name: "bob", DisplayName: "Bob", PassphraseHash: string(hashBob)},
 	}
 
-	db, err := sqlite.InitDB(filepath.Join(t.TempDir(), "e2e.db"))
+	dbPath := filepath.Join(t.TempDir(), "e2e.db")
+	if err := sqlite.MigrateUp(dbPath); err != nil {
+		t.Fatalf("MigrateUp failed: %v", err)
+	}
+	db, err := sqlite.InitDB(dbPath)
 	if err != nil {
 		t.Fatalf("InitDB failed: %v", err)
 	}
@@ -152,7 +156,11 @@ func TestLoginRateLimitBehindTrustedProxy(t *testing.T) {
 		{ID: "U01ALICE", Name: "alice", DisplayName: "Alice", PassphraseHash: string(hashAlice)},
 	}
 
-	db, err := sqlite.InitDB(filepath.Join(t.TempDir(), "ratelimit.db"))
+	dbPath := filepath.Join(t.TempDir(), "ratelimit.db")
+	if err := sqlite.MigrateUp(dbPath); err != nil {
+		t.Fatalf("MigrateUp failed: %v", err)
+	}
+	db, err := sqlite.InitDB(dbPath)
 	if err != nil {
 		t.Fatalf("InitDB failed: %v", err)
 	}

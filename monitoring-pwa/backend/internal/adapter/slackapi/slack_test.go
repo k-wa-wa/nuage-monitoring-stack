@@ -69,7 +69,11 @@ func setupSlackTestEnv(t *testing.T) (*usecase.AuthUsecase, *realtime.Hub, *mock
 		{Sub: "spiffe://nuage/host/atelier/bot", UserID: "U01BOT", BotID: "B01BOT", Name: "nuage-bot"},
 	}
 
-	db, err := sqlite.InitDB(filepath.Join(t.TempDir(), "slack_test.db"))
+	dbPath := filepath.Join(t.TempDir(), "slack_test.db")
+	if err := sqlite.MigrateUp(dbPath); err != nil {
+		t.Fatalf("MigrateUp failed: %v", err)
+	}
+	db, err := sqlite.InitDB(dbPath)
 	if err != nil {
 		t.Fatalf("InitDB failed: %v", err)
 	}

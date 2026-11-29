@@ -8,16 +8,6 @@ import (
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/domain"
 )
 
-func (db *DB) migrateAlertSchema() error {
-	_, err := db.conn.Exec(`CREATE TABLE IF NOT EXISTS alerts (
-		fingerprint TEXT PRIMARY KEY,
-		alertname TEXT NOT NULL,
-		open_thread_ts TEXT NOT NULL DEFAULT '',
-		updated_at TIMESTAMP NOT NULL
-	);`)
-	return err
-}
-
 // GetAlertState は fingerprint の状態を返す。一度も見たことが無ければ nil を返す。
 func (db *DB) GetAlertState(fingerprint string) (*domain.AlertState, error) {
 	var st domain.AlertState

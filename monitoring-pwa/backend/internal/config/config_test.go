@@ -71,6 +71,33 @@ func TestLoadConfigValidation(t *testing.T) {
 		}
 	})
 
+	t.Run("DB_AUTO_MIGRATE は既定で false、true で有効、不正値はエラーになること", func(t *testing.T) {
+		setValidEnv(t)
+		cfg, err := Load()
+		if err != nil || cfg.DBAutoMigrate {
+			t.Fatalf("expected DBAutoMigrate false by default, got %v (err=%v)", cfg.DBAutoMigrate, err)
+		}
+		t.Setenv("DB_AUTO_MIGRATE", "true")
+		if cfg, err := Load(); err != nil || !cfg.DBAutoMigrate {
+			t.Fatalf("expected DBAutoMigrate true, got %v (err=%v)", cfg.DBAutoMigrate, err)
+		}
+		t.Setenv("DB_AUTO_MIGRATE", "invalid")
+		if _, err := Load(); err == nil {
+			t.Fatal("expected error for invalid DB_AUTO_MIGRATE value")
+		}
+	})
+
+	t.Run("LoadDBPath は秘密情報なしで DB_PATH を読み込めること", func(t *testing.T) {
+		t.Setenv("DB_PATH", "/data/custom.db")
+		if got := LoadDBPath(); got != "/data/custom.db" {
+			t.Fatalf("expected /data/custom.db, got %q", got)
+		}
+		t.Setenv("DB_PATH", "")
+		if got := LoadDBPath(); got != "./monitoring-pwa.db" {
+			t.Fatalf("expected default path, got %q", got)
+		}
+	})
+
 	t.Run("署名鍵が欠落または短い場合はエラーになること", func(t *testing.T) {
 		setValidEnv(t)
 		t.Setenv("COOKIE_SIGNING_KEY", "short")

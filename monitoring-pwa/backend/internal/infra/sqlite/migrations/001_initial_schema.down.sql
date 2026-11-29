@@ -1,0 +1,5 @@
+DROP TABLE IF EXISTS alerts;
+DROP TABLE IF EXISTS channel_reads;
+DROP TABLE IF EXISTS messages;
+DROP TABLE IF EXISTS channels;
+DROP TABLE IF EXISTS subscriptions;

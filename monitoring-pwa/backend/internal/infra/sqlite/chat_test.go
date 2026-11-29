@@ -10,7 +10,11 @@ import (
 
 func TestChatDBOperations(t *testing.T) {
 	t.Run("TS単調増加・未読管理・検索・ユーザー別DM分離が動作すること", func(t *testing.T) {
-		db, err := InitDB(filepath.Join(t.TempDir(), "chat.db"))
+		dbPath := filepath.Join(t.TempDir(), "chat.db")
+		if err := MigrateUp(dbPath); err != nil {
+			t.Fatalf("MigrateUp failed: %v", err)
+		}
+		db, err := InitDB(dbPath)
 		if err != nil {
 			t.Fatalf("InitDB failed: %v", err)
 		}
@@ -86,7 +90,11 @@ func TestChatDBOperations(t *testing.T) {
 	})
 
 	t.Run("ts は実際の時刻 (µs) で振られ、同じ µs に重なっても書き直して一意になること", func(t *testing.T) {
-		db, err := InitDB(filepath.Join(t.TempDir(), "ts.db"))
+		dbPath := filepath.Join(t.TempDir(), "ts.db")
+		if err := MigrateUp(dbPath); err != nil {
+			t.Fatalf("MigrateUp failed: %v", err)
+		}
+		db, err := InitDB(dbPath)
 		if err != nil {
 			t.Fatalf("InitDB failed: %v", err)
 		}
@@ -118,7 +126,11 @@ func TestChatDBOperations(t *testing.T) {
 	})
 
 	t.Run("通知タブの一覧は、アラート・通知のスレッドの親だけを絞り込んで返すこと", func(t *testing.T) {
-		db, err := InitDB(filepath.Join(t.TempDir(), "activity.db"))
+		dbPath := filepath.Join(t.TempDir(), "activity.db")
+		if err := MigrateUp(dbPath); err != nil {
+			t.Fatalf("MigrateUp failed: %v", err)
+		}
+		db, err := InitDB(dbPath)
 		if err != nil {
 			t.Fatalf("InitDB failed: %v", err)
 		}

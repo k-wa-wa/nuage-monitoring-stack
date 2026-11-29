@@ -48,7 +48,11 @@ func (f fakeLister) ListAlerts(context.Context) ([]domain.ActiveAlert, error) {
 
 func newNotifyTestEnv(t *testing.T) (*usecase.AlertUsecase, *usecase.NotificationUsecase, *sqlite.DB, *recordingSender) {
 	t.Helper()
-	db, err := sqlite.InitDB(filepath.Join(t.TempDir(), "notify.db"))
+	dbPath := filepath.Join(t.TempDir(), "notify.db")
+	if err := sqlite.MigrateUp(dbPath); err != nil {
+		t.Fatalf("MigrateUp failed: %v", err)
+	}
+	db, err := sqlite.InitDB(dbPath)
 	if err != nil {
 		t.Fatalf("InitDB failed: %v", err)
 	}

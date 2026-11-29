@@ -154,7 +154,11 @@ func newContractEnv(t *testing.T) *contractEnv {
 
 	users := toDomainUsers(cfg.Users)
 	bots := toDomainBots(cfg.BotUsers)
-	db, err := sqlite.InitDB(filepath.Join(t.TempDir(), "contract.db"))
+	dbPath := filepath.Join(t.TempDir(), "contract.db")
+	if err := sqlite.MigrateUp(dbPath); err != nil {
+		t.Fatalf("MigrateUp failed: %v", err)
+	}
+	db, err := sqlite.InitDB(dbPath)
 	if err != nil {
 		t.Fatalf("InitDB failed: %v", err)
 	}

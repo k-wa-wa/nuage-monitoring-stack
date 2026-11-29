@@ -60,6 +60,9 @@ type Config struct {
 	VAPIDPrivateKey string
 	VAPIDSubject    string
 	DBPath          string
+	// DBAutoMigrate はサーバー起動時に未適用のマイグレーションを自動適用するか (DB_AUTO_MIGRATE=true|false、既定は false)。
+	// 本番マニフェストでは使わず、initContainer (`server migrate up`) を使う。ローカル開発・テスト向け。
+	DBAutoMigrate   bool
 	AlertmanagerURL string
 	// AlertReconcile は Alertmanager との突き合わせを行うか (ALERT_RECONCILE=on|off、既定は on)。
 	// preview は NetworkPolicy で本番の Alertmanager へ通れないため off にする。
@@ -71,6 +74,16 @@ type Config struct {
 	BotUsers          []BotUserConfig
 }
 
+// LoadDBPath は DB_PATH 環境変数を読み込み、未設定時のデフォルトパスを返す。
+// migrate サブコマンドなど、秘密情報を必要としない処理から利用する。
+func LoadDBPath() string {
+	dbPath := strings.TrimSpace(os.Getenv("DB_PATH"))
+	if dbPath == "" {
+		return "./monitoring-pwa.db"
+	}
+	return dbPath
+}
+
 // Load は環境変数から設定情報をロードする。必須の秘密情報・SPIFFE 設定についてはデフォルト値へフォールバックしない。
 func Load() (Config, error) {
 	port := strings.TrimSpace(os.Getenv("PORT"))
@@ -78,9 +91,15 @@ func Load() (Config, error) {
 		port = "8080"
 	}
 
-	dbPath := strings.TrimSpace(os.Getenv("DB_PATH"))
-	if dbPath == "" {
-		dbPath = "./monitoring-pwa.db"
+	dbPath := LoadDBPath()
+
+	dbAutoMigrate := false
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("DB_AUTO_MIGRATE"))) {
+	case "", "false", "0", "off":
+	case "true", "1", "on":
+		dbAutoMigrate = true
+	default:
+		return Config{}, fmt.Errorf("DB_AUTO_MIGRATE は true か false で指定する (%q は使えない)", os.Getenv("DB_AUTO_MIGRATE"))
 	}
 
 	alertReconcile := true
@@ -103,6 +122,7 @@ func Load() (Config, error) {
 		VAPIDPrivateKey:   strings.TrimSpace(os.Getenv("VAPID_PRIVATE_KEY")),
 		VAPIDSubject:      strings.TrimSpace(os.Getenv("VAPID_SUBJECT")),
 		DBPath:            dbPath,
+		DBAutoMigrate:     dbAutoMigrate,
 		AlertmanagerURL:   alertmanagerURL,
 		AlertReconcile:    alertReconcile,
 		CookieSigningKey:  strings.TrimSpace(os.Getenv("COOKIE_SIGNING_KEY")),

@@ -25,6 +25,32 @@ spec:
         fsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        - name: migrate
+          image: ghcr.io/k-wa-wa/nuage-monitoring-stack-monitoring-pwa-backend:latest
+          imagePullPolicy: Always
+          args: ["migrate", "up"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          env:
+            - name: DB_PATH
+              value: "/data/monitoring-pwa.db"
+          volumeMounts:
+            - name: db-volume
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
       containers:
         - name: backend
           image: ghcr.io/k-wa-wa/nuage-monitoring-stack-monitoring-pwa-backend:latest

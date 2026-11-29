@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/golang-migrate/migrate/v4"
 	"github.com/labstack/echo/v4"
 
 	httpadapter "github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/adapter/http"
@@ -31,6 +33,16 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "migrate":
+			os.Exit(runMigrate(os.Args[2:]))
+		default:
+			slog.Error("unknown command", "command", os.Args[1], "usage", "server [migrate <up|down|version>]")
+			os.Exit(1)
+		}
+	}
+
 	cfg, err := config.Load()
 	if err != nil {
 		slog.Error("invalid configuration", "error", err)
@@ -40,7 +52,15 @@ func main() {
 	users := toDomainUsers(cfg.Users)
 	bots := toDomainBots(cfg.BotUsers)
 
-	// SQLite データベースの初期化
+	if cfg.DBAutoMigrate {
+		slog.Info("DB_AUTO_MIGRATE is enabled; running migrations before startup", "db_path", cfg.DBPath)
+		if err := sqlite.MigrateUp(cfg.DBPath); err != nil {
+			slog.Error("failed to run auto-migration", "error", err)
+			os.Exit(1)
+		}
+	}
+
+	// SQLite データベースの初期化（既定ではスキーマ版の検証のみ行う）
 	db, err := sqlite.InitDB(cfg.DBPath)
 	if err != nil {
 		slog.Error("failed to initialize SQLite database", "error", err)
@@ -84,6 +104,58 @@ func main() {
 	defer cancel()
 	if err := e.Shutdown(shutdownCtx); err != nil {
 		slog.Error("graceful shutdown failed", "error", err)
+	}
+}
+
+func runMigrate(args []string) int {
+	if len(args) != 1 {
+		slog.Error("invalid migrate arguments", "usage", "server migrate <up|down|version>")
+		return 1
+	}
+
+	dbPath := config.LoadDBPath()
+	switch args[0] {
+	case "up":
+		if err := sqlite.MigrateUp(dbPath); err != nil {
+			slog.Error("migration up failed", "db_path", dbPath, "error", err)
+			return 1
+		}
+		ver, dirty, err := sqlite.MigrateVersion(dbPath)
+		if err != nil {
+			slog.Error("failed to verify migration version after up", "db_path", dbPath, "error", err)
+			return 1
+		}
+		if dirty {
+			slog.Error("database is dirty after migration", "db_path", dbPath, "version", ver)
+			return 1
+		}
+		slog.Info("migration up completed", "db_path", dbPath, "version", ver)
+		return 0
+	case "down":
+		if err := sqlite.MigrateDown(dbPath); err != nil {
+			slog.Error("migration down failed", "db_path", dbPath, "error", err)
+			return 1
+		}
+		slog.Info("migration down completed", "db_path", dbPath)
+		return 0
+	case "version":
+		ver, dirty, err := sqlite.MigrateVersion(dbPath)
+		if errors.Is(err, migrate.ErrNilVersion) {
+			fmt.Println("version: none")
+			return 0
+		}
+		if err != nil {
+			slog.Error("failed to read migration version", "db_path", dbPath, "error", err)
+			return 1
+		}
+		fmt.Printf("version: %d dirty: %v\n", ver, dirty)
+		if dirty {
+			return 1
+		}
+		return 0
+	default:
+		slog.Error("unknown migrate subcommand", "subcommand", args[0], "usage", "server migrate <up|down|version>")
+		return 1
 	}
 }
 

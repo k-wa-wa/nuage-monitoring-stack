@@ -37,7 +37,11 @@ func (m *mockSender) BroadcastToUser(_ context.Context, userID string, n domain.
 
 func setupTestDB(t *testing.T) *sqlite.DB {
 	t.Helper()
-	db, err := sqlite.InitDB(filepath.Join(t.TempDir(), "test.db"))
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	if err := sqlite.MigrateUp(dbPath); err != nil {
+		t.Fatalf("MigrateUp failed: %v", err)
+	}
+	db, err := sqlite.InitDB(dbPath)
 	if err != nil {
 		t.Fatalf("InitDB failed: %v", err)
 	}
