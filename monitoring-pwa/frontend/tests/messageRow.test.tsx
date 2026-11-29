@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { JSDOM } from 'jsdom'
 import { act, createElement } from 'react'
-import { createRoot, type Root } from 'react-dom/client'
+import type { Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import MessageRow from '../src/components/MessageRow'
@@ -72,9 +72,10 @@ describe('MessageRow のスレッド操作', () => {
 describe('MessageRow の長押し操作シート', () => {
 	let dom: JSDOM
 	let root: Root | null = null
+	let createRootFn: typeof import('react-dom/client').createRoot
 	let savedGlobals: Partial<Record<'window' | 'document' | 'navigator' | 'HTMLElement' | 'Node' | 'IS_REACT_ACT_ENVIRONMENT', unknown>>
 
-	beforeAll(() => {
+	beforeAll(async () => {
 		dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' })
 		savedGlobals = {
 			window: (globalThis as Record<string, unknown>).window,
@@ -92,6 +93,7 @@ describe('MessageRow の長押し操作シート', () => {
 			Node: dom.window.Node,
 			IS_REACT_ACT_ENVIRONMENT: true
 		})
+		;({ createRoot: createRootFn } = await import('react-dom/client'))
 	})
 
 	afterAll(() => {
@@ -116,7 +118,7 @@ describe('MessageRow の長押し操作シート', () => {
 	function renderInteractiveRow(message: ChatMessage = MESSAGE, threadLink?: string) {
 		const container = dom.window.document.createElement('div')
 		dom.window.document.body.appendChild(container)
-		root = createRoot(container)
+		root = createRootFn(container)
 		act(() => {
 			root!.render(
 				createElement(
