@@ -36,6 +36,14 @@
 - `POSTGRES_DSN`: Postgres 接続文字列（必須）。K8s マニフェストでは pechka と同じく `postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/$(POSTGRES_DB)?sslmode=$(SSL_MODE)&connect_timeout=3` で組み立てる。
 - `DB_AUTO_MIGRATE`: ローカル開発・検証向けに、サーバー起動時に `dbmigrate.Up` を自動実行するか（`true` / `false`、既定値 `false`）。本番マニフェストでは使用しない。
 
+### 本番の Postgres パスワードを更新する
+
+Postgres 公式イメージが `POSTGRES_PASSWORD` をロールに設定するのは、空のデータディレクトリを初期化するときだけである。SOPS への移行などでパスワードを更新し、既存の PVC とデータを引き継ぐ場合は、次の順で切り替える。
+
+1. 現在の `POSTGRES_USER` で対象 DB に `psql` で接続し、`\password` のプロンプトで新しいパスワードを設定する。DSN に埋め込めるよう、英数字で生成した値を使う。
+2. Secret `postgres-secret` の `POSTGRES_PASSWORD` に同じ値を反映し、backend の Pod を再作成して環境変数を読み直す。
+3. initContainer の `migrate` が正常終了し、backend の Pod が Ready になったことを確認する。
+
 ### ローカルでの実行方法
 
 #### Postgres の起動例（Docker）

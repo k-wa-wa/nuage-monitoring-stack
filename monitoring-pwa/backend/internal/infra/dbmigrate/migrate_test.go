@@ -6,12 +6,14 @@ import (
 	"io/fs"
 	"net"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/golang-migrate/migrate/v4/source"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/postgrestest"
 )
@@ -86,6 +88,31 @@ func TestValidateDSN(t *testing.T) {
 	}
 }
 
+func TestMigrationReleasesConnections(t *testing.T) {
+	dsn := postgrestest.CreateTestDSN(t)
+	if err := Up(dsn); err != nil {
+		t.Fatal(err)
+	}
+	if err := Down(dsn); err != nil {
+		t.Fatal(err)
+	}
+
+	admin, err := OpenConn(os.Getenv("TEST_POSTGRES_DSN"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close()
+	u, err := url.Parse(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// マイグレーションの接続が残っていれば、FORCE を付けない DROP DATABASE は失敗する。
+	dbName := pgx.Identifier{strings.TrimPrefix(u.Path, "/")}
+	if _, err := admin.Exec("DROP DATABASE " + dbName.Sanitize()); err != nil {
+		t.Fatalf("DROP DATABASE after Up and Down: %v", err)
+	}
+}
+
 func TestUpWithWait(t *testing.T) {
 	t.Run("接続できない Postgres は待機タイムアウト後にエラーを返すこと", func(t *testing.T) {
 		ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -124,6 +151,7 @@ func TestUpWithWait(t *testing.T) {
 		proxyURL.RawQuery = q.Encode()
 
 		ctx, cancel := context.WithCancel(context.Background())
+		listenErr := make(chan error, 1)
 		var wg sync.WaitGroup
 		var mu sync.Mutex
 		var ln net.Listener
@@ -139,6 +167,11 @@ func TestUpWithWait(t *testing.T) {
 			}
 			mu.Unlock()
 			wg.Wait()
+			select {
+			case err := <-listenErr:
+				t.Errorf("net.Listen(%s) failed: %v", proxyAddr, err)
+			default:
+			}
 		})
 
 		wg.Add(1)
@@ -152,6 +185,8 @@ func TestUpWithWait(t *testing.T) {
 
 			l, err := net.Listen("tcp", proxyAddr)
 			if err != nil {
+				listenErr <- err
+				cancel()
 				return
 			}
 			mu.Lock()
@@ -192,7 +227,7 @@ func TestUpWithWait(t *testing.T) {
 		}()
 
 		start := time.Now()
-		if err := UpWithWait(context.Background(), proxyURL.String(), 10*time.Second); err != nil {
+		if err := UpWithWait(ctx, proxyURL.String(), 10*time.Second); err != nil {
 			t.Fatalf("UpWithWait failed after delayed startup: %v", err)
 		}
 		if elapsed := time.Since(start); elapsed < 1*time.Second {

@@ -12,7 +12,6 @@ import (
 
 	"github.com/golang-migrate/migrate/v4"
 	migratepgx "github.com/golang-migrate/migrate/v4/database/pgx/v5"
-	"github.com/golang-migrate/migrate/v4/source"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
@@ -106,27 +105,33 @@ func WaitAndOpen(ctx context.Context, rawDSN string, interval time.Duration) (*s
 	}
 }
 
-func newMigrator(conn *sql.DB) (*migrate.Migrate, source.Driver, error) {
+// runMigration は conn を引き取り、マイグレーション後に専用接続とプールを閉じる。
+func runMigration(conn *sql.DB, apply func(*migrate.Migrate) error) (err error) {
 	srcDrv, err := iofs.New(migrationsFS, "migrations")
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to open embedded migrations: %w", err)
+		return errors.Join(fmt.Errorf("failed to open embedded migrations: %w", err), conn.Close())
 	}
 
 	dbDrv, err := migratepgx.WithInstance(conn, &migratepgx.Config{
 		MigrationsTable: MigrationsTable,
 	})
 	if err != nil {
-		_ = srcDrv.Close()
-		return nil, nil, fmt.Errorf("failed to initialize postgres migrate driver: %w", err)
+		return errors.Join(fmt.Errorf("failed to initialize postgres migrate driver: %w", err), srcDrv.Close(), conn.Close())
 	}
 
 	m, err := migrate.NewWithInstance("iofs", srcDrv, "postgres", dbDrv)
 	if err != nil {
-		_ = srcDrv.Close()
-		return nil, nil, fmt.Errorf("failed to create migrate instance: %w", err)
+		return errors.Join(fmt.Errorf("failed to create migrate instance: %w", err), srcDrv.Close(), dbDrv.Close())
 	}
+	defer func() {
+		sourceErr, dbErr := m.Close()
+		err = errors.Join(err, sourceErr, dbErr)
+	}()
 
-	return m, srcDrv, nil
+	if err := apply(m); !errors.Is(err, migrate.ErrNoChange) {
+		return err
+	}
+	return nil
 }
 
 // Up は未適用のマイグレーションを最新版まで適用する。
@@ -151,18 +156,7 @@ func UpWithWait(ctx context.Context, rawDSN string, waitTimeout time.Duration) e
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
-
-	m, srcDrv, err := newMigrator(conn)
-	if err != nil {
-		return err
-	}
-	defer srcDrv.Close()
-
-	if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
-		return err
-	}
-	return nil
+	return runMigration(conn, (*migrate.Migrate).Up)
 }
 
 // Down は適用済みのマイグレーションをすべて取り消す（全データが削除される）。
@@ -171,18 +165,7 @@ func Down(rawDSN string) error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
-
-	m, srcDrv, err := newMigrator(conn)
-	if err != nil {
-		return err
-	}
-	defer srcDrv.Close()
-
-	if err := m.Down(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
-		return err
-	}
-	return nil
+	return runMigration(conn, (*migrate.Migrate).Down)
 }
 
 // Version は DSN で指定された DB の現在のマイグレーション版と dirty 状態を返す。
