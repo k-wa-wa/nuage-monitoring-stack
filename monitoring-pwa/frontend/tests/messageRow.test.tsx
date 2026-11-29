@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react/pure'
 import { JSDOM } from 'jsdom'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -70,26 +71,26 @@ describe('MessageRow のスレッド操作', () => {
 
 describe('MessageRow の長押し操作シート', () => {
 	let dom: JSDOM
-	let savedGlobals: Partial<Record<'window' | 'document' | 'navigator' | 'HTMLElement' | 'Node', unknown>>
-	let rtl: typeof import('@testing-library/react')
+	let savedGlobals: Partial<Record<'window' | 'document' | 'navigator' | 'HTMLElement' | 'Node' | 'IS_REACT_ACT_ENVIRONMENT', unknown>>
 
-	beforeAll(async () => {
+	beforeAll(() => {
 		dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' })
 		savedGlobals = {
 			window: (globalThis as Record<string, unknown>).window,
 			document: (globalThis as Record<string, unknown>).document,
 			navigator: (globalThis as Record<string, unknown>).navigator,
 			HTMLElement: (globalThis as Record<string, unknown>).HTMLElement,
-			Node: (globalThis as Record<string, unknown>).Node
+			Node: (globalThis as Record<string, unknown>).Node,
+			IS_REACT_ACT_ENVIRONMENT: (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT
 		}
 		Object.assign(globalThis, {
 			window: dom.window,
 			document: dom.window.document,
 			navigator: dom.window.navigator,
 			HTMLElement: dom.window.HTMLElement,
-			Node: dom.window.Node
+			Node: dom.window.Node,
+			IS_REACT_ACT_ENVIRONMENT: true
 		})
-		rtl = await import('@testing-library/react')
 	})
 
 	afterAll(() => {
@@ -101,14 +102,14 @@ describe('MessageRow の長押し操作シート', () => {
 	})
 
 	afterEach(() => {
-		rtl.cleanup()
+		cleanup()
 		dom.window.document.body.innerHTML = ''
 	})
 
 	function renderInteractiveRow(message: ChatMessage = MESSAGE, threadLink?: string) {
 		const container = dom.window.document.createElement('div')
 		dom.window.document.body.appendChild(container)
-		return rtl.render(
+		return render(
 			createElement(
 				MemoryRouter,
 				{ initialEntries: ['/tabs/home/channels/C01GENERAL'] },
@@ -136,13 +137,13 @@ describe('MessageRow の長押し操作シート', () => {
 	}
 
 	function waitLongPress(ms = 550) {
-		return rtl.act(async () => {
+		return act(async () => {
 			await new Promise((resolve) => setTimeout(resolve, ms))
 		})
 	}
 
 	function bodyQueries() {
-		return rtl.within(dom.window.document.body)
+		return within(dom.window.document.body)
 	}
 
 	test('タッチ長押しで操作シートが開き、スレッドを開くを押すと遷移する', async () => {
@@ -153,7 +154,7 @@ describe('MessageRow の長押し操作シート', () => {
 		renderInteractiveRow(msg, '/tabs/home/channels/C01GENERAL/threads/1700000079.000100')
 		const article = dom.window.document.getElementById('chat-msg-1700000079.000100')!
 
-		rtl.fireEvent.pointerDown(article, {
+		fireEvent.pointerDown(article, {
 			pointerType: 'touch',
 			isPrimary: true,
 			button: 0,
@@ -169,7 +170,7 @@ describe('MessageRow の長押し操作シート', () => {
 		expect(dialog.textContent).toContain('kubectl get pods')
 		expect(dialog.textContent).not.toContain('```')
 
-		rtl.fireEvent.click(ui.getByRole('button', { name: 'スレッドを開く' }))
+		fireEvent.click(ui.getByRole('button', { name: 'スレッドを開く' }))
 		expect(ui.getByTestId('thread-screen').textContent).toBe('スレッド画面')
 	})
 
@@ -183,31 +184,31 @@ describe('MessageRow の長押し操作シート', () => {
 		const ui = bodyQueries()
 
 		// 短いタップ
-		rtl.fireEvent.pointerDown(article, { pointerType: 'touch', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
-		rtl.fireEvent.pointerUp(article, { pointerType: 'touch', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
+		fireEvent.pointerDown(article, { pointerType: 'touch', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
+		fireEvent.pointerUp(article, { pointerType: 'touch', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
 		await waitLongPress()
 		expect(ui.queryByRole('dialog')).toBeNull()
 
 		// 10px を超える移動 (スクロール)
-		rtl.fireEvent.pointerDown(article, { pointerType: 'touch', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
-		rtl.fireEvent.pointerMove(article, { pointerType: 'touch', isPrimary: true, clientX: 50, clientY: 65 })
+		fireEvent.pointerDown(article, { pointerType: 'touch', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
+		fireEvent.pointerMove(article, { pointerType: 'touch', isPrimary: true, clientX: 50, clientY: 65 })
 		await waitLongPress()
 		expect(ui.queryByRole('dialog')).toBeNull()
 
 		// マルチタッチ (2本目の指)
-		rtl.fireEvent.pointerDown(article, { pointerType: 'touch', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
-		rtl.fireEvent.pointerDown(article, { pointerType: 'touch', isPrimary: false, button: 0, clientX: 80, clientY: 80 })
+		fireEvent.pointerDown(article, { pointerType: 'touch', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
+		fireEvent.pointerDown(article, { pointerType: 'touch', isPrimary: false, button: 0, clientX: 80, clientY: 80 })
 		await waitLongPress()
 		expect(ui.queryByRole('dialog')).toBeNull()
 
 		// マウスでの長押し
-		rtl.fireEvent.pointerDown(article, { pointerType: 'mouse', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
+		fireEvent.pointerDown(article, { pointerType: 'mouse', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
 		await waitLongPress()
 		expect(ui.queryByRole('dialog')).toBeNull()
 
 		// リンク上での長押し
 		const link = ui.getByRole('link', { name: 'リンク' })
-		rtl.fireEvent.pointerDown(link, { pointerType: 'touch', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
+		fireEvent.pointerDown(link, { pointerType: 'touch', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
 		await waitLongPress()
 		expect(ui.queryByRole('dialog')).toBeNull()
 	})
@@ -215,7 +216,7 @@ describe('MessageRow の長押し操作シート', () => {
 	test('threadLink が無い場合は長押ししても操作シートを開かない', async () => {
 		renderInteractiveRow(MESSAGE)
 		const article = dom.window.document.getElementById('chat-msg-1700000079.000100')!
-		rtl.fireEvent.pointerDown(article, { pointerType: 'touch', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
+		fireEvent.pointerDown(article, { pointerType: 'touch', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
 		await waitLongPress()
 		expect(bodyQueries().queryByRole('dialog')).toBeNull()
 	})
@@ -228,7 +229,7 @@ describe('MessageRow の長押し操作シート', () => {
 		}
 		renderInteractiveRow(blockMsg, '/tabs/home/channels/C01GENERAL/threads/1700000079.000100')
 		const article = dom.window.document.getElementById('chat-msg-1700000079.000100')!
-		rtl.fireEvent.pointerDown(article, { pointerType: 'touch', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
+		fireEvent.pointerDown(article, { pointerType: 'touch', isPrimary: true, button: 0, clientX: 50, clientY: 50 })
 		await waitLongPress()
 
 		const dialog = bodyQueries().getByRole('dialog')
