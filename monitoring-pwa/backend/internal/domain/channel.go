@@ -10,7 +10,6 @@ const (
 	ChannelAlertmanager = "C01ALERTMGR"
 	ChannelArgoCD       = "C02ARGOCD"
 	ChannelKeel         = "C03KEEL"
-	ChannelGeneric      = "C04GENERIC"
 	ChannelGeneral      = "C05GENERAL"
 )
 
@@ -52,7 +51,6 @@ func DefaultChannels(now time.Time) []Channel {
 		{ID: ChannelAlertmanager, Name: "alertmanager", IsChannel: true, Topic: "Alertmanager アラート", Purpose: "Prometheus / Alertmanager の発報と解決スレッド", CreatedAt: now},
 		{ID: ChannelArgoCD, Name: "argocd", IsChannel: true, Topic: "Argo CD 同期通知", Purpose: "Argo CD アプリケーション同期イベント", CreatedAt: now},
 		{ID: ChannelKeel, Name: "keel", IsChannel: true, Topic: "Keel 更新通知", Purpose: "Keel コンテナイメージ自動更新イベント", CreatedAt: now},
-		{ID: ChannelGeneric, Name: "generic", IsChannel: true, Topic: "汎用 Webhook 通知", Purpose: "汎用 Webhook から送信された通知", CreatedAt: now},
 		{ID: ChannelGeneral, Name: "general", IsChannel: true, Topic: "一般チャット", Purpose: "Bot との会話や運用メモ", CreatedAt: now},
 	}
 }

@@ -58,9 +58,8 @@ func TestEndToEndAuthBoundary(t *testing.T) {
 	e := httpadapter.NewRouter(httpadapter.Dependencies{
 		Auth:         authUC,
 		Chat:         chatUC,
-		Activity:     usecase.NewActivityUsecase(db),
 		Alert:        usecase.NewAlertUsecase(db, db, nil, noopSender{}, realtime.NewLocalLocker()),
-		Notification: usecase.NewNotificationUsecase(db, nil, noopSender{}),
+		Notification: usecase.NewNotificationUsecase(db, db, nil, noopSender{}),
 		Subscription: usecase.NewSubscriptionUsecase("pub", db, noopSender{}),
 	})
 
@@ -71,16 +70,23 @@ func TestEndToEndAuthBoundary(t *testing.T) {
 		t.Fatalf("expected 200 on /health, got %d", healthRec.Code)
 	}
 
-	whReq := httptest.NewRequest(http.MethodPost, "/webhook/generic", strings.NewReader(`{"title":"Deploy","body":"ok"}`))
+	whReq := httptest.NewRequest(http.MethodPost, "/webhook/channels/general", strings.NewReader(`{"text":"Deploy ok"}`))
 	whReq.Header.Set("Content-Type", "application/json")
 	whRec := httptest.NewRecorder()
 	e.ServeHTTP(whRec, whReq)
 	if whRec.Code != http.StatusOK {
-		t.Fatalf("expected 200 on /webhook/generic, got %d", whRec.Code)
+		t.Fatalf("expected 200 on /webhook/channels/general, got %d", whRec.Code)
+	}
+
+	// 廃止された /webhook/generic は 404
+	oldWhRec := httptest.NewRecorder()
+	e.ServeHTTP(oldWhRec, httptest.NewRequest(http.MethodPost, "/webhook/generic", strings.NewReader(`{"title":"x","body":"y"}`)))
+	if oldWhRec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 on abolished /webhook/generic, got %d", oldWhRec.Code)
 	}
 
 	// 2. /api/* は未ログイン時 401
-	for _, path := range []string{"/api/auth/me", "/api/bootstrap", "/api/activity", "/api/channels"} {
+	for _, path := range []string{"/api/auth/me", "/api/bootstrap", "/api/alerts", "/api/notifications", "/api/channels"} {
 		rec := httptest.NewRecorder()
 		e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code != http.StatusUnauthorized {
@@ -178,9 +184,8 @@ func TestLoginRateLimitBehindTrustedProxy(t *testing.T) {
 	e := httpadapter.NewRouter(httpadapter.Dependencies{
 		Auth:         authUC,
 		Chat:         usecase.NewChatUsecase(db, db, hub, hub, noopSender{}),
-		Activity:     usecase.NewActivityUsecase(db),
 		Alert:        usecase.NewAlertUsecase(db, db, nil, noopSender{}, realtime.NewLocalLocker()),
-		Notification: usecase.NewNotificationUsecase(db, nil, noopSender{}),
+		Notification: usecase.NewNotificationUsecase(db, db, nil, noopSender{}),
 		Subscription: usecase.NewSubscriptionUsecase("pub", db, noopSender{}),
 	})
 

@@ -109,7 +109,7 @@ patches:
         name: postgres-allow-backend
   # preview は nuage-cluster の preview-isolation-guardrail (CiliumClusterwideNetworkPolicy) で
   # 本番の namespace へ通れず、本番の Alertmanager と突き合わせられない。明示的に止める
-  # (Alertmanager の Webhook も preview には届かない。試す時は preview の /webhook/alertmanager に送る)。
+  # (Alertmanager の Webhook も preview には届かない。試す時はクラスタ内の Service 経由または port-forward で preview の /webhook/alertmanager に送る)。
   - target:
       kind: Deployment
       name: monitoring-pwa-backend

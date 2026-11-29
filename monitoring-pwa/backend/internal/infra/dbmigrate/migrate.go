@@ -25,7 +25,7 @@ const MigrationsTable = "migrate_versions"
 // SchemaVersion はバイナリに埋め込まれたマイグレーション SQL の最新バージョンである。
 // DB スキーマは golang-migrate の SQL ファイル（migrations/*.sql）で増分管理し、
 // 起動時は DB の版がこの定数と一致するかだけを検証する。
-const SchemaVersion uint = 1
+const SchemaVersion uint = 2
 
 // ValidateDSN は Postgres 接続用の DSN を検証し、前後の空白を除いた文字列を返す。
 func ValidateDSN(rawDSN string) (string, error) {

@@ -1,6 +1,38 @@
 package domain
 
-import "time"
+import (
+	"strings"
+	"time"
+)
+
+// AlertFilter はアラート一覧の絞り込みである。
+type AlertFilter string
+
+const (
+	AlertAll      AlertFilter = "all"
+	AlertFiring   AlertFilter = "firing"
+	AlertResolved AlertFilter = "resolved"
+)
+
+// ParseAlertFilter はクエリ文字列を AlertFilter に解釈する。空は AlertAll になる。
+func ParseAlertFilter(raw string) (AlertFilter, bool) {
+	f := AlertFilter(strings.TrimSpace(raw))
+	switch f {
+	case "":
+		return AlertAll, true
+	case AlertAll, AlertFiring, AlertResolved:
+		return f, true
+	default:
+		return "", false
+	}
+}
+
+// AlertItem はアラート一覧の 1 件 (アラートスレッドの親メッセージ) である。
+type AlertItem struct {
+	ChannelID   string
+	ChannelName string
+	Message     Message
+}
 
 // IgnoredAlertnames は Alertmanager の route で PWA に送らないアラートである
 // (k8s/base/helm/victoria-stack-custom.yaml の "null" receiver と揃える)。

@@ -8,7 +8,7 @@ import (
 
 func extractMessageContent(params map[string]interface{}) (string, string, string) {
 	text := paramString(params, "text")
-	blocksJSON, err := extractBlocksJSON(params["blocks"])
+	blocksJSON, err := ExtractBlocksJSON(params["blocks"])
 	if err != nil {
 		return "", "", "invalid_blocks"
 	}
@@ -20,7 +20,7 @@ func extractMessageContent(params map[string]interface{}) (string, string, strin
 		blocksJSON = ""
 	}
 	if strings.TrimSpace(text) == "" && blocksJSON != "" {
-		text = extractTextFromBlocks(blocksJSON)
+		text = ExtractTextFromBlocks(blocksJSON)
 	}
 	return text, blocksJSON, ""
 }
@@ -100,13 +100,23 @@ func validateSlackTextObject(v interface{}) error {
 	return nil
 }
 
-func extractBlocksJSON(raw interface{}) (string, error) {
+// ExtractBlocksJSON は Slack Block Kit 配列を検証して JSON 文字列に正規化する。
+func ExtractBlocksJSON(raw interface{}) (string, error) {
 	if raw == nil {
 		return "", nil
 	}
 	switch v := raw.(type) {
 	case string:
 		trimmed := strings.TrimSpace(v)
+		if trimmed == "" || trimmed == "null" {
+			return "", nil
+		}
+		if err := validateBlocksArrayJSON(trimmed); err != nil {
+			return "", err
+		}
+		return trimmed, nil
+	case json.RawMessage:
+		trimmed := strings.TrimSpace(string(v))
 		if trimmed == "" || trimmed == "null" {
 			return "", nil
 		}
@@ -129,7 +139,8 @@ func extractBlocksJSON(raw interface{}) (string, error) {
 	}
 }
 
-func extractTextFromBlocks(blocksJSON string) string {
+// ExtractTextFromBlocks は Block Kit 配列 JSON からフォールバック用のテキストを抽出する。
+func ExtractTextFromBlocks(blocksJSON string) string {
 	var blocks []struct {
 		Text *struct {
 			Text string `json:"text"`

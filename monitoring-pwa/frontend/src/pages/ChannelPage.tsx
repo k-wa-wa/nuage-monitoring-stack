@@ -71,6 +71,7 @@ export default function ChannelPage() {
 				<Composer
 					placeholder={placeholder}
 					onSend={handleSend}
+					bots={bots}
 					error={sendError}
 					notice={isDm && dmBot && !dmBot.online ? `${dmBotName} はオフライン。送ったメッセージは残るが、すぐには返事が来ない。` : null}
 				/>

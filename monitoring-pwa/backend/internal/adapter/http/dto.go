@@ -169,17 +169,29 @@ func toSearchResultDTOs(results []domain.SearchResult) []SearchResultDTO {
 	return out
 }
 
-// ActivityItemDTO は通知タブ一覧要素の API レスポンス表現である。
-type ActivityItemDTO struct {
+// ThreadItemDTO はアラート・通知一覧要素の API レスポンス表現である。
+type ThreadItemDTO struct {
 	ChannelID   string     `json:"channel_id"`
 	ChannelName string     `json:"channel_name"`
 	Message     MessageDTO `json:"message"`
 }
 
-func toActivityItemDTOs(items []domain.ActivityItem) []ActivityItemDTO {
-	out := make([]ActivityItemDTO, 0, len(items))
+func toAlertItemDTOs(items []domain.AlertItem) []ThreadItemDTO {
+	out := make([]ThreadItemDTO, 0, len(items))
 	for _, it := range items {
-		out = append(out, ActivityItemDTO{
+		out = append(out, ThreadItemDTO{
+			ChannelID:   it.ChannelID,
+			ChannelName: it.ChannelName,
+			Message:     toMessageDTO(it.Message),
+		})
+	}
+	return out
+}
+
+func toNotificationItemDTOs(items []domain.NotificationItem) []ThreadItemDTO {
+	out := make([]ThreadItemDTO, 0, len(items))
+	for _, it := range items {
+		out = append(out, ThreadItemDTO{
 			ChannelID:   it.ChannelID,
 			ChannelName: it.ChannelName,
 			Message:     toMessageDTO(it.Message),

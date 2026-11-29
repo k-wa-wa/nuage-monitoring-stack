@@ -145,7 +145,15 @@
 }
 
 .nui-split[data-has-aside='true'] {
-  grid-template-columns: 280px minmax(0, 1fr) minmax(320px, 400px);
+  grid-template-columns:
+    280px
+    minmax(280px, 1fr)
+    min(clamp(var(--nui-aside-min, 320px), var(--nui-aside-width, 420px), var(--nui-aside-max, 720px)), max(var(--nui-aside-min, 320px), calc(100% - 560px)));
+}
+
+.nui-split[data-resizing='true'] {
+  user-select: none;
+  cursor: col-resize;
 }
 
 .nui-split-sidebar,
@@ -165,6 +173,41 @@
 
 .nui-split-aside {
   border-left: 1px solid var(--line);
+}
+
+.nui-split-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 8px;
+  z-index: 30;
+  cursor: col-resize;
+  user-select: none;
+  touch-action: none;
+  outline: none;
+}
+
+.nui-split-resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: transparent;
+  transition: background-color 0.15s ease;
+}
+
+@media (hover: hover) {
+  .nui-split-resizer:hover::after {
+    background: var(--accent-border);
+  }
+}
+
+.nui-split-resizer[data-dragging='true']::after,
+.nui-split-resizer:focus-visible::after {
+  background: var(--accent);
 }
 
 /* ---------- 1 画面 (Page) とツールバー ---------- */

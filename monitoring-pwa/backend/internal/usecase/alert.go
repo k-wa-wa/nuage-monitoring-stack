@@ -243,26 +243,28 @@ func (u *AlertUsecase) Reconcile(ctx context.Context, lister AlertLister) error 
 	return nil
 }
 
-// RunReconciler は起動時と interval ごとに Reconcile を行う。ctx が終わるまで戻らない。
-func (u *AlertUsecase) RunReconciler(ctx context.Context, lister AlertLister, interval time.Duration) {
-	run := func() {
-		rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
-		if err := u.Reconcile(rctx, lister); err != nil {
-			slog.Warn("alert reconcile failed; nothing changed", "error", err)
-		}
+// AlertListResult はアラート一覧の応答データである。
+type AlertListResult struct {
+	Items       []domain.AlertItem
+	HasMore     bool
+	FiringCount int
+}
+
+// List はフィルタ・ページネーションに従ってアラート一覧と発生中件数を返す。
+func (u *AlertUsecase) List(filter domain.AlertFilter, beforeTS string, limit int) (AlertListResult, error) {
+	items, hasMore, err := u.messages.ListAlerts(filter, beforeTS, limit)
+	if err != nil {
+		return AlertListResult{}, err
 	}
-	run()
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			run()
-		}
+	firing, err := u.messages.CountFiringAlerts()
+	if err != nil {
+		return AlertListResult{}, fmt.Errorf("%w: %v", ErrCountFiringAlerts, err)
 	}
+	return AlertListResult{
+		Items:       items,
+		HasMore:     hasMore,
+		FiringCount: firing,
+	}, nil
 }
 
 func alertPushNotification(v domain.AlertView, threadTS string) domain.PushNotification {

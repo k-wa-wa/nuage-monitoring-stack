@@ -619,13 +619,13 @@ func TestContractHumanAPI(t *testing.T) {
 	assertGolden(t, "human_api", results, norm)
 }
 
-func TestContractWebhooksAndActivity(t *testing.T) {
+func TestContractWebhooksAlertsAndNotifications(t *testing.T) {
 	env := newContractEnv(t)
 	base := env.server.URL
 	u, _ := url.Parse(base)
 	norm := newNormalizer(u.Host)
 
-	// Login as Alice to observe SSE and /api/activity
+	// Login as Alice to observe SSE, /api/alerts, and /api/notifications
 	req, _ := http.NewRequest(http.MethodPost, base+"/api/auth/login", strings.NewReader(`{"passphrase":"alice-secret"}`))
 	req.Header.Set("Content-Type", "application/json")
 	loginResp, err := http.DefaultClient.Do(req)
@@ -682,17 +682,17 @@ func TestContractWebhooksAndActivity(t *testing.T) {
 	results["webhook_alert_resolved_sse_root"] = sse.next(t)
 	results["webhook_alert_resolved_push"] = env.pushSpy.drain()
 
-	// 4. Generic webhook (Argo CD inferred from title)
-	st, _, raw = doJSONReq(t, http.MethodPost, base+"/webhook/generic", nil, nil, map[string]interface{}{
-		"title":       "[ArgoCD] nuage-app synced",
-		"body":        "Deployment completed",
+	// 4. Channel webhook to argocd (Slack-style payload)
+	st, _, raw = doJSONReq(t, http.MethodPost, base+"/webhook/channels/argocd", nil, nil, map[string]interface{}{
+		"username":    "Argo CD",
+		"text":        "**[ArgoCD] nuage-app synced**\nDeployment completed",
 		"url":         "https://argocd.example/apps/nuage",
 		"direct_open": true,
 		"level":       "success",
 	})
-	results["webhook_generic_resp"] = toSnapshot(st, raw)
-	results["webhook_generic_sse"] = sse.next(t)
-	results["webhook_generic_push"] = env.pushSpy.drain()
+	results["webhook_channel_argocd_resp"] = toSnapshot(st, raw)
+	results["webhook_channel_argocd_sse"] = sse.next(t)
+	results["webhook_channel_argocd_push"] = env.pushSpy.drain()
 
 	// 5. Keel webhook
 	st, _, raw = doJSONReq(t, http.MethodPost, base+"/webhook/keel", nil, nil, map[string]interface{}{
@@ -721,7 +721,7 @@ func TestContractWebhooksAndActivity(t *testing.T) {
 	results["webhook_alert2_firing_sse"] = sse.next(t)
 	results["webhook_alert2_firing_push"] = env.pushSpy.drain()
 
-	// 7. Resulting channel messages & /api/activity filters
+	// 7. Resulting channel messages, /api/alerts filters, and /api/notifications
 	st, _, raw = doJSONReq(t, http.MethodGet, base+"/api/channels/C01ALERTMGR/messages", aliceCookie, nil, nil)
 	results["alertmanager_messages"] = toSnapshot(st, raw)
 	st, _, raw = doJSONReq(t, http.MethodGet, base+"/api/channels/C02ARGOCD/messages", aliceCookie, nil, nil)
@@ -731,16 +731,19 @@ func TestContractWebhooksAndActivity(t *testing.T) {
 
 	for _, f := range []string{"", "all", "firing", "resolved", "notice", "bogus"} {
 		q := ""
-		key := "activity_default"
+		key := "alerts_default"
 		if f != "" {
 			q = "?filter=" + f
-			key = "activity_" + f
+			key = "alerts_" + f
 		}
-		st, _, raw = doJSONReq(t, http.MethodGet, base+"/api/activity"+q, aliceCookie, nil, nil)
+		st, _, raw = doJSONReq(t, http.MethodGet, base+"/api/alerts"+q, aliceCookie, nil, nil)
 		results[key] = toSnapshot(st, raw)
 	}
 
-	assertGolden(t, "webhooks_and_activity", results, norm)
+	st, _, raw = doJSONReq(t, http.MethodGet, base+"/api/notifications", aliceCookie, nil, nil)
+	results["notifications_list"] = toSnapshot(st, raw)
+
+	assertGolden(t, "webhooks_alerts_and_notifications", results, norm)
 }
 
 func TestContractSlackAndSocketMode(t *testing.T) {
@@ -927,13 +930,13 @@ func TestContractErrorPaths(t *testing.T) {
 	loginResp.Body.Close()
 	aliceCookie := loginResp.Cookies()[0]
 
-	// 1 件通知を投稿し、activity の before 空白トリム比較に使う
-	st, _, raw := doJSONReq(t, http.MethodPost, base+"/webhook/generic", nil, nil, map[string]string{
-		"title": "deploy",
-		"body":  "ok",
+	// 1 件通知を投稿し、/api/notifications の before 空白トリム比較に使う
+	st, _, raw := doJSONReq(t, http.MethodPost, base+"/webhook/channels/general", nil, nil, map[string]string{
+		"username": "Deploy Bot",
+		"text":     "deploy ok",
 	})
 	if st != http.StatusOK {
-		t.Fatalf("generic webhook failed: %d %s", st, string(raw))
+		t.Fatalf("channel webhook failed: %d %s", st, string(raw))
 	}
 
 	callSlack := func(method string, body interface{}) httpSnapshot {
@@ -981,9 +984,21 @@ func TestContractErrorPaths(t *testing.T) {
 	st, _, raw = doJSONReq(t, http.MethodPost, base+"/api/channels/"+bobDMID+"/read", aliceCookie, nil, map[string]string{})
 	results["mark_read_403_dm"] = toSnapshot(st, raw)
 
-	// /api/activity before whitespace trimming
-	st, _, raw = doJSONReq(t, http.MethodGet, base+"/api/activity?before=%20", aliceCookie, nil, nil)
-	results["activity_before_whitespace"] = toSnapshot(st, raw)
+	// /api/alerts & /api/notifications before whitespace trimming
+	st, _, raw = doJSONReq(t, http.MethodGet, base+"/api/alerts?before=%20", aliceCookie, nil, nil)
+	results["alerts_before_whitespace"] = toSnapshot(st, raw)
+	st, _, raw = doJSONReq(t, http.MethodGet, base+"/api/notifications?before=%20", aliceCookie, nil, nil)
+	results["notifications_before_whitespace"] = toSnapshot(st, raw)
+
+	// /webhook/channels/:channel error paths
+	st, _, raw = doJSONReq(t, http.MethodPost, base+"/webhook/channels/unknown", nil, nil, map[string]string{"text": "hi"})
+	results["webhook_channel_404"] = toSnapshot(st, raw)
+	st, _, raw = doJSONReq(t, http.MethodPost, base+"/webhook/channels/"+bobDMID, nil, nil, map[string]string{"text": "hi"})
+	results["webhook_channel_403_dm"] = toSnapshot(st, raw)
+	st, _, raw = doJSONReq(t, http.MethodPost, base+"/webhook/channels/general", nil, nil, map[string]interface{}{"blocks": map[string]string{"type": "section"}})
+	results["webhook_channel_400_invalid_blocks"] = toSnapshot(st, raw)
+	st, _, raw = doJSONReq(t, http.MethodPost, base+"/webhook/channels/general", nil, nil, map[string]string{})
+	results["webhook_channel_400_empty"] = toSnapshot(st, raw)
 
 	// Slack API error paths and check ordering
 	results["slack_post_missing_channel_no_text"] = callSlack("chat.postMessage", map[string]interface{}{

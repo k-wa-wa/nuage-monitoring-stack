@@ -118,11 +118,11 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		expect(await fontSize(page.locator('#chat-msg-1700000080\\.000100 .msg-body'))).toBe(14)
 	})
 
-	test('タブが 3 つあり、未読と発生中のアラートの数がバッジに出て、開いたチャンネルは既読になる', async ({ page }) => {
+	test('タブが 4 つあり、未読と発生中のアラートの数がバッジに出て、開いたチャンネルは既読になる', async ({ page }) => {
 		await login(page)
-		await expect(page.locator('.nui-tabbar-item')).toHaveCount(3)
+		await expect(page.locator('.nui-tabbar-item')).toHaveCount(4)
 		await expect(page.locator('.nui-tabbar-item[data-tab="home"] .nui-badge')).toHaveText('2')
-		await expect(page.locator('.nui-tabbar-item[data-tab="activity"] .nui-badge')).toHaveText('1')
+		await expect(page.locator('.nui-tabbar-item[data-tab="alerts"] .nui-badge')).toHaveText('1')
 
 		await openGeneral(page)
 		await backButton(page).click()
@@ -265,26 +265,34 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		await expect(page).toHaveURL(/\/tabs\/home\/channels\/C01ALERTS$/)
 	})
 
-	test('通知タブで絞り込み、項目からアラートのスレッドへ移れる', async ({ page }) => {
+	test('アラートタブと通知タブが分離され、それぞれの絞り込みとスレッド遷移ができる', async ({ page }) => {
 		await login(page)
-		await page.locator('.nui-tabbar-item[data-tab="activity"]').click()
+		await page.locator('.nui-tabbar-item[data-tab="alerts"]').click()
 		await settle(page)
 		const segment = (label: string) => page.getByRole('tab', { name: new RegExp(`^${label}`) }).filter({ visible: true })
-		const items = page.locator('.activity-item').filter({ visible: true })
-		await expect(items).toHaveCount(3)
+		const items = page.locator('.feed-item').filter({ visible: true })
+		await expect(items).toHaveCount(2)
 
 		await segment('発生中').click()
 		await expect(items).toHaveCount(1)
 		await expect(items.first()).toContainText('KubeJobFailed')
 
-		await segment('一般').click()
+		await segment('解決済み').click()
 		await expect(items).toHaveCount(1)
-		await expect(items.first()).toContainText('monitoring-pwa を同期した')
+		await expect(items.first()).toContainText('NodeHighCPU')
 
 		await segment('発生中').click()
 		await expect(items).toHaveCount(1)
 		await items.first().click()
-		await expect(page).toHaveURL(/\/tabs\/activity\/channels\/C01ALERTS\/threads\/1700002000\.000100$/)
+		await expect(page).toHaveURL(/\/tabs\/alerts\/channels\/C01ALERTS\/threads\/1700002000\.000100$/)
+		await settle(page)
+		await backButton(page).click()
+		await settle(page)
+
+		await page.locator('.nui-tabbar-item[data-tab="notifications"]').click()
+		await settle(page)
+		await expect(items).toHaveCount(1)
+		await expect(items.first()).toContainText('monitoring-pwa を同期した')
 	})
 
 	test('ホームの検索から該当するスレッドを開ける', async ({ page }) => {
@@ -351,7 +359,7 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		await expect(page).toHaveURL(/\/tabs\/home$/)
 	})
 
-	test('PC・タブレットの幅では、一覧・チャンネル・スレッドを左右に並べる', async ({ page }) => {
+	test('PC・タブレットの幅では、一覧・チャンネル・スレッドを左右に並べ、スレッド幅を調整・保存できる', async ({ page }) => {
 		await login(page)
 		await page.setViewportSize({ width: 1280, height: 800 })
 		await page.goto('/tabs/home/channels/C01ALERTS/threads/1700002000.000100')
@@ -362,6 +370,26 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		await expect(page.locator('.nui-split-main .nui-toolbar-title-main')).toHaveText('# alertmanager')
 		await expect(page.locator('.nui-split-aside .history-detail-panel')).toBeVisible()
 		await expect(page.locator('.nui-tabbar')).toHaveCount(0)
+
+		// 境界のセパレーターをドラッグしてスレッドペインの幅を広げ、リロード後も保持される
+		const resizer = page.getByRole('separator', { name: 'スレッドペインの幅を調整' })
+		await expect(resizer).toHaveAttribute('aria-valuenow', '420')
+		const box = (await resizer.boundingBox())!
+		const startX = box.x + box.width / 2
+		const startY = box.y + box.height / 2
+		await page.mouse.move(startX, startY)
+		await page.mouse.down()
+		await page.mouse.move(startX - 100, startY)
+		await page.mouse.up()
+		await expect(resizer).toHaveAttribute('aria-valuenow', '520')
+
+		await page.reload()
+		await expect(page.getByRole('separator', { name: 'スレッドペインの幅を調整' })).toHaveAttribute('aria-valuenow', '520')
+
+		// ダブルクリックで初期幅 (420) に戻る
+		await page.getByRole('separator', { name: 'スレッドペインの幅を調整' }).dblclick()
+		await expect(page.getByRole('separator', { name: 'スレッドペインの幅を調整' })).toHaveAttribute('aria-valuenow', '420')
+
 		// スレッドを閉じるとチャンネルだけになる
 		await page.getByRole('button', { name: 'スレッドを閉じる' }).click()
 		await expect(page).toHaveURL(/\/tabs\/home\/channels\/C01ALERTS$/)
@@ -379,11 +407,11 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		await expect(page.locator('.search-result-item').filter({ visible: true })).toHaveCount(1)
 	})
 
-	test('通知とチャンネルの取得失敗時は空表示に化けずエラーと再読み込み導線を出す', async ({ page }) => {
-		let activityFailed = false
-		await page.route('**/api/activity?filter=all**', async (route) => {
-			if (!activityFailed) {
-				activityFailed = true
+	test('アラート・通知・チャンネルの取得失敗時は空表示に化けずエラーと再読み込み導線を出す', async ({ page }) => {
+		let alertsFailed = false
+		await page.route('**/api/alerts?filter=all**', async (route) => {
+			if (!alertsFailed) {
+				alertsFailed = true
 				await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'boom' }) })
 				return
 			}
@@ -400,11 +428,11 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		})
 
 		await login(page)
-		await page.locator('.nui-tabbar-item[data-tab="activity"]').click()
+		await page.locator('.nui-tabbar-item[data-tab="alerts"]').click()
 		await settle(page)
-		await expect(page.locator('.nui-empty').filter({ visible: true })).toContainText('通知を読み込めなかった。')
+		await expect(page.locator('.nui-empty').filter({ visible: true })).toContainText('アラートを読み込めなかった。')
 		await page.getByRole('button', { name: '再読み込み' }).filter({ visible: true }).click()
-		await expect(page.locator('.activity-item').filter({ visible: true })).toHaveCount(3)
+		await expect(page.locator('.feed-item').filter({ visible: true })).toHaveCount(2)
 
 		await page.locator('.nui-tabbar-item[data-tab="home"]').click()
 		await settle(page)
@@ -423,5 +451,18 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		await settle(page)
 		await expect(pushToggle).not.toHaveAttribute('aria-busy', 'true', { timeout: 5000 })
 		await expect(pushToggle).toHaveAttribute('data-checked', 'false')
+	})
+
+	test('チャット入力で @ メンション補完から bot を挿入して送信できる', async ({ page }) => {
+		await login(page)
+		await openGeneral(page)
+		const composer = page.locator('.composer-input').filter({ visible: true })
+		await composer.fill('@ec')
+		const listbox = page.getByRole('listbox', { name: 'メンション候補' })
+		await expect(listbox).toBeVisible()
+		await listbox.getByRole('option', { name: /Echo Bot/ }).click()
+		await expect(composer).toHaveValue('@echo-bot ')
+		await page.getByRole('button', { name: '送信' }).filter({ visible: true }).click()
+		await expect(page.getByText('@echo-bot')).toBeVisible()
 	})
 })

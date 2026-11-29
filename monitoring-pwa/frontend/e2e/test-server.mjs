@@ -105,7 +105,7 @@ const alertMessages = [
 	}
 ]
 
-// 通知タブ (/api/activity) に出す通知 (#argocd)
+// 通知タブ (/api/notifications) に出す通知 (#argocd)
 const argoNotice = {
 	channel_id: 'C01ARGO',
 	ts: '1700002500.000100',
@@ -322,26 +322,29 @@ const server = http.createServer(async (req, res) => {
 			return
 		}
 
-		if (pathname === '/api/activity') {
+		if (pathname === '/api/alerts') {
 			const filter = url.searchParams.get('filter') || 'all'
-			const all = [
-				{ channel_id: 'C01ARGO', channel_name: 'argocd', message: argoNotice },
-				...alertMessages
-					.slice()
-					.reverse()
-					.map((m) => ({ channel_id: 'C01ALERTS', channel_name: 'alertmanager', message: m }))
-			]
+			const all = alertMessages
+				.slice()
+				.reverse()
+				.map((m) => ({ channel_id: 'C01ALERTS', channel_name: 'alertmanager', message: m }))
 			const items = all.filter(({ message: m }) =>
 				filter === 'firing'
-					? m.source_kind === 'alert' && m.alert_status === 'firing'
+					? m.alert_status === 'firing'
 					: filter === 'resolved'
-						? m.source_kind === 'alert' && m.alert_status === 'resolved'
-						: filter === 'notice'
-							? m.source_kind === 'notification'
-							: true
+						? m.alert_status === 'resolved'
+						: true
 			)
 			const firing = alertMessages.filter((m) => m.alert_status === 'firing').length
 			sendJson(res, 200, { items, has_more: false, firing_count: firing })
+			return
+		}
+
+		if (pathname === '/api/notifications') {
+			sendJson(res, 200, {
+				items: [{ channel_id: 'C01ARGO', channel_name: 'argocd', message: argoNotice }],
+				has_more: false
+			})
 			return
 		}
 

@@ -64,12 +64,30 @@ func postJSON(t *testing.T, fn func(echo.Context) error, path, body string) *htt
 	return rec
 }
 
+func postChannelWebhook(t *testing.T, fn func(echo.Context) error, channel, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/webhook/channels/"+channel, strings.NewReader(body))
+	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+	rec := httptest.NewRecorder()
+	c := echo.New().NewContext(req, rec)
+	c.SetParamNames("channel")
+	c.SetParamValues(channel)
+	if err := fn(c); err != nil {
+		if he, ok := err.(*echo.HTTPError); ok {
+			rec.Code = he.Code
+			return rec
+		}
+		t.Fatalf("channel webhook %s failed: %v", channel, err)
+	}
+	return rec
+}
+
 func TestWebhookHandlers(t *testing.T) {
 	t.Run("Alertmanager の発生と解決を 1 本のスレッドにまとめ、Push はスレッドへ飛ぶ", func(t *testing.T) {
 		db := setupTestDB(t)
 		sender := &mockSender{}
 		alertUC := usecase.NewAlertUsecase(db, db, nil, sender, realtime.NewLocalLocker())
-		notifyUC := usecase.NewNotificationUsecase(db, nil, sender)
+		notifyUC := usecase.NewNotificationUsecase(db, db, nil, sender)
 		subUC := usecase.NewSubscriptionUsecase("pub", db, sender)
 		h := httpadapter.NewWebhookHandler(alertUC, notifyUC, subUC)
 
@@ -103,79 +121,132 @@ func TestWebhookHandlers(t *testing.T) {
 		}
 	})
 
-	t.Run("汎用と Keel の通知は送り手のチャンネルに投稿し、Push はスレッドへ飛ぶ", func(t *testing.T) {
+	t.Run("チャンネル指定 Webhook (Slack風と非推奨旧形式) と Keel の通知が対象チャンネルに投稿され Push が飛ぶ", func(t *testing.T) {
 		db := setupTestDB(t)
 		sender := &mockSender{}
 		alertUC := usecase.NewAlertUsecase(db, db, nil, sender, realtime.NewLocalLocker())
-		notifyUC := usecase.NewNotificationUsecase(db, nil, sender)
+		notifyUC := usecase.NewNotificationUsecase(db, db, nil, sender)
 		subUC := usecase.NewSubscriptionUsecase("pub", db, sender)
 		h := httpadapter.NewWebhookHandler(alertUC, notifyUC, subUC)
 
-		// source 未指定でも、タイトルから Argo CD と判断する
-		g := `{"title":"[ArgoCD] nuage-app synced","body":"Deployment completed","url":"https://argocd.wpcapp.net/applications/nuage","direct_open":true}`
-		if rec := postJSON(t, h.GenericWebhook, "/webhook/generic", g); rec.Code != http.StatusOK {
+		// Slack 風ペイロード (blocks 付き、text に Markdown / mrkdwn 装飾あり)
+		slackPayload := `{"username":"Argo CD","text":"**nuage-app** _synced_ (<https://argocd.wpcapp.net/applications/nuage|詳細>)","blocks":[{"type":"section","text":{"type":"mrkdwn","text":"*nuage-app synced*"}}],"level":"success","url":"https://argocd.wpcapp.net/applications/nuage","direct_open":true}`
+		if rec := postChannelWebhook(t, h.ChannelWebhook, "argocd", slackPayload); rec.Code != http.StatusOK {
 			t.Fatalf("expected 200, got %d", rec.Code)
 		}
+
+		// blocks のみ (text 省略) でチャンネル ID 指定
+		blocksOnlyPayload := `{"blocks":[{"type":"section","text":{"type":"mrkdwn","text":"*Deploy done*"}}]}`
+		if rec := postChannelWebhook(t, h.ChannelWebhook, domain.ChannelGeneral, blocksOnlyPayload); rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 for blocks-only, got %d", rec.Code)
+		}
+
+		// 非推奨の既存形式 (title / body) も過渡期サポートとして受け付ける
+		deprecatedPayload := `{"title":"Legacy Notice","body":"still works","level":"warning"}`
+		if rec := postChannelWebhook(t, h.ChannelWebhook, "general", deprecatedPayload); rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 for deprecated payload, got %d", rec.Code)
+		}
+
 		k := `{"name":"monitoring-pwa","message":"updated to v1.2.3","type":"update"}`
 		if rec := postJSON(t, h.KeelWebhook, "/webhook/keel", k); rec.Code != http.StatusOK {
 			t.Fatalf("expected 200, got %d", rec.Code)
 		}
 
 		argo, _, _ := db.ListChannelMessagesAsc(domain.ChannelArgoCD, "", 10)
+		gen, _, _ := db.ListChannelMessagesAsc(domain.ChannelGeneral, "", 10)
 		keel, _, _ := db.ListChannelMessagesAsc(domain.ChannelKeel, "", 10)
-		if len(argo) != 1 || argo[0].SourceKind != "notification" || argo[0].URL != "https://argocd.wpcapp.net/applications/nuage" {
+		if len(argo) != 1 || argo[0].SourceKind != "notification" || argo[0].URL != "https://argocd.wpcapp.net/applications/nuage" || argo[0].Blocks == "" {
 			t.Fatalf("unexpected argocd messages: %+v", argo)
+		}
+		if len(gen) != 2 || gen[0].Text != "*Deploy done*" || !strings.Contains(gen[1].Text, "Legacy Notice") {
+			t.Fatalf("unexpected general messages: %+v", gen)
 		}
 		if len(keel) != 1 || !strings.Contains(keel[0].Text, "updated to v1.2.3") {
 			t.Fatalf("unexpected keel messages: %+v", keel)
 		}
-		if len(sender.payloads) != 2 {
-			t.Fatalf("expected 2 pushes, got %d", len(sender.payloads))
+		if len(sender.payloads) != 4 {
+			t.Fatalf("expected 4 pushes, got %d", len(sender.payloads))
 		}
-		if p := sender.payloads[0]; p.URL != domain.ThreadURL(domain.ChannelArgoCD, argo[0].TS) || !p.DirectOpen {
-			t.Fatalf("unexpected generic push: %+v", p)
+		if p := sender.payloads[0]; p.URL != domain.ThreadURL(domain.ChannelArgoCD, argo[0].TS) || !p.DirectOpen ||
+			p.Title != "Argo CD (#argocd)" || p.Body != "nuage-app synced (詳細)" {
+			t.Fatalf("unexpected channel webhook push: %+v", p)
 		}
-		if p := sender.payloads[1]; p.URL != domain.ThreadURL(domain.ChannelKeel, keel[0].TS) || p.DirectOpen {
+		if p := sender.payloads[1]; p.Title != "Nuage Notify (#general)" || p.Body != "Deploy done" {
+			t.Fatalf("unexpected blocks-only push: %+v", p)
+		}
+		if p := sender.payloads[2]; p.Title != "Legacy Notice" || p.Body != "still works" {
+			t.Fatalf("unexpected deprecated push: %+v", p)
+		}
+		if p := sender.payloads[3]; p.URL != domain.ThreadURL(domain.ChannelKeel, keel[0].TS) || p.DirectOpen ||
+			p.Title != "[Keel] monitoring-pwa 更新通知" || p.Body != "updated to v1.2.3" {
 			t.Fatalf("unexpected keel push: %+v", p)
 		}
 	})
 
-	t.Run("汎用 Webhook は title と body が無ければ 400", func(t *testing.T) {
+	t.Run("チャンネル指定 Webhook のエラー応答 (404 / 403 / 400)", func(t *testing.T) {
 		db := setupTestDB(t)
+		if err := db.EnsureUserChannels(
+			[]domain.User{{ID: "U01ALICE", Name: "alice", DisplayName: "Alice"}},
+			[]domain.BotIdentity{{AppID: "A01", UserID: "U01BOT", BotID: "B01BOT", Name: "nuage-bot", DisplayName: "nuage-bot"}},
+		); err != nil {
+			t.Fatalf("EnsureUserChannels failed: %v", err)
+		}
 		sender := &mockSender{}
 		h := httpadapter.NewWebhookHandler(
 			usecase.NewAlertUsecase(db, db, nil, sender, realtime.NewLocalLocker()),
-			usecase.NewNotificationUsecase(db, nil, sender),
+			usecase.NewNotificationUsecase(db, db, nil, sender),
 			usecase.NewSubscriptionUsecase("pub", db, sender),
 		)
-		if rec := postJSON(t, h.GenericWebhook, "/webhook/generic", `{"title":"only title"}`); rec.Code != http.StatusBadRequest {
-			t.Fatalf("expected 400, got %d", rec.Code)
+
+		// 存在しないチャンネル (廃止された generic を含む) -> 404
+		if rec := postChannelWebhook(t, h.ChannelWebhook, "generic", `{"text":"hi"}`); rec.Code != http.StatusNotFound {
+			t.Fatalf("expected 404 for generic, got %d", rec.Code)
+		}
+		if rec := postChannelWebhook(t, h.ChannelWebhook, "unknown", `{"text":"hi"}`); rec.Code != http.StatusNotFound {
+			t.Fatalf("expected 404 for unknown, got %d", rec.Code)
+		}
+		// DM チャンネルへの投稿 -> 403
+		dmID := domain.DMChannelID("U01ALICE", "U01BOT")
+		if rec := postChannelWebhook(t, h.ChannelWebhook, dmID, `{"text":"hi"}`); rec.Code != http.StatusForbidden {
+			t.Fatalf("expected 403 for DM, got %d", rec.Code)
+		}
+		// 不正ペイロード -> 400
+		if rec := postChannelWebhook(t, h.ChannelWebhook, "general", `{}`); rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for empty payload, got %d", rec.Code)
+		}
+		if rec := postChannelWebhook(t, h.ChannelWebhook, "general", `{"title":"only title"}`); rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for partial legacy payload, got %d", rec.Code)
+		}
+		if rec := postChannelWebhook(t, h.ChannelWebhook, "general", `{"blocks":{"type":"section"}}`); rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for invalid blocks, got %d", rec.Code)
 		}
 	})
 }
 
-func TestActivityAPI(t *testing.T) {
+func TestAlertsAndNotificationsAPI(t *testing.T) {
 	db := setupTestDB(t)
 	sender := &mockSender{}
 	alertUC := usecase.NewAlertUsecase(db, db, nil, sender, realtime.NewLocalLocker())
-	notifyUC := usecase.NewNotificationUsecase(db, nil, sender)
+	notifyUC := usecase.NewNotificationUsecase(db, db, nil, sender)
 	if err := alertUC.HandleAlert(context.Background(), domain.IncomingAlert{Fingerprint: "0123456789abcdef", Status: "firing", Labels: map[string]string{"alertname": "A"}}); err != nil {
 		t.Fatalf("HandleAlert failed: %v", err)
 	}
-	if _, err := notifyUC.PostNotification(context.Background(), domain.Notification{Source: "keel", Title: "t", Body: "b"}); err != nil {
+	if _, err := notifyUC.PostNotification(context.Background(), domain.Notification{Channel: "keel", Username: "Keel", Text: "updated"}); err != nil {
 		t.Fatalf("PostNotification failed: %v", err)
 	}
-	h := httpadapter.NewActivityHandler(usecase.NewActivityUsecase(db))
 
-	get := func(query string) (*httptest.ResponseRecorder, map[string]json.RawMessage) {
+	alertH := httpadapter.NewAlertHandler(alertUC)
+	notifyH := httpadapter.NewNotificationHandler(notifyUC)
+
+	getJSON := func(fn func(echo.Context) error, path string) (*httptest.ResponseRecorder, map[string]json.RawMessage) {
 		rec := httptest.NewRecorder()
-		err := h.Activity(echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/api/activity"+query, nil), rec))
+		err := fn(echo.New().NewContext(httptest.NewRequest(http.MethodGet, path, nil), rec))
 		if he, ok := err.(*echo.HTTPError); ok {
 			rec.Code = he.Code
 			return rec, nil
 		}
 		if err != nil {
-			t.Fatalf("Activity failed: %v", err)
+			t.Fatalf("%s failed: %v", path, err)
 		}
 		var body map[string]json.RawMessage
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
@@ -184,66 +255,74 @@ func TestActivityAPI(t *testing.T) {
 		return rec, body
 	}
 
-	_, body := get("")
-	var items []httpadapter.ActivityItemDTO
+	_, body := getJSON(alertH.ListAlerts, "/api/alerts")
+	var items []httpadapter.ThreadItemDTO
 	_ = json.Unmarshal(body["items"], &items)
-	if len(items) != 2 || string(body["firing_count"]) != "1" {
-		t.Fatalf("expected 2 items and firing_count 1, got %d items / %s", len(items), body["firing_count"])
+	if len(items) != 1 || items[0].Message.AlertStatus != "firing" || items[0].ChannelName != "alertmanager" || string(body["firing_count"]) != "1" {
+		t.Fatalf("unexpected /api/alerts response: items=%+v firing=%s", items, body["firing_count"])
 	}
-	_, body = get("?filter=firing")
-	_ = json.Unmarshal(body["items"], &items)
-	if len(items) != 1 || items[0].Message.AlertStatus != "firing" || items[0].ChannelName != "alertmanager" {
-		t.Fatalf("unexpected firing items: %+v", items)
+	if rec, _ := getJSON(alertH.ListAlerts, "/api/alerts?filter=notice"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for notice filter on /api/alerts, got %d", rec.Code)
 	}
-	if rec, _ := get("?filter=bogus"); rec.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400 for unknown filter, got %d", rec.Code)
+	if rec, _ := getJSON(alertH.ListAlerts, "/api/alerts?filter=bogus"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for bogus filter on /api/alerts, got %d", rec.Code)
+	}
+
+	_, nBody := getJSON(notifyH.ListNotifications, "/api/notifications")
+	var nItems []httpadapter.ThreadItemDTO
+	_ = json.Unmarshal(nBody["items"], &nItems)
+	if len(nItems) != 1 || nItems[0].Message.SourceKind != "notification" || nItems[0].ChannelName != "keel" {
+		t.Fatalf("unexpected /api/notifications response: %+v", nItems)
 	}
 }
 
-type failingActivityRepo struct {
+type failingFeedRepo struct {
 	usecase.MessageRepository
-	listErr  error
-	countErr error
+	listAlertsErr error
+	listNotifErr  error
+	countErr      error
 }
 
-func (f failingActivityRepo) ListActivity(domain.ActivityFilter, string, int) ([]domain.ActivityItem, bool, error) {
-	return nil, false, f.listErr
+func (f failingFeedRepo) ListAlerts(domain.AlertFilter, string, int) ([]domain.AlertItem, bool, error) {
+	return nil, false, f.listAlertsErr
 }
 
-func (f failingActivityRepo) CountFiringAlerts() (int, error) {
+func (f failingFeedRepo) ListNotifications(string, int) ([]domain.NotificationItem, bool, error) {
+	return nil, false, f.listNotifErr
+}
+
+func (f failingFeedRepo) CountFiringAlerts() (int, error) {
 	return 0, f.countErr
 }
 
-func TestActivityAPI_Errors(t *testing.T) {
-	cases := []struct {
-		name    string
-		repo    failingActivityRepo
-		wantMsg string
-	}{
-		{
-			name:    "ListActivity failure",
-			repo:    failingActivityRepo{listErr: errors.New("db down")},
-			wantMsg: "failed to list activity",
-		},
-		{
-			name:    "CountFiringAlerts failure",
-			repo:    failingActivityRepo{countErr: errors.New("db down")},
-			wantMsg: "failed to count firing alerts",
-		},
-	}
+func TestAlertsAndNotificationsAPI_Errors(t *testing.T) {
+	t.Run("ListAlerts failure", func(t *testing.T) {
+		h := httpadapter.NewAlertHandler(usecase.NewAlertUsecase(failingFeedRepo{listAlertsErr: errors.New("db down")}, nil, nil, nil, nil))
+		rec := httptest.NewRecorder()
+		err := h.ListAlerts(echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/api/alerts", nil), rec))
+		he := err.(*echo.HTTPError)
+		if he.Code != http.StatusInternalServerError || he.Message != "failed to list alerts" {
+			t.Fatalf("got (%d, %v)", he.Code, he.Message)
+		}
+	})
 
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			h := httpadapter.NewActivityHandler(usecase.NewActivityUsecase(tc.repo))
-			rec := httptest.NewRecorder()
-			err := h.Activity(echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/api/activity", nil), rec))
-			he, ok := err.(*echo.HTTPError)
-			if !ok {
-				t.Fatalf("expected *echo.HTTPError, got %T (%v)", err, err)
-			}
-			if he.Code != http.StatusInternalServerError || he.Message != tc.wantMsg {
-				t.Fatalf("got (%d, %v), want (%d, %q)", he.Code, he.Message, http.StatusInternalServerError, tc.wantMsg)
-			}
-		})
-	}
+	t.Run("CountFiringAlerts failure", func(t *testing.T) {
+		h := httpadapter.NewAlertHandler(usecase.NewAlertUsecase(failingFeedRepo{countErr: errors.New("db down")}, nil, nil, nil, nil))
+		rec := httptest.NewRecorder()
+		err := h.ListAlerts(echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/api/alerts", nil), rec))
+		he := err.(*echo.HTTPError)
+		if he.Code != http.StatusInternalServerError || he.Message != "failed to count firing alerts" {
+			t.Fatalf("got (%d, %v)", he.Code, he.Message)
+		}
+	})
+
+	t.Run("ListNotifications failure", func(t *testing.T) {
+		h := httpadapter.NewNotificationHandler(usecase.NewNotificationUsecase(nil, failingFeedRepo{listNotifErr: errors.New("db down")}, nil, nil))
+		rec := httptest.NewRecorder()
+		err := h.ListNotifications(echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/api/notifications", nil), rec))
+		he := err.(*echo.HTTPError)
+		if he.Code != http.StatusInternalServerError || he.Message != "failed to list notifications" {
+			t.Fatalf("got (%d, %v)", he.Code, he.Message)
+		}
+	})
 }

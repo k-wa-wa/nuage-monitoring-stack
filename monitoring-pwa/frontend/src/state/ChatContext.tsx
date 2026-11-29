@@ -32,7 +32,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 				bootstrapLoaded: false,
 				channelData: {},
 				threadData: {},
-				activityVersion: 0
+				alertsVersion: 0,
+				notificationsVersion: 0
 			}),
 		[]
 	)
@@ -43,7 +44,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 	const setBootstrapLoaded = useMemo(() => store.setter('bootstrapLoaded'), [store])
 	const setChannelData = useMemo(() => store.setter('channelData'), [store])
 	const setThreadData = useMemo(() => store.setter('threadData'), [store])
-	const setActivityVersion = useMemo(() => store.setter('activityVersion'), [store])
+	const setAlertsVersion = useMemo(() => store.setter('alertsVersion'), [store])
+	const setNotificationsVersion = useMemo(() => store.setter('notificationsVersion'), [store])
 	const authState = useSyncExternalStore(store.subscribe, () => store.get().authState)
 	const user = useSyncExternalStore(store.subscribe, () => store.get().user)
 
@@ -330,7 +332,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 				const idx = key.indexOf(':')
 				void loadThread(key.slice(0, idx), key.slice(idx + 1))
 			}
-			setActivityVersion((v) => v + 1)
+			setAlertsVersion((v) => v + 1)
+			setNotificationsVersion((v) => v + 1)
 		}
 	})
 
@@ -379,7 +382,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 			const viewing = Boolean(viewingRef.current.get(created.channel_id))
 			const fromOthers = Boolean(created.bot_id) || created.user_id !== userIdRef.current
 
-			if (created.source_kind) setActivityVersion((v) => v + 1)
+			if (created.source_kind === 'alert') setAlertsVersion((v) => v + 1)
+			else if (created.source_kind === 'notification') setNotificationsVersion((v) => v + 1)
 
 			if (!created.thread_ts) {
 				setChannelData((prev) =>
@@ -439,7 +443,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 			}
 			if (!updated) return
 			const u = updated
-			if (u.source_kind) setActivityVersion((v) => v + 1)
+			if (u.source_kind === 'alert') setAlertsVersion((v) => v + 1)
+			else if (u.source_kind === 'notification') setNotificationsVersion((v) => v + 1)
 			setChannelData((prev) => {
 				const cur = prev[u.channel_id]
 				if (!cur) return prev
@@ -464,7 +469,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 			window.removeEventListener('online', handleOnline)
 			es.close()
 		}
-	}, [authState, markRead, setBots, setChannels, setChannelData, setThreadData, setActivityVersion])
+	}, [authState, markRead, setBots, setChannels, setChannelData, setThreadData, setAlertsVersion, setNotificationsVersion])
 
 	const value = useMemo<ChatContextValue>(
 		() => ({

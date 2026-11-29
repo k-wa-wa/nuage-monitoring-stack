@@ -1,5 +1,5 @@
 import { Badge, ListItem, ListSection, SearchField } from '@nuage/ui'
-import { Bell, Bot, Hash, Settings } from 'lucide-react'
+import { Bell, Bot, CircleAlert, Hash, Settings } from 'lucide-react'
 import { formatMessageTime } from '../utils/date'
 import type { BotInfo, Channel, SearchResult } from '../types/chat'
 
@@ -162,11 +162,17 @@ export default function ChannelNav({
 					{withAppLinks && (
 						<ListSection>
 							<ListItem
-								to="/tabs/activity"
-								selected={isActive('/tabs/activity')}
+								to="/tabs/alerts"
+								selected={isActive('/tabs/alerts')}
+								start={<CircleAlert size={16} />}
+								title="アラート"
+								end={<Badge count={firingCount} />}
+							/>
+							<ListItem
+								to="/tabs/notifications"
+								selected={isActive('/tabs/notifications')}
 								start={<Bell size={16} />}
 								title="通知"
-								end={<Badge count={firingCount} />}
 							/>
 							<ListItem to="/tabs/settings" selected={isActive('/tabs/settings')} start={<Settings size={16} />} title="設定" />
 						</ListSection>

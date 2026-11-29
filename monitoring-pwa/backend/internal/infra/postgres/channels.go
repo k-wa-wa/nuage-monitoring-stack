@@ -36,13 +36,9 @@ func (db *DB) EnsureUserChannels(users []domain.User, bots []domain.BotIdentity)
 	return nil
 }
 
-// GetChannelByID は指定 ID のチャンネルを取得する。
-func (db *DB) GetChannelByID(id string) (*domain.Channel, error) {
-	row := db.conn.QueryRow(
-		`SELECT id, name, is_channel, is_im, dm_user_id, dm_bot_user_id, topic, purpose, created_at
-		 FROM channels WHERE id = $1`,
-		id,
-	)
+func scanChannel(row interface {
+	Scan(dest ...interface{}) error
+}) (*domain.Channel, error) {
 	var ch domain.Channel
 	if err := row.Scan(&ch.ID, &ch.Name, &ch.IsChannel, &ch.IsIM, &ch.DMUserID, &ch.DMBotUserID, &ch.Topic, &ch.Purpose, &ch.CreatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -51,6 +47,29 @@ func (db *DB) GetChannelByID(id string) (*domain.Channel, error) {
 		return nil, err
 	}
 	return &ch, nil
+}
+
+// GetChannelByID は指定 ID のチャンネルを取得する。
+func (db *DB) GetChannelByID(id string) (*domain.Channel, error) {
+	row := db.conn.QueryRow(
+		`SELECT id, name, is_channel, is_im, dm_user_id, dm_bot_user_id, topic, purpose, created_at
+		 FROM channels WHERE id = $1`,
+		id,
+	)
+	return scanChannel(row)
+}
+
+// GetChannelByIDOrName はチャンネル ID またはチャンネル名からチャンネルを取得する。
+func (db *DB) GetChannelByIDOrName(idOrName string) (*domain.Channel, error) {
+	row := db.conn.QueryRow(
+		`SELECT id, name, is_channel, is_im, dm_user_id, dm_bot_user_id, topic, purpose, created_at
+		 FROM channels
+		 WHERE id = $1 OR LOWER(name) = LOWER($1)
+		 ORDER BY CASE WHEN id = $1 THEN 0 ELSE 1 END
+		 LIMIT 1`,
+		idOrName,
+	)
+	return scanChannel(row)
 }
 
 // ListChannelsForUser は指定ユーザーがアクセス可能なチャンネル一覧と未読数を取得する。
