@@ -21,30 +21,6 @@
   padding: var(--space-3) var(--space-4) 0;
 }
 
-.bot-status-list {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
-}
-
-.bot-status-line {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-full);
-  background: var(--muted);
-}
-
-.status-dot[data-online='true'] {
-  background: var(--success);
-}
-
 .dm-avatar {
   position: relative;
   display: inline-flex;
@@ -165,6 +141,7 @@
 }
 
 .msg-row {
+  position: relative;
   display: flex;
   gap: var(--space-3);
   padding: var(--space-2) var(--space-4);
@@ -298,6 +275,102 @@
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--accent);
+}
+
+/* Slack と同じく、メッセージの右上に出す操作の帯 (今はスレッドだけ) */
+.msg-actions {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-2);
+  display: flex;
+  padding: var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  box-shadow: var(--shadow-pop);
+}
+
+.msg-action {
+  width: 32px;
+  height: 32px;
+  color: var(--muted);
+}
+
+@media (hover: hover) {
+  .msg-actions {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+  }
+
+  .msg-row:hover .msg-actions,
+  .msg-row:focus-within .msg-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .msg-action:hover {
+    color: var(--fg);
+  }
+}
+
+/* 触れる画面では右上の帯を出さず、長押しの操作シートから開く。読み上げ用にリンクは残す */
+@media (hover: none) {
+  .msg-actions {
+    position: absolute;
+    top: 0;
+    right: var(--space-2);
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    border: 0;
+    background: none;
+    box-shadow: none;
+    pointer-events: none;
+  }
+
+  /* 長押しで iOS の標準メニューが出ないようにする (文字の選択自体は残す) */
+  .msg-row.has-actions .nui-selectable,
+  .msg-row.has-actions .nui-selectable * {
+    -webkit-touch-callout: none;
+  }
+}
+
+.msg-sheet-preview {
+  margin-bottom: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+
+.msg-sheet-meta {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+.msg-sheet-author {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.msg-sheet-time {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.msg-sheet-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--muted);
 }
 
 .thread-detail {
