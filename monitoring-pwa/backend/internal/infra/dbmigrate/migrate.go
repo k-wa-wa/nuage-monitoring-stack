@@ -1,124 +1,122 @@
 package dbmigrate
 
 import (
+	"context"
 	"database/sql"
 	"embed"
 	"errors"
 	"fmt"
 	"net/url"
-	"sort"
 	"strings"
-	"sync"
+	"time"
 
 	"github.com/golang-migrate/migrate/v4"
-	"github.com/golang-migrate/migrate/v4/database"
+	migratepgx "github.com/golang-migrate/migrate/v4/database/pgx/v5"
 	"github.com/golang-migrate/migrate/v4/source"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
+	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
 // MigrationsTable は golang-migrate が適用済みバージョンを記録する管理テーブル名である。
-// SQLite と Postgres で共通に使える名前とし、旧 schema_migrations（version, applied_at）とも衝突しないよう別名にしている。
 const MigrationsTable = "migrate_versions"
 
 // SchemaVersion はバイナリに埋め込まれたマイグレーション SQL の最新バージョンである。
 // DB スキーマは golang-migrate の SQL ファイル（migrations/*.sql）で増分管理し、
-// 版が上がっても既存データを破棄しない。起動時は DB の版がこの定数と一致するかだけを検証する。
-const SchemaVersion uint = 2
+// 起動時は DB の版がこの定数と一致するかだけを検証する。
+const SchemaVersion uint = 1
 
-// Dialect は DB 種別（sqlite / postgres 等）ごとの接続・確認・golang-migrate ドライバ生成の違いを吸収する。
-type Dialect interface {
-	Name() string
-	Open(target string) (*sql.DB, error)
-	TableExists(conn *sql.DB, table string) (bool, error)
-	PreMigrate(conn *sql.DB) error
-	NewDatabaseDriver(conn *sql.DB, migrationsTable string) (database.Driver, error)
-}
-
-var (
-	dialectsMu sync.RWMutex
-	dialects   = make(map[string]Dialect)
-)
-
-// RegisterDialect は DSN の scheme（"sqlite", "postgres" 等）に対応する Dialect を登録する。
-func RegisterDialect(scheme string, d Dialect) {
-	dialectsMu.Lock()
-	defer dialectsMu.Unlock()
-	dialects[strings.ToLower(strings.TrimSpace(scheme))] = d
-}
-
-func getDialect(scheme string) (Dialect, error) {
-	dialectsMu.RLock()
-	defer dialectsMu.RUnlock()
-	d, ok := dialects[scheme]
-	if !ok {
-		registered := make([]string, 0, len(dialects))
-		for k := range dialects {
-			registered = append(registered, k)
-		}
-		sort.Strings(registered)
-		return nil, fmt.Errorf("database driver %q is not registered (available: %v)", scheme, registered)
-	}
-	return d, nil
-}
-
-// ParseTarget は DSN またはファイルパスから DB 種別の scheme と接続先文字列を取り出す。
-// scheme が無い場合は SQLite のファイルパス（または :memory:）として扱う。
-func ParseTarget(rawDSN string) (scheme string, target string, err error) {
+// ValidateDSN は Postgres 接続用の DSN を検証し、前後の空白を除いた文字列を返す。
+func ValidateDSN(rawDSN string) (string, error) {
 	dsn := strings.TrimSpace(rawDSN)
 	if dsn == "" {
-		return "", "", errors.New("database DSN/path is empty")
+		return "", errors.New("POSTGRES_DSN is empty")
 	}
-
-	if !strings.Contains(dsn, "://") {
-		return "sqlite", dsn, nil
-	}
-
 	u, err := url.Parse(dsn)
 	if err != nil {
-		return "", "", fmt.Errorf("invalid database DSN: %w", err)
+		return "", fmt.Errorf("invalid POSTGRES_DSN: %w", err)
 	}
-	switch strings.ToLower(u.Scheme) {
-	case "sqlite":
-		trimmed := strings.TrimPrefix(dsn, u.Scheme+"://")
-		if trimmed == "" {
-			return "", "", errors.New("sqlite DSN path is empty")
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "postgres" && scheme != "postgresql" {
+		return "", fmt.Errorf("unsupported POSTGRES_DSN scheme %q (expected postgres or postgresql)", u.Scheme)
+	}
+	if strings.TrimSpace(u.Host) == "" {
+		return "", errors.New("POSTGRES_DSN host is empty")
+	}
+	return dsn, nil
+}
+
+// OpenConn は Postgres へ接続し、疎通確認済みの *sql.DB を返す。
+func OpenConn(rawDSN string) (*sql.DB, error) {
+	dsn, err := ValidateDSN(rawDSN)
+	if err != nil {
+		return nil, err
+	}
+	conn, err := sql.Open("pgx", dsn)
+	if err != nil {
+		return nil, err
+	}
+	if err := conn.Ping(); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return conn, nil
+}
+
+// WaitAndOpen は Postgres が接続可能になるまで待機して *sql.DB を返す。
+func WaitAndOpen(ctx context.Context, rawDSN string, interval time.Duration) (*sql.DB, error) {
+	dsn, err := ValidateDSN(rawDSN)
+	if err != nil {
+		return nil, err
+	}
+	if interval <= 0 {
+		interval = time.Second
+	}
+
+	conn, err := sql.Open("pgx", dsn)
+	if err != nil {
+		return nil, err
+	}
+
+	var lastErr error
+	for {
+		pingCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		err := conn.PingContext(pingCtx)
+		cancel()
+		if err == nil {
+			return conn, nil
 		}
-		return "sqlite", trimmed, nil
-	case "postgres", "postgresql":
-		return "postgres", dsn, nil
-	default:
-		return "", "", fmt.Errorf("unsupported database scheme %q", u.Scheme)
+		lastErr = err
+
+		select {
+		case <-ctx.Done():
+			conn.Close()
+			if lastErr != nil {
+				return nil, fmt.Errorf("timed out waiting for postgres (%v): %w", ctx.Err(), lastErr)
+			}
+			return nil, ctx.Err()
+		case <-time.After(interval):
+		}
 	}
 }
 
-func resolve(rawDSN string) (Dialect, string, error) {
-	scheme, target, err := ParseTarget(rawDSN)
-	if err != nil {
-		return nil, "", err
-	}
-	d, err := getDialect(scheme)
-	if err != nil {
-		return nil, "", err
-	}
-	return d, target, nil
-}
-
-func newMigrator(conn *sql.DB, d Dialect) (*migrate.Migrate, source.Driver, error) {
+func newMigrator(conn *sql.DB) (*migrate.Migrate, source.Driver, error) {
 	srcDrv, err := iofs.New(migrationsFS, "migrations")
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to open embedded migrations: %w", err)
 	}
 
-	dbDrv, err := d.NewDatabaseDriver(conn, MigrationsTable)
+	dbDrv, err := migratepgx.WithInstance(conn, &migratepgx.Config{
+		MigrationsTable: MigrationsTable,
+	})
 	if err != nil {
 		_ = srcDrv.Close()
-		return nil, nil, fmt.Errorf("failed to initialize %s migrate driver: %w", d.Name(), err)
+		return nil, nil, fmt.Errorf("failed to initialize postgres migrate driver: %w", err)
 	}
 
-	m, err := migrate.NewWithInstance("iofs", srcDrv, d.Name(), dbDrv)
+	m, err := migrate.NewWithInstance("iofs", srcDrv, "postgres", dbDrv)
 	if err != nil {
 		_ = srcDrv.Close()
 		return nil, nil, fmt.Errorf("failed to create migrate instance: %w", err)
@@ -127,24 +125,31 @@ func newMigrator(conn *sql.DB, d Dialect) (*migrate.Migrate, source.Driver, erro
 	return m, srcDrv, nil
 }
 
-// Up は DSN に対応する DB へ未適用のマイグレーションを最新版まで適用する。
+// Up は未適用のマイグレーションを最新版まで適用する。
 // すでに最新版が適用済み（migrate.ErrNoChange）の場合は正常として nil を返す。
 func Up(rawDSN string) error {
-	d, target, err := resolve(rawDSN)
-	if err != nil {
-		return err
+	return UpWithWait(context.Background(), rawDSN, 0)
+}
+
+// UpWithWait は Postgres の起動を最大 waitTimeout まで待ってから未適用のマイグレーションを適用する。
+func UpWithWait(ctx context.Context, rawDSN string, waitTimeout time.Duration) error {
+	var (
+		conn *sql.DB
+		err  error
+	)
+	if waitTimeout > 0 {
+		waitCtx, cancel := context.WithTimeout(ctx, waitTimeout)
+		defer cancel()
+		conn, err = WaitAndOpen(waitCtx, rawDSN, time.Second)
+	} else {
+		conn, err = OpenConn(rawDSN)
 	}
-	conn, err := d.Open(target)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
 
-	if err := d.PreMigrate(conn); err != nil {
-		return err
-	}
-
-	m, srcDrv, err := newMigrator(conn, d)
+	m, srcDrv, err := newMigrator(conn)
 	if err != nil {
 		return err
 	}
@@ -158,17 +163,13 @@ func Up(rawDSN string) error {
 
 // Down は適用済みのマイグレーションをすべて取り消す（全データが削除される）。
 func Down(rawDSN string) error {
-	d, target, err := resolve(rawDSN)
-	if err != nil {
-		return err
-	}
-	conn, err := d.Open(target)
+	conn, err := OpenConn(rawDSN)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
 
-	m, srcDrv, err := newMigrator(conn, d)
+	m, srcDrv, err := newMigrator(conn)
 	if err != nil {
 		return err
 	}
@@ -182,22 +183,30 @@ func Down(rawDSN string) error {
 
 // Version は DSN で指定された DB の現在のマイグレーション版と dirty 状態を返す。
 func Version(rawDSN string) (uint, bool, error) {
-	d, target, err := resolve(rawDSN)
-	if err != nil {
-		return 0, false, err
-	}
-	conn, err := d.Open(target)
+	conn, err := OpenConn(rawDSN)
 	if err != nil {
 		return 0, false, err
 	}
 	defer conn.Close()
 
-	return ReadConnectionVersion(conn, d)
+	return ReadConnectionVersion(conn)
+}
+
+func tableExists(conn *sql.DB, table string) (bool, error) {
+	var exists bool
+	err := conn.QueryRow(
+		`SELECT EXISTS (
+			SELECT 1 FROM information_schema.tables
+			WHERE table_schema = current_schema() AND table_name = $1
+		)`,
+		table,
+	).Scan(&exists)
+	return exists, err
 }
 
 // ReadConnectionVersion は開いている DB 接続から現在のマイグレーション版と dirty 状態を読む。
-func ReadConnectionVersion(conn *sql.DB, d Dialect) (uint, bool, error) {
-	exists, err := d.TableExists(conn, MigrationsTable)
+func ReadConnectionVersion(conn *sql.DB) (uint, bool, error) {
+	exists, err := tableExists(conn, MigrationsTable)
 	if err != nil {
 		return 0, false, err
 	}
@@ -221,8 +230,8 @@ func ReadConnectionVersion(conn *sql.DB, d Dialect) (uint, bool, error) {
 }
 
 // VerifyConnectionVersion は DB のマイグレーション版が SchemaVersion と一致し dirty でないことを検証する。
-func VerifyConnectionVersion(conn *sql.DB, d Dialect) error {
-	version, dirty, err := ReadConnectionVersion(conn, d)
+func VerifyConnectionVersion(conn *sql.DB) error {
+	version, dirty, err := ReadConnectionVersion(conn)
 	if errors.Is(err, migrate.ErrNilVersion) {
 		if dirty {
 			return errors.New("database migration is dirty with nil version; migrate up has not completed cleanly")

@@ -48,7 +48,9 @@ func TestArchitectureDependencies(t *testing.T) {
 
 	forbiddenInUsecase := map[string]bool{
 		"database/sql":                          true,
-		"modernc.org/sqlite":                    true,
+		"github.com/jackc/pgx/v5":               true,
+		"github.com/jackc/pgx/v5/pgxpool":       true,
+		"github.com/jackc/pgx/v5/stdlib":        true,
 		"github.com/gorilla/websocket":          true,
 		"github.com/SherClockHolmes/webpush-go": true,
 	}
@@ -111,7 +113,7 @@ func TestArchitectureDependencies(t *testing.T) {
 				if strings.HasPrefix(imp, modulePrefix+"internal/infra") {
 					t.Errorf("adapter (%s) must not import infra (%s)", rel, imp)
 				}
-				if imp == "database/sql" || imp == "modernc.org/sqlite" || imp == "github.com/SherClockHolmes/webpush-go" {
+				if imp == "database/sql" || strings.HasPrefix(imp, "github.com/jackc/pgx/v5") || imp == "github.com/SherClockHolmes/webpush-go" {
 					t.Errorf("adapter (%s) must not import infra driver (%s)", rel, imp)
 				}
 			}

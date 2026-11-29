@@ -30,9 +30,10 @@ import (
 
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/config"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/domain"
+	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/postgres"
+	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/postgrestest"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/realtime"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/spiffe"
-	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/sqlite"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/webpush"
 )
 
@@ -76,11 +77,11 @@ func (s *contractPushSpy) drain() []contractPushRecord {
 }
 
 type contractEnv struct {
-	server        *httptest.Server
-	cfg           config.Config
-	pushSpy       *contractPushSpy
-	botJWT        string
-	wrongAudJWT   string
+	server      *httptest.Server
+	cfg         config.Config
+	pushSpy     *contractPushSpy
+	botJWT      string
+	wrongAudJWT string
 }
 
 func newContractEnv(t *testing.T) *contractEnv {
@@ -154,11 +155,11 @@ func newContractEnv(t *testing.T) *contractEnv {
 
 	users := toDomainUsers(cfg.Users)
 	bots := toDomainBots(cfg.BotUsers)
-	dbPath := filepath.Join(t.TempDir(), "contract.db")
-	if err := sqlite.MigrateUp(dbPath); err != nil {
+	dsn := postgrestest.CreateTestDSN(t)
+	if err := postgres.MigrateUp(dsn); err != nil {
 		t.Fatalf("MigrateUp failed: %v", err)
 	}
-	db, err := sqlite.InitDB(dbPath)
+	db, err := postgres.InitDB(dsn)
 	if err != nil {
 		t.Fatalf("InitDB failed: %v", err)
 	}

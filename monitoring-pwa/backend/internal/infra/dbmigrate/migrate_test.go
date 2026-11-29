@@ -1,13 +1,16 @@
 package dbmigrate
 
 import (
-	"database/sql"
+	"context"
 	"io/fs"
+	"net"
 	"strings"
 	"testing"
+	"time"
 
-	"github.com/golang-migrate/migrate/v4/database"
 	"github.com/golang-migrate/migrate/v4/source"
+
+	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/postgrestest"
 )
 
 func TestEmbeddedSchemaVersionMatchesFiles(t *testing.T) {
@@ -33,73 +36,73 @@ func TestEmbeddedSchemaVersionMatchesFiles(t *testing.T) {
 	}
 }
 
-func TestParseTarget(t *testing.T) {
+func TestValidateDSN(t *testing.T) {
 	cases := []struct {
-		name       string
-		raw        string
-		wantScheme string
-		wantTarget string
-		wantErr    bool
+		name    string
+		raw     string
+		want    string
+		wantErr bool
 	}{
-		{name: "通常のファイルパス", raw: "/data/monitoring-pwa.db", wantScheme: "sqlite", wantTarget: "/data/monitoring-pwa.db"},
-		{name: "相対パス", raw: "./monitoring-pwa.db", wantScheme: "sqlite", wantTarget: "./monitoring-pwa.db"},
-		{name: "sqlite scheme", raw: "sqlite:///data/monitoring-pwa.db", wantScheme: "sqlite", wantTarget: "/data/monitoring-pwa.db"},
-		{name: "postgres scheme", raw: "postgres://user:pass@localhost:5432/pwa?sslmode=disable", wantScheme: "postgres", wantTarget: "postgres://user:pass@localhost:5432/pwa?sslmode=disable"},
-		{name: "postgresql scheme", raw: "postgresql://localhost/pwa", wantScheme: "postgres", wantTarget: "postgresql://localhost/pwa"},
-		{name: "未対応 scheme", raw: "mysql://localhost/pwa", wantErr: true},
+		{
+			name: "postgres scheme",
+			raw:  "postgres://user:pass@localhost:5432/pwa?sslmode=disable",
+			want: "postgres://user:pass@localhost:5432/pwa?sslmode=disable",
+		},
+		{
+			name: "postgresql scheme",
+			raw:  "  postgresql://localhost:5432/pwa  ",
+			want: "postgresql://localhost:5432/pwa",
+		},
 		{name: "空文字", raw: "   ", wantErr: true},
-		{name: "sqlite scheme のパス空", raw: "sqlite://", wantErr: true},
+		{name: "ファイルパス", raw: "/data/monitoring-pwa.db", wantErr: true},
+		{name: "sqlite scheme", raw: "sqlite:///data/monitoring-pwa.db", wantErr: true},
+		{name: "mysql scheme", raw: "mysql://localhost/pwa", wantErr: true},
+		{name: "host が空", raw: "postgres:///pwa", wantErr: true},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			scheme, target, err := ParseTarget(tc.raw)
+			got, err := ValidateDSN(tc.raw)
 			if tc.wantErr {
 				if err == nil {
-					t.Fatalf("expected error for %q, got scheme=%q target=%q", tc.raw, scheme, target)
+					t.Fatalf("expected error for %q, got %q", tc.raw, got)
 				}
 				return
 			}
 			if err != nil {
 				t.Fatalf("unexpected error for %q: %v", tc.raw, err)
 			}
-			if scheme != tc.wantScheme || target != tc.wantTarget {
-				t.Fatalf("got (%q, %q), want (%q, %q)", scheme, target, tc.wantScheme, tc.wantTarget)
+			if got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
 			}
 		})
 	}
 }
 
-type stubUnimplementedDialect struct {
-	name string
-}
+func TestUpWithWait(t *testing.T) {
+	t.Run("接続できない Postgres は待機タイムアウト後にエラーを返すこと", func(t *testing.T) {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatalf("net.Listen failed: %v", err)
+		}
+		addr := ln.Addr().String()
+		ln.Close()
 
-func (s stubUnimplementedDialect) Name() string { return s.name }
-func (s stubUnimplementedDialect) Open(string) (*sql.DB, error) {
-	return nil, nil
-}
-func (s stubUnimplementedDialect) TableExists(*sql.DB, string) (bool, error) {
-	return false, nil
-}
-func (s stubUnimplementedDialect) PreMigrate(*sql.DB) error { return nil }
-func (s stubUnimplementedDialect) NewDatabaseDriver(*sql.DB, string) (database.Driver, error) {
-	return nil, nil
-}
-
-func TestDialectResolution(t *testing.T) {
-	err := Up("postgres://localhost/pwa")
-	if err == nil || !strings.Contains(err.Error(), "postgres") {
-		t.Fatalf("expected unregistered driver error mentioning postgres, got %v", err)
-	}
-
-	RegisterDialect("stub", stubUnimplementedDialect{name: "stub"})
-	t.Cleanup(func() {
-		dialectsMu.Lock()
-		delete(dialects, "stub")
-		dialectsMu.Unlock()
+		dsn := "postgres://postgres:postgres@" + addr + "/postgres?sslmode=disable&connect_timeout=1"
+		err = UpWithWait(context.Background(), dsn, 250*time.Millisecond)
+		if err == nil || !strings.Contains(err.Error(), "timed out") {
+			t.Fatalf("expected timeout error, got %v", err)
+		}
 	})
-	d, err := getDialect("stub")
-	if err != nil || d.Name() != "stub" {
-		t.Fatalf("expected registered stub dialect, got %v (err=%v)", d, err)
-	}
+
+	t.Run("正常な Postgres へは UpWithWait が成功し版が一致すること", func(t *testing.T) {
+		dsn := postgrestest.CreateTestDSN(t)
+		if err := UpWithWait(context.Background(), dsn, 5*time.Second); err != nil {
+			t.Fatalf("UpWithWait failed: %v", err)
+		}
+		ver, dirty, err := Version(dsn)
+		if err != nil || dirty || ver != SchemaVersion {
+			t.Fatalf("got version=%d dirty=%v err=%v, want version=%d dirty=false", ver, dirty, err, SchemaVersion)
+		}
+	})
 }

@@ -1,6 +1,7 @@
-package sqlite
+package postgres
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/domain"
@@ -22,16 +23,17 @@ func (db *DB) ListActivity(filter domain.ActivityFilter, beforeTS string, limit 
 		conds = append(conds, "m.source_kind = 'notification'")
 	}
 	if beforeTS != "" {
-		conds = append(conds, "m.ts < ?")
 		args = append(args, beforeTS)
+		conds = append(conds, fmt.Sprintf("m.ts < $%d", len(args)))
 	}
 	args = append(args, limit+1)
+	limitPlaceholder := fmt.Sprintf("$%d", len(args))
 
 	rows, err := db.conn.Query(
 		`SELECT c.name, `+messageSelectCols+`
 		 FROM messages m JOIN channels c ON c.id = m.channel_id
 		 WHERE `+strings.Join(conds, " AND ")+`
-		 ORDER BY m.ts DESC LIMIT ?`,
+		 ORDER BY m.ts DESC LIMIT `+limitPlaceholder,
 		args...,
 	)
 	if err != nil {

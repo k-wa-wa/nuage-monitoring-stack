@@ -1,4 +1,4 @@
-package sqlite
+package postgres
 
 import "database/sql"
 
@@ -6,7 +6,7 @@ import "database/sql"
 func (db *DB) MarkChannelRead(userID, channelID, ts string) error {
 	if ts == "" {
 		var maxTS sql.NullString
-		if err := db.conn.QueryRow(`SELECT MAX(ts) FROM messages WHERE channel_id = ?`, channelID).Scan(&maxTS); err != nil {
+		if err := db.conn.QueryRow(`SELECT MAX(ts) FROM messages WHERE channel_id = $1`, channelID).Scan(&maxTS); err != nil {
 			return err
 		}
 		if maxTS.Valid {
@@ -18,9 +18,9 @@ func (db *DB) MarkChannelRead(userID, channelID, ts string) error {
 	}
 	_, err := db.conn.Exec(
 		`INSERT INTO channel_reads (user_id, channel_id, last_read_ts)
-		 VALUES (?, ?, ?)
-		 ON CONFLICT(user_id, channel_id) DO UPDATE SET
-			last_read_ts = CASE WHEN excluded.last_read_ts > channel_reads.last_read_ts THEN excluded.last_read_ts ELSE channel_reads.last_read_ts END`,
+		 VALUES ($1, $2, $3)
+		 ON CONFLICT (user_id, channel_id) DO UPDATE SET
+			last_read_ts = CASE WHEN EXCLUDED.last_read_ts > channel_reads.last_read_ts THEN EXCLUDED.last_read_ts ELSE channel_reads.last_read_ts END`,
 		userID, channelID, ts,
 	)
 	return err

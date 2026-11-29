@@ -1,4 +1,4 @@
-package sqlite
+package postgres
 
 import (
 	"database/sql"
@@ -12,7 +12,7 @@ import (
 func (db *DB) GetAlertState(fingerprint string) (*domain.AlertState, error) {
 	var st domain.AlertState
 	err := db.conn.QueryRow(
-		`SELECT fingerprint, alertname, open_thread_ts, updated_at FROM alerts WHERE fingerprint = ?`,
+		`SELECT fingerprint, alertname, open_thread_ts, updated_at FROM alerts WHERE fingerprint = $1`,
 		fingerprint,
 	).Scan(&st.Fingerprint, &st.Alertname, &st.OpenThreadTS, &st.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -28,11 +28,11 @@ func (db *DB) GetAlertState(fingerprint string) (*domain.AlertState, error) {
 func (db *DB) SetAlertOpenThread(fingerprint, alertname, threadTS string) error {
 	_, err := db.conn.Exec(
 		`INSERT INTO alerts (fingerprint, alertname, open_thread_ts, updated_at)
-		 VALUES (?, ?, ?, ?)
-		 ON CONFLICT(fingerprint) DO UPDATE SET
-			alertname = excluded.alertname,
-			open_thread_ts = excluded.open_thread_ts,
-			updated_at = excluded.updated_at`,
+		 VALUES ($1, $2, $3, $4)
+		 ON CONFLICT (fingerprint) DO UPDATE SET
+			alertname = EXCLUDED.alertname,
+			open_thread_ts = EXCLUDED.open_thread_ts,
+			updated_at = EXCLUDED.updated_at`,
 		fingerprint, alertname, threadTS, time.Now(),
 	)
 	return err

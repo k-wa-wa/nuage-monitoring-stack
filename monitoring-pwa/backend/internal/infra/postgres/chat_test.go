@@ -1,24 +1,30 @@
-package sqlite
+package postgres
 
 import (
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/domain"
+	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/postgrestest"
 )
+
+func openMigratedTestDB(t *testing.T) *DB {
+	t.Helper()
+	dsn := postgrestest.CreateTestDSN(t)
+	if err := MigrateUp(dsn); err != nil {
+		t.Fatalf("MigrateUp failed: %v", err)
+	}
+	db, err := InitDB(dsn)
+	if err != nil {
+		t.Fatalf("InitDB failed: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
 
 func TestChatDBOperations(t *testing.T) {
 	t.Run("TS単調増加・未読管理・検索・ユーザー別DM分離が動作すること", func(t *testing.T) {
-		dbPath := filepath.Join(t.TempDir(), "chat.db")
-		if err := MigrateUp(dbPath); err != nil {
-			t.Fatalf("MigrateUp failed: %v", err)
-		}
-		db, err := InitDB(dbPath)
-		if err != nil {
-			t.Fatalf("InitDB failed: %v", err)
-		}
-		defer db.Close()
+		db := openMigratedTestDB(t)
 
 		users := []domain.User{
 			{ID: "U01ALICE", Name: "alice", DisplayName: "Alice", PassphraseHash: "$2a$04$dummy"},
@@ -36,7 +42,7 @@ func TestChatDBOperations(t *testing.T) {
 			UserID:    domain.SlackBotUserID,
 			BotID:     domain.SlackBotID,
 			Username:  domain.SlackBotName,
-			Text:      "secret for alice",
+			Text:      "Secret for Alice 100% _check_ \\ok",
 		})
 		if err != nil {
 			t.Fatalf("CreateMessage failed: %v", err)
@@ -46,7 +52,7 @@ func TestChatDBOperations(t *testing.T) {
 			UserID:    domain.SlackBotUserID,
 			BotID:     domain.SlackBotID,
 			Username:  domain.SlackBotName,
-			Text:      "secret for bob",
+			Text:      "secret for bob 100% _check_",
 		})
 		if err != nil {
 			t.Fatalf("CreateMessage 2 failed: %v", err)
@@ -69,12 +75,15 @@ func TestChatDBOperations(t *testing.T) {
 			}
 		}
 
-		res, err := db.SearchMessages("secret", "", "U01ALICE", 20)
-		if err != nil {
-			t.Fatalf("SearchMessages failed: %v", err)
-		}
-		if len(res) != 1 || res[0].ChannelID != dmAlice {
-			t.Fatalf("expected only Alice's DM in search, got %+v", res)
+		// 大文字小文字を区別せず、特殊文字 % _ \ をリテラル一致で検索できること
+		for _, q := range []string{"secret", "100%", "_check_", `\ok`} {
+			res, err := db.SearchMessages(q, "", "U01ALICE", 20)
+			if err != nil {
+				t.Fatalf("SearchMessages(%q) failed: %v", q, err)
+			}
+			if len(res) != 1 || res[0].ChannelID != dmAlice {
+				t.Fatalf("SearchMessages(%q): expected only Alice's DM, got %+v", q, res)
+			}
 		}
 
 		// 既読更新で未読 0 になること
@@ -89,16 +98,8 @@ func TestChatDBOperations(t *testing.T) {
 		}
 	})
 
-	t.Run("ts は実際の時刻 (µs) で振られ、同じ µs に重なっても書き直して一意になること", func(t *testing.T) {
-		dbPath := filepath.Join(t.TempDir(), "ts.db")
-		if err := MigrateUp(dbPath); err != nil {
-			t.Fatalf("MigrateUp failed: %v", err)
-		}
-		db, err := InitDB(dbPath)
-		if err != nil {
-			t.Fatalf("InitDB failed: %v", err)
-		}
-		defer db.Close()
+	t.Run("ts は実際の時刻 (µs) で振られ、同じ µs に重なっても SQLSTATE 23505 を検知して書き直して一意になること", func(t *testing.T) {
+		db := openMigratedTestDB(t)
 
 		fixed := time.Date(2026, 11, 26, 12, 0, 0, 123456000, time.UTC)
 		nowFunc = func() time.Time { return fixed }
@@ -126,15 +127,7 @@ func TestChatDBOperations(t *testing.T) {
 	})
 
 	t.Run("通知タブの一覧は、アラート・通知のスレッドの親だけを絞り込んで返すこと", func(t *testing.T) {
-		dbPath := filepath.Join(t.TempDir(), "activity.db")
-		if err := MigrateUp(dbPath); err != nil {
-			t.Fatalf("MigrateUp failed: %v", err)
-		}
-		db, err := InitDB(dbPath)
-		if err != nil {
-			t.Fatalf("InitDB failed: %v", err)
-		}
-		defer db.Close()
+		db := openMigratedTestDB(t)
 
 		now := time.Now()
 		firing, _ := db.CreateMessage(domain.CreateMessageParams{ChannelID: domain.ChannelAlertmanager, Username: "Alertmanager", Text: "firing", SourceKind: "alert", AlertStatus: "firing", FiredAt: &now})
@@ -187,6 +180,31 @@ func TestChatDBOperations(t *testing.T) {
 		page, hasMore, err := db.ListActivity(domain.ActivityAll, notice.TS, 1)
 		if err != nil || len(page) != 1 || page[0].Message.TS != resolved.TS || !hasMore {
 			t.Fatalf("unexpected page: %+v hasMore=%v err=%v", page, hasMore, err)
+		}
+	})
+
+	t.Run("購読の登録・更新・ユーザー別一覧・削除が動作すること", func(t *testing.T) {
+		db := openMigratedTestDB(t)
+
+		sub := domain.PushSubscription{Endpoint: "https://push.example/1", P256dh: "p1", Auth: "a1"}
+		if err := db.AddForUser(sub, "U01ALICE"); err != nil {
+			t.Fatalf("AddForUser failed: %v", err)
+		}
+		// 同じ endpoint で user_id 空のまま更新しても既存の user_id が保持されること
+		sub.P256dh = "p2"
+		if err := db.AddForUser(sub, ""); err != nil {
+			t.Fatalf("AddForUser update failed: %v", err)
+		}
+		aliceSubs := db.ListByUser("U01ALICE")
+		if len(aliceSubs) != 1 || aliceSubs[0].P256dh != "p2" || aliceSubs[0].UserID != "U01ALICE" {
+			t.Fatalf("unexpected Alice subscriptions: %+v", aliceSubs)
+		}
+		if len(db.List()) != 1 {
+			t.Fatalf("expected 1 subscription total, got %d", len(db.List()))
+		}
+		db.Remove(sub.Endpoint)
+		if len(db.List()) != 0 {
+			t.Fatalf("expected 0 subscriptions after Remove, got %d", len(db.List()))
 		}
 	})
 }

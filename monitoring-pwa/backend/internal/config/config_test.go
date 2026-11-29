@@ -32,6 +32,7 @@ func TestLoadConfigValidation(t *testing.T) {
 
 	setValidEnv := func(t *testing.T) {
 		t.Helper()
+		t.Setenv("POSTGRES_DSN", "postgres://user:pass@localhost:5432/monitoring_pwa?sslmode=disable")
 		t.Setenv("VAPID_PUBLIC_KEY", "pub-key")
 		t.Setenv("VAPID_PRIVATE_KEY", "priv-key")
 		t.Setenv("COOKIE_SIGNING_KEY", strings.Repeat("a", 32))
@@ -87,26 +88,22 @@ func TestLoadConfigValidation(t *testing.T) {
 		}
 	})
 
-	t.Run("LoadDBPath は秘密情報なしで DB_PATH を読み込めること", func(t *testing.T) {
-		t.Setenv("DB_PATH", "/data/custom.db")
-		if got := LoadDBPath(); got != "/data/custom.db" {
-			t.Fatalf("expected /data/custom.db, got %q", got)
+	t.Run("POSTGRES_DSN が欠落または不正な場合は既定値へフォールバックせずエラーになること", func(t *testing.T) {
+		for _, bad := range []string{"", "   ", "sqlite:///data/db", "./monitoring-pwa.db", "postgres://", "http://localhost:5432/db"} {
+			setValidEnv(t)
+			t.Setenv("POSTGRES_DSN", bad)
+			if _, err := Load(); err == nil {
+				t.Fatalf("expected error for invalid POSTGRES_DSN %q", bad)
+			}
+			if _, err := LoadPostgresDSN(); err == nil {
+				t.Fatalf("expected LoadPostgresDSN error for invalid POSTGRES_DSN %q", bad)
+			}
 		}
-		t.Setenv("DB_PATH", "")
-		if got := LoadDBPath(); got != "./monitoring-pwa.db" {
-			t.Fatalf("expected default path, got %q", got)
-		}
-	})
 
-	t.Run("LoadDBTarget は DB_DSN を優先し、無ければ DB_PATH を返すこと", func(t *testing.T) {
-		t.Setenv("DB_PATH", "/data/sqlite.db")
-		t.Setenv("DB_DSN", "")
-		if got := LoadDBTarget(); got != "/data/sqlite.db" {
-			t.Fatalf("expected /data/sqlite.db, got %q", got)
-		}
-		t.Setenv("DB_DSN", "postgres://user:pass@db:5432/pwa")
-		if got := LoadDBTarget(); got != "postgres://user:pass@db:5432/pwa" {
-			t.Fatalf("expected DB_DSN to take precedence, got %q", got)
+		t.Setenv("POSTGRES_DSN", "postgresql://user:pass@postgres:5432/monitoring_pwa?sslmode=disable")
+		got, err := LoadPostgresDSN()
+		if err != nil || got != "postgresql://user:pass@postgres:5432/monitoring_pwa?sslmode=disable" {
+			t.Fatalf("expected valid DSN from LoadPostgresDSN, got %q (err=%v)", got, err)
 		}
 	})
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
@@ -20,15 +21,18 @@ import (
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/domain"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/alertmanager"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/dbmigrate"
+	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/postgres"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/realtime"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/spiffe"
-	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/sqlite"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/infra/webpush"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/usecase"
 )
 
 // alertReconcileInterval は Alertmanager と発生中のスレッドを突き合わせる間隔である。
 const alertReconcileInterval = time.Minute
+
+// migrateWaitTimeout は initContainer の `migrate up` で Postgres の起動を待つ上限時間である。
+var migrateWaitTimeout = 60 * time.Second
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -54,17 +58,17 @@ func main() {
 	bots := toDomainBots(cfg.BotUsers)
 
 	if cfg.DBAutoMigrate {
-		slog.Info("DB_AUTO_MIGRATE is enabled; running migrations before startup", "db_path", cfg.DBPath)
-		if err := dbmigrate.Up(cfg.DBPath); err != nil {
+		slog.Info("DB_AUTO_MIGRATE is enabled; running migrations before startup", "db", redactDSN(cfg.PostgresDSN))
+		if err := dbmigrate.Up(cfg.PostgresDSN); err != nil {
 			slog.Error("failed to run auto-migration", "error", err)
 			os.Exit(1)
 		}
 	}
 
-	// SQLite データベースの初期化（既定ではスキーマ版の検証のみ行う）
-	db, err := sqlite.InitDB(cfg.DBPath)
+	// Postgres データベースの初期化（既定ではスキーマ版の検証のみ行う）
+	db, err := postgres.InitDB(cfg.PostgresDSN)
 	if err != nil {
-		slog.Error("failed to initialize SQLite database", "error", err)
+		slog.Error("failed to initialize Postgres database", "error", err)
 		os.Exit(1)
 	}
 	defer db.Close()
@@ -91,7 +95,7 @@ func main() {
 	}
 
 	go func() {
-		slog.Info("starting server", "port", cfg.Port, "db_path", cfg.DBPath)
+		slog.Info("starting server", "port", cfg.Port, "db", redactDSN(cfg.PostgresDSN))
 		if err := e.Start(":" + cfg.Port); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			slog.Error("server stopped", "error", err)
 			os.Exit(1)
@@ -108,24 +112,39 @@ func main() {
 	}
 }
 
+func redactDSN(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "<invalid>"
+	}
+	return u.Redacted()
+}
+
 func runMigrate(args []string) int {
 	if len(args) == 0 {
 		slog.Error("invalid migrate arguments", "usage", "server migrate <up|down --all|version>")
 		return 1
 	}
 
-	target := config.LoadDBTarget()
+	dsn, err := config.LoadPostgresDSN()
+	if err != nil {
+		slog.Error("invalid POSTGRES_DSN", "error", err)
+		return 1
+	}
+
 	switch args[0] {
 	case "up":
 		if len(args) != 1 {
 			slog.Error("invalid migrate up arguments", "usage", "server migrate up")
 			return 1
 		}
-		if err := dbmigrate.Up(target); err != nil {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if err := dbmigrate.UpWithWait(ctx, dsn, migrateWaitTimeout); err != nil {
 			slog.Error("migration up failed", "error", err)
 			return 1
 		}
-		ver, dirty, err := dbmigrate.Version(target)
+		ver, dirty, err := dbmigrate.Version(dsn)
 		if err != nil {
 			slog.Error("failed to verify migration version after up", "error", err)
 			return 1
@@ -141,7 +160,7 @@ func runMigrate(args []string) int {
 			slog.Error("migrate down drops all tables including subscriptions; pass --all to confirm", "usage", "server migrate down --all")
 			return 1
 		}
-		if err := dbmigrate.Down(target); err != nil {
+		if err := dbmigrate.Down(dsn); err != nil {
 			slog.Error("migration down failed", "error", err)
 			return 1
 		}
@@ -152,7 +171,7 @@ func runMigrate(args []string) int {
 			slog.Error("invalid migrate version arguments", "usage", "server migrate version")
 			return 1
 		}
-		ver, dirty, err := dbmigrate.Version(target)
+		ver, dirty, err := dbmigrate.Version(dsn)
 		if errors.Is(err, migrate.ErrNilVersion) {
 			fmt.Println("version: none")
 			return 0
@@ -177,7 +196,7 @@ func buildApp(
 	users []domain.User,
 	bots []domain.BotIdentity,
 	verifier usecase.BotTokenVerifier,
-	db *sqlite.DB,
+	db *postgres.DB,
 	hub *realtime.Hub,
 	sender usecase.PushSender,
 ) (*echo.Echo, *usecase.AlertUsecase) {

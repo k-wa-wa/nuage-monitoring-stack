@@ -1,4 +1,4 @@
-package sqlite
+package postgres
 
 import (
 	"database/sql"
@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/domain"
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/usecase"
@@ -21,10 +23,10 @@ func formatTS(unixMicro int64) string {
 	return fmt.Sprintf("%010d.%06d", unixMicro/1_000_000, unixMicro%1_000_000)
 }
 
-// isUniqueViolation は一意制約の違反かを判定する。
-// SQLite (modernc) はエラーコードを型で公開していないため文言で判定する。Postgres へ移す時は SQLSTATE 23505 で判定する。
+// isUniqueViolation は Postgres の一意制約違反 (SQLSTATE 23505) かを判定する。
 func isUniqueViolation(err error) bool {
-	return strings.Contains(err.Error(), "UNIQUE constraint failed")
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
 // CreateMessage は新規メッセージを保存し、振った ts を持つ Message を返す。
@@ -37,23 +39,21 @@ func (db *DB) CreateMessage(p domain.CreateMessageParams) (*domain.Message, erro
 	ts := now.UnixMicro()
 	for attempt := 0; attempt < createMessageMaxAttempts; attempt++ {
 		tsStr := formatTS(ts)
-		res, err := db.conn.Exec(
+		var id int64
+		err := db.conn.QueryRow(
 			`INSERT INTO messages (
 				channel_id, ts, thread_ts, user_id, bot_id, username, text, blocks, level,
 				source_kind, details, url, alert_status, fired_at, resolved_at, created_at, updated_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+			RETURNING id`,
 			p.ChannelID, tsStr, p.ThreadTS, p.UserID, p.BotID, p.Username, p.Text, p.Blocks, p.Level,
 			p.SourceKind, p.Details, p.URL, p.AlertStatus, p.FiredAt, p.ResolvedAt, now, now,
-		)
+		).Scan(&id)
 		if err != nil {
 			if isUniqueViolation(err) {
 				ts++
 				continue
 			}
-			return nil, err
-		}
-		id, err := res.LastInsertId()
-		if err != nil {
 			return nil, err
 		}
 		return db.GetMessageByID(id)
@@ -65,7 +65,7 @@ func (db *DB) CreateMessage(p domain.CreateMessageParams) (*domain.Message, erro
 func (db *DB) UpdateMessage(channelID, ts, text, blocks string) (*domain.Message, error) {
 	now := time.Now()
 	res, err := db.conn.Exec(
-		`UPDATE messages SET text = ?, blocks = ?, updated_at = ? WHERE channel_id = ? AND ts = ?`,
+		`UPDATE messages SET text = $1, blocks = $2, updated_at = $3 WHERE channel_id = $4 AND ts = $5`,
 		text, blocks, now, channelID, ts,
 	)
 	if err != nil {
@@ -82,14 +82,13 @@ func (db *DB) UpdateMessage(channelID, ts, text, blocks string) (*domain.Message
 func (db *DB) UpdateAlertRoot(channelID, ts string, u domain.AlertRootUpdate) (*domain.Message, error) {
 	res, err := db.conn.Exec(
 		`UPDATE messages
-		 SET alert_status = ?, level = ?, resolved_at = ?,
-		     details = CASE WHEN ? != '' THEN ? ELSE details END,
-		     url = CASE WHEN ? != '' THEN ? ELSE url END,
-		     updated_at = ?
-		 WHERE channel_id = ? AND ts = ? AND thread_ts = ''`,
+		 SET alert_status = $1, level = $2, resolved_at = $3,
+		     details = COALESCE(NULLIF($4, ''), details),
+		     url = COALESCE(NULLIF($5, ''), url),
+		     updated_at = $6
+		 WHERE channel_id = $7 AND ts = $8 AND thread_ts = ''`,
 		u.Status, u.Level, u.ResolvedAt,
-		u.Details, u.Details,
-		u.URL, u.URL,
+		u.Details, u.URL,
 		time.Now(), channelID, ts,
 	)
 	if err != nil {
@@ -110,7 +109,7 @@ const messageSelectCols = `
 
 // GetMessageByID は内部 ID からメッセージを取得する。
 func (db *DB) GetMessageByID(id int64) (*domain.Message, error) {
-	row := db.conn.QueryRow(`SELECT `+messageSelectCols+` FROM messages m WHERE m.id = ?`, id)
+	row := db.conn.QueryRow(`SELECT `+messageSelectCols+` FROM messages m WHERE m.id = $1`, id)
 	msg, err := scanMessage(row)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -124,7 +123,7 @@ func (db *DB) GetMessageByID(id int64) (*domain.Message, error) {
 // GetMessageByTS は (channel_id, ts) からメッセージを取得する。
 func (db *DB) GetMessageByTS(channelID, ts string) (*domain.Message, error) {
 	row := db.conn.QueryRow(
-		`SELECT `+messageSelectCols+` FROM messages m WHERE m.channel_id = ? AND m.ts = ?`,
+		`SELECT `+messageSelectCols+` FROM messages m WHERE m.channel_id = $1 AND m.ts = $2`,
 		channelID, ts,
 	)
 	msg, err := scanMessage(row)
@@ -142,27 +141,28 @@ func (db *DB) ListChannelMessagesDesc(channelID, oldest, latest string, inclusiv
 	if limit <= 0 {
 		limit = 50
 	}
-	conds := []string{"m.channel_id = ?", "m.thread_ts = ''"}
+	conds := []string{"m.channel_id = $1", "m.thread_ts = ''"}
 	args := []interface{}{channelID}
 	if oldest != "" {
 		op := ">"
 		if inclusive {
 			op = ">="
 		}
-		conds = append(conds, fmt.Sprintf("m.ts %s ?", op))
 		args = append(args, oldest)
+		conds = append(conds, fmt.Sprintf("m.ts %s $%d", op, len(args)))
 	}
 	if latest != "" {
 		op := "<"
 		if inclusive {
 			op = "<="
 		}
-		conds = append(conds, fmt.Sprintf("m.ts %s ?", op))
 		args = append(args, latest)
+		conds = append(conds, fmt.Sprintf("m.ts %s $%d", op, len(args)))
 	}
 	args = append(args, limit+1)
+	limitPlaceholder := fmt.Sprintf("$%d", len(args))
 
-	query := `SELECT ` + messageSelectCols + ` FROM messages m WHERE ` + strings.Join(conds, " AND ") + ` ORDER BY m.ts DESC LIMIT ?`
+	query := `SELECT ` + messageSelectCols + ` FROM messages m WHERE ` + strings.Join(conds, " AND ") + ` ORDER BY m.ts DESC LIMIT ` + limitPlaceholder
 	rows, err := db.conn.Query(query, args...)
 	if err != nil {
 		return nil, false, err
@@ -211,7 +211,7 @@ func (db *DB) GetThreadMessages(channelID, parentTS string) (*domain.Message, []
 	rows, err := db.conn.Query(
 		`SELECT `+messageSelectCols+`
 		 FROM messages m
-		 WHERE m.channel_id = ? AND m.thread_ts = ?
+		 WHERE m.channel_id = $1 AND m.thread_ts = $2
 		 ORDER BY m.ts ASC`,
 		channelID, parentTS,
 	)

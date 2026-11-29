@@ -59,7 +59,7 @@ type Config struct {
 	VAPIDPublicKey  string
 	VAPIDPrivateKey string
 	VAPIDSubject    string
-	DBPath          string
+	PostgresDSN     string
 	// DBAutoMigrate はサーバー起動時に未適用のマイグレーションを自動適用するか (DB_AUTO_MIGRATE=true|false、既定は false)。
 	// 本番マニフェストでは使わず、initContainer (`server migrate up`) を使う。ローカル開発・テスト向け。
 	DBAutoMigrate   bool
@@ -74,33 +74,38 @@ type Config struct {
 	BotUsers          []BotUserConfig
 }
 
-// LoadDBPath は DB_PATH 環境変数を読み込み、未設定時のデフォルトパスを返す。
-// migrate サブコマンドなど、秘密情報を必要としない処理から利用する。
-func LoadDBPath() string {
-	dbPath := strings.TrimSpace(os.Getenv("DB_PATH"))
-	if dbPath == "" {
-		return "./monitoring-pwa.db"
+// LoadPostgresDSN は POSTGRES_DSN 環境変数を読み込み、形式を検証して返す。
+// migrate サブコマンドなど、秘密情報を必要としない処理からも利用する。
+func LoadPostgresDSN() (string, error) {
+	dsn := strings.TrimSpace(os.Getenv("POSTGRES_DSN"))
+	if err := validatePostgresDSN(dsn); err != nil {
+		return "", err
 	}
-	return dbPath
+	return dsn, nil
 }
 
-// LoadDBTarget はマイグレーションや DB 接続先の DSN / パスを返す。
-// DB_DSN が設定されていればそれを優先し、未設定の場合は DB_PATH（既定 "./monitoring-pwa.db"）を返す。
-func LoadDBTarget() string {
-	if dsn := strings.TrimSpace(os.Getenv("DB_DSN")); dsn != "" {
-		return dsn
+func validatePostgresDSN(raw string) error {
+	dsn := strings.TrimSpace(raw)
+	if dsn == "" {
+		return errors.New("POSTGRES_DSN の設定が必須である")
 	}
-	return LoadDBPath()
+	u, err := url.Parse(dsn)
+	if err != nil {
+		return fmt.Errorf("POSTGRES_DSN が不正である: %w", err)
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if (scheme != "postgres" && scheme != "postgresql") || strings.TrimSpace(u.Host) == "" {
+		return errors.New("POSTGRES_DSN は postgres:// または postgresql:// で始まる有効な接続 URL である必要がある")
+	}
+	return nil
 }
 
-// Load は環境変数から設定情報をロードする。必須の秘密情報・SPIFFE 設定についてはデフォルト値へフォールバックしない。
+// Load は環境変数から設定情報をロードする。必須の秘密情報・DB 設定・SPIFFE 設定についてはデフォルト値へフォールバックしない。
 func Load() (Config, error) {
 	port := strings.TrimSpace(os.Getenv("PORT"))
 	if port == "" {
 		port = "8080"
 	}
-
-	dbPath := LoadDBPath()
 
 	dbAutoMigrate := false
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("DB_AUTO_MIGRATE"))) {
@@ -130,7 +135,7 @@ func Load() (Config, error) {
 		VAPIDPublicKey:    strings.TrimSpace(os.Getenv("VAPID_PUBLIC_KEY")),
 		VAPIDPrivateKey:   strings.TrimSpace(os.Getenv("VAPID_PRIVATE_KEY")),
 		VAPIDSubject:      strings.TrimSpace(os.Getenv("VAPID_SUBJECT")),
-		DBPath:            dbPath,
+		PostgresDSN:       strings.TrimSpace(os.Getenv("POSTGRES_DSN")),
 		DBAutoMigrate:     dbAutoMigrate,
 		AlertmanagerURL:   alertmanagerURL,
 		AlertReconcile:    alertReconcile,
@@ -164,10 +169,13 @@ func Load() (Config, error) {
 	return cfg, nil
 }
 
-// Validate は起動に必要な秘密情報・ユーザー定義・SPIFFE 設定がすべて揃っているか検証する。
+// Validate は起動に必要な秘密情報・DB 設定・ユーザー定義・SPIFFE 設定がすべて揃っているか検証する。
 func (c Config) Validate() error {
 	var errs []string
 
+	if err := validatePostgresDSN(c.PostgresDSN); err != nil {
+		errs = append(errs, err.Error())
+	}
 	if c.VAPIDPublicKey == "" || c.VAPIDPrivateKey == "" {
 		errs = append(errs, "VAPID_PUBLIC_KEY と VAPID_PRIVATE_KEY の設定が必須である")
 	}

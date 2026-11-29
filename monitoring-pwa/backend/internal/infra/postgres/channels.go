@@ -1,4 +1,4 @@
-package sqlite
+package postgres
 
 import (
 	"database/sql"
@@ -16,12 +16,12 @@ func (db *DB) EnsureUserChannels(users []domain.User) error {
 		ch := domain.DMChannelForUser(u, now)
 		if _, err := db.conn.Exec(
 			`INSERT INTO channels (id, name, is_channel, is_im, dm_user_id, topic, purpose, created_at)
-			 VALUES (?, ?, 0, 1, ?, ?, ?, ?)
-			 ON CONFLICT(id) DO UPDATE SET
-				name = excluded.name,
-				dm_user_id = excluded.dm_user_id,
-				topic = excluded.topic,
-				purpose = excluded.purpose`,
+			 VALUES ($1, $2, FALSE, TRUE, $3, $4, $5, $6)
+			 ON CONFLICT (id) DO UPDATE SET
+				name = EXCLUDED.name,
+				dm_user_id = EXCLUDED.dm_user_id,
+				topic = EXCLUDED.topic,
+				purpose = EXCLUDED.purpose`,
 			ch.ID, ch.Name, ch.DMUserID, ch.Topic, ch.Purpose, ch.CreatedAt,
 		); err != nil {
 			return err
@@ -34,19 +34,16 @@ func (db *DB) EnsureUserChannels(users []domain.User) error {
 func (db *DB) GetChannelByID(id string) (*domain.Channel, error) {
 	row := db.conn.QueryRow(
 		`SELECT id, name, is_channel, is_im, dm_user_id, topic, purpose, created_at
-		 FROM channels WHERE id = ?`,
+		 FROM channels WHERE id = $1`,
 		id,
 	)
 	var ch domain.Channel
-	var isCh, isIM int
-	if err := row.Scan(&ch.ID, &ch.Name, &isCh, &isIM, &ch.DMUserID, &ch.Topic, &ch.Purpose, &ch.CreatedAt); err != nil {
+	if err := row.Scan(&ch.ID, &ch.Name, &ch.IsChannel, &ch.IsIM, &ch.DMUserID, &ch.Topic, &ch.Purpose, &ch.CreatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, usecase.ErrNotFound
 		}
 		return nil, err
 	}
-	ch.IsChannel = isCh != 0
-	ch.IsIM = isIM != 0
 	return &ch, nil
 }
 
@@ -58,13 +55,13 @@ func (db *DB) ListChannelsForUser(userID string) ([]domain.Channel, error) {
 		        COALESCE((SELECT MAX(m.ts) FROM messages m WHERE m.channel_id = c.id), '') AS latest_ts,
 		        (SELECT COUNT(*) FROM messages m
 		         WHERE m.channel_id = c.id
-		           AND m.user_id != ?
+		           AND m.user_id != $1
 		           AND m.ts > COALESCE(r.last_read_ts, '')) AS unread_count
 		 FROM channels c
-		 LEFT JOIN channel_reads r ON r.channel_id = c.id AND r.user_id = ?
-		 WHERE c.is_channel = 1 OR c.dm_user_id = ?
+		 LEFT JOIN channel_reads r ON r.channel_id = c.id AND r.user_id = $1
+		 WHERE c.is_channel = TRUE OR c.dm_user_id = $1
 		 ORDER BY c.is_im ASC, c.id ASC`,
-		userID, userID, userID,
+		userID,
 	)
 	if err != nil {
 		return nil, err
@@ -74,15 +71,12 @@ func (db *DB) ListChannelsForUser(userID string) ([]domain.Channel, error) {
 	var channels []domain.Channel
 	for rows.Next() {
 		var ch domain.Channel
-		var isCh, isIM int
 		if err := rows.Scan(
-			&ch.ID, &ch.Name, &isCh, &isIM, &ch.DMUserID, &ch.Topic, &ch.Purpose, &ch.CreatedAt,
+			&ch.ID, &ch.Name, &ch.IsChannel, &ch.IsIM, &ch.DMUserID, &ch.Topic, &ch.Purpose, &ch.CreatedAt,
 			&ch.LastReadTS, &ch.LatestTS, &ch.UnreadCount,
 		); err != nil {
 			return nil, err
 		}
-		ch.IsChannel = isCh != 0
-		ch.IsIM = isIM != 0
 		channels = append(channels, ch)
 	}
 	return channels, rows.Err()
@@ -103,12 +97,9 @@ func (db *DB) ListAllChannels(includePublic, includeIM bool) ([]domain.Channel, 
 	var channels []domain.Channel
 	for rows.Next() {
 		var ch domain.Channel
-		var isCh, isIM int
-		if err := rows.Scan(&ch.ID, &ch.Name, &isCh, &isIM, &ch.DMUserID, &ch.Topic, &ch.Purpose, &ch.CreatedAt); err != nil {
+		if err := rows.Scan(&ch.ID, &ch.Name, &ch.IsChannel, &ch.IsIM, &ch.DMUserID, &ch.Topic, &ch.Purpose, &ch.CreatedAt); err != nil {
 			return nil, err
 		}
-		ch.IsChannel = isCh != 0
-		ch.IsIM = isIM != 0
 		if (ch.IsChannel && includePublic) || (ch.IsIM && includeIM) {
 			channels = append(channels, ch)
 		}
