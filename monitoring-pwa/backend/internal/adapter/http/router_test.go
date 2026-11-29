@@ -35,6 +35,10 @@ func TestEndToEndAuthBoundary(t *testing.T) {
 		{ID: "U02BOB", Name: "bob", DisplayName: "Bob", PassphraseHash: string(hashBob)},
 	}
 
+	bots := []domain.BotIdentity{
+		{AppID: "A01NUAGE", UserID: "U01BOT", BotID: "B01BOT", Name: "nuage-bot", DisplayName: "nuage-bot"},
+	}
+
 	dsn := postgrestest.CreateTestDSN(t)
 	if err := postgres.MigrateUp(dsn); err != nil {
 		t.Fatalf("MigrateUp failed: %v", err)
@@ -44,13 +48,13 @@ func TestEndToEndAuthBoundary(t *testing.T) {
 		t.Fatalf("InitDB failed: %v", err)
 	}
 	defer db.Close()
-	if err := db.EnsureUserChannels(users); err != nil {
+	if err := db.EnsureUserChannels(users, bots); err != nil {
 		t.Fatalf("EnsureUserChannels failed: %v", err)
 	}
 
 	hub := realtime.NewHub()
 	authUC := usecase.NewAuthUsecase([]byte(strings.Repeat("s", 32)), users)
-	chatUC := usecase.NewChatUsecase(db, db, hub, hub, noopSender{})
+	chatUC := usecase.NewChatUsecase(db, db, hub, hub, noopSender{}, bots...)
 	e := httpadapter.NewRouter(httpadapter.Dependencies{
 		Auth:         authUC,
 		Chat:         chatUC,
@@ -122,7 +126,7 @@ func TestEndToEndAuthBoundary(t *testing.T) {
 	}
 
 	// 5. Alice から Bob の DM へのアクセスは 403
-	bobDMReq := httptest.NewRequest(http.MethodGet, "/api/channels/"+domain.DMChannelID("U02BOB")+"/messages", nil)
+	bobDMReq := httptest.NewRequest(http.MethodGet, "/api/channels/"+domain.DMChannelID("U02BOB", "U01BOT")+"/messages", nil)
 	bobDMReq.AddCookie(sessionCookie)
 	bobDMRec := httptest.NewRecorder()
 	e.ServeHTTP(bobDMRec, bobDMReq)
@@ -165,7 +169,7 @@ func TestLoginRateLimitBehindTrustedProxy(t *testing.T) {
 		t.Fatalf("InitDB failed: %v", err)
 	}
 	defer db.Close()
-	if err := db.EnsureUserChannels(users); err != nil {
+	if err := db.EnsureUserChannels(users, nil); err != nil {
 		t.Fatalf("EnsureUserChannels failed: %v", err)
 	}
 

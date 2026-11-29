@@ -55,7 +55,7 @@ func main() {
 	}
 
 	users := toDomainUsers(cfg.Users)
-	bots := toDomainBots(cfg.BotUsers)
+	bots := toDomainBots(cfg.SlackApps)
 
 	if cfg.DBAutoMigrate {
 		slog.Info("DB_AUTO_MIGRATE is enabled; running migrations before startup", "db", redactDSN(cfg.PostgresDSN))
@@ -73,7 +73,7 @@ func main() {
 	}
 	defer db.Close()
 
-	if err := db.EnsureUserChannels(users); err != nil {
+	if err := db.EnsureUserChannels(users, bots); err != nil {
 		slog.Error("failed to initialize user DM channels", "error", err)
 		os.Exit(1)
 	}
@@ -234,15 +234,16 @@ func toDomainUsers(cfgUsers []config.UserConfig) []domain.User {
 	return users
 }
 
-func toDomainBots(cfgBots []config.BotUserConfig) []domain.BotIdentity {
-	bots := make([]domain.BotIdentity, 0, len(cfgBots))
-	for _, b := range cfgBots {
+func toDomainBots(cfgApps []config.SlackAppConfig) []domain.BotIdentity {
+	bots := make([]domain.BotIdentity, 0, len(cfgApps))
+	for _, a := range cfgApps {
 		bots = append(bots, domain.BotIdentity{
-			Sub:       b.Sub,
-			UserID:    b.UserID,
-			BotID:     b.BotID,
-			Name:      b.Name,
-			IsDefault: b.IsDefault,
+			AppID:       a.ID,
+			Sub:         a.Auth.SPIFFEID,
+			UserID:      a.BotUser.UserID,
+			BotID:       a.BotUser.BotID,
+			Name:        a.Name,
+			DisplayName: a.BotUser.DisplayName,
 		})
 	}
 	return bots

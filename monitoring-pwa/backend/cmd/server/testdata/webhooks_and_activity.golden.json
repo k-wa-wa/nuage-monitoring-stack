@@ -399,7 +399,10 @@
   "sse_initial": {
     "data": {
       "payload": {
-        "online": false
+        "bot_id": "B01BOT",
+        "name": "nuage-bot",
+        "online": false,
+        "user_id": "U01BOT"
       },
       "type": "bot_status"
     },

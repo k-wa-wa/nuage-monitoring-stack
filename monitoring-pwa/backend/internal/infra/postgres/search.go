@@ -27,7 +27,7 @@ func (db *DB) SearchMessages(query, channelID, userID string, limit int) ([]doma
 	args = append(args, limit)
 	limitPlaceholder := fmt.Sprintf("$%d", len(args))
 
-	sqlQuery := `SELECT c.id, c.name, c.is_im, ` + messageSelectCols + `
+	sqlQuery := `SELECT c.id, c.name, c.is_im, c.dm_bot_user_id, ` + messageSelectCols + `
 		FROM messages m
 		JOIN channels c ON c.id = m.channel_id
 		WHERE ` + strings.Join(conds, " AND ") + `
@@ -42,9 +42,9 @@ func (db *DB) SearchMessages(query, channelID, userID string, limit int) ([]doma
 
 	var results []domain.SearchResult
 	for rows.Next() {
-		var chID, chName string
+		var chID, chName, dmBotUserID string
 		var isIM bool
-		m, err := scanMessageWithPrefix(rows, &chID, &chName, &isIM)
+		m, err := scanMessageWithPrefix(rows, &chID, &chName, &isIM, &dmBotUserID)
 		if err != nil {
 			return nil, err
 		}
@@ -52,6 +52,7 @@ func (db *DB) SearchMessages(query, channelID, userID string, limit int) ([]doma
 			ChannelID:   chID,
 			ChannelName: chName,
 			IsIM:        isIM,
+			DMBotUserID: dmBotUserID,
 			Message:     m,
 		})
 	}

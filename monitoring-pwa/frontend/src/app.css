@@ -21,6 +21,13 @@
   padding: var(--space-3) var(--space-4) 0;
 }
 
+.bot-status-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
 .bot-status-line {
   display: inline-flex;
   align-items: center;

@@ -33,8 +33,8 @@ func TestBuildSocketEventMetadata(t *testing.T) {
 		// 通常ボット投稿 (PostBotMessage) は SourceKind="" で Level="info" が入るが、互換性維持のため level を出さない
 		botEv := buildSocketEvent("message", ch, domain.Message{
 			TS:     "1700000000.000002",
-			UserID: domain.SlackBotUserID,
-			BotID:  domain.SlackBotID,
+			UserID: "U01BOT",
+			BotID:  "B01BOT",
 			Text:   "bot reply",
 			Level:  "info",
 		})
@@ -98,7 +98,7 @@ func TestBuildSocketEventMetadata(t *testing.T) {
 func TestPublishMessageCreatedDeliversAlertMetadataOverSocket(t *testing.T) {
 	hub := NewHub()
 	sess := &spySocketSession{}
-	bot := domain.BotIdentity{Sub: "spiffe://nuage/host/atelier/bot", UserID: "U01BOT", BotID: "B01BOT", Name: "nuage-bot", IsDefault: true}
+	bot := domain.BotIdentity{AppID: "A01NUAGE", Sub: "spiffe://nuage/host/atelier/bot", UserID: "U01BOT", BotID: "B01BOT", Name: "nuage-bot"}
 	_, cleanup, err := hub.RegisterSocket(bot, sess)
 	if err != nil {
 		t.Fatalf("RegisterSocket failed: %v", err)

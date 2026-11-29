@@ -47,7 +47,7 @@
   },
   "chat_postMessage_dm": {
     "body": {
-      "channel": "D01ALICE",
+      "channel": "D01ALICE-U01BOT",
       "message": {
         "bot_id": "B01BOT",
         "subtype": "bot_message",
@@ -67,19 +67,19 @@
       "payload": {
         "body": "private for alice",
         "level": "info",
-        "tag": "msg-D01ALICE-TS_04",
+        "tag": "msg-D01ALICE-U01BOT-TS_04",
         "title": "nuage-bot (DM)",
-        "url": "/channels/D01ALICE"
+        "url": "/channels/D01ALICE-U01BOT"
       },
       "target_user": "U01ALICE"
     }
   ],
   "chat_postMessage_dm_sse_alice": {
     "data": {
-      "channel_id": "D01ALICE",
+      "channel_id": "D01ALICE-U01BOT",
       "payload": {
         "bot_id": "B01BOT",
-        "channel_id": "D01ALICE",
+        "channel_id": "D01ALICE-U01BOT",
         "created_at": "\u003cTIME\u003e",
         "level": "info",
         "text": "private for alice",
@@ -291,12 +291,12 @@
         "is_private": false,
         "name": "alertmanager",
         "purpose": {
-          "creator": "U01BOT",
+          "creator": "U00SYSTEM",
           "last_set": "\u003cUNIX_TIME\u003e",
           "value": "Prometheus / Alertmanager の発報と解決スレッド"
         },
         "topic": {
-          "creator": "U01BOT",
+          "creator": "U00SYSTEM",
           "last_set": "\u003cUNIX_TIME\u003e",
           "value": "Alertmanager アラート"
         }
@@ -319,12 +319,12 @@
           "is_private": false,
           "name": "alertmanager",
           "purpose": {
-            "creator": "U01BOT",
+            "creator": "U00SYSTEM",
             "last_set": "\u003cUNIX_TIME\u003e",
             "value": "Prometheus / Alertmanager の発報と解決スレッド"
           },
           "topic": {
-            "creator": "U01BOT",
+            "creator": "U00SYSTEM",
             "last_set": "\u003cUNIX_TIME\u003e",
             "value": "Alertmanager アラート"
           }
@@ -340,12 +340,12 @@
           "is_private": false,
           "name": "argocd",
           "purpose": {
-            "creator": "U01BOT",
+            "creator": "U00SYSTEM",
             "last_set": "\u003cUNIX_TIME\u003e",
             "value": "Argo CD アプリケーション同期イベント"
           },
           "topic": {
-            "creator": "U01BOT",
+            "creator": "U00SYSTEM",
             "last_set": "\u003cUNIX_TIME\u003e",
             "value": "Argo CD 同期通知"
           }
@@ -361,12 +361,12 @@
           "is_private": false,
           "name": "keel",
           "purpose": {
-            "creator": "U01BOT",
+            "creator": "U00SYSTEM",
             "last_set": "\u003cUNIX_TIME\u003e",
             "value": "Keel コンテナイメージ自動更新イベント"
           },
           "topic": {
-            "creator": "U01BOT",
+            "creator": "U00SYSTEM",
             "last_set": "\u003cUNIX_TIME\u003e",
             "value": "Keel 更新通知"
           }
@@ -382,12 +382,12 @@
           "is_private": false,
           "name": "generic",
           "purpose": {
-            "creator": "U01BOT",
+            "creator": "U00SYSTEM",
             "last_set": "\u003cUNIX_TIME\u003e",
             "value": "汎用 Webhook から送信された通知"
           },
           "topic": {
-            "creator": "U01BOT",
+            "creator": "U00SYSTEM",
             "last_set": "\u003cUNIX_TIME\u003e",
             "value": "汎用 Webhook 通知"
           }
@@ -403,26 +403,26 @@
           "is_private": false,
           "name": "general",
           "purpose": {
-            "creator": "U01BOT",
+            "creator": "U00SYSTEM",
             "last_set": "\u003cUNIX_TIME\u003e",
             "value": "Bot との会話や運用メモ"
           },
           "topic": {
-            "creator": "U01BOT",
+            "creator": "U00SYSTEM",
             "last_set": "\u003cUNIX_TIME\u003e",
             "value": "一般チャット"
           }
         },
         {
           "created": "\u003cUNIX_TIME\u003e",
-          "id": "D01ALICE",
+          "id": "D01ALICE-U01BOT",
           "is_archived": false,
           "is_channel": false,
           "is_group": false,
           "is_im": true,
           "is_member": true,
           "is_private": false,
-          "name": "dm-alice",
+          "name": "dm-alice-nuage-bot",
           "purpose": {
             "creator": "U01BOT",
             "last_set": "\u003cUNIX_TIME\u003e",
@@ -437,14 +437,14 @@
         },
         {
           "created": "\u003cUNIX_TIME\u003e",
-          "id": "D02BOB",
+          "id": "D02BOB-U01BOT",
           "is_archived": false,
           "is_channel": false,
           "is_group": false,
           "is_im": true,
           "is_member": true,
           "is_private": false,
-          "name": "dm-bob",
+          "name": "dm-bob-nuage-bot",
           "purpose": {
             "creator": "U01BOT",
             "last_set": "\u003cUNIX_TIME\u003e",
@@ -615,7 +615,7 @@
       "api_app_id": "A01NUAGE",
       "event": {
         "bot_id": "B01BOT",
-        "channel": "D01ALICE",
+        "channel": "D01ALICE-U01BOT",
         "channel_type": "im",
         "event_ts": "TS_04",
         "text": "private for alice",
@@ -693,7 +693,10 @@
   "sse_bot_online_alice": {
     "data": {
       "payload": {
-        "online": true
+        "bot_id": "B01BOT",
+        "name": "nuage-bot",
+        "online": true,
+        "user_id": "U01BOT"
       },
       "type": "bot_status"
     },
@@ -702,7 +705,10 @@
   "sse_bot_online_bob": {
     "data": {
       "payload": {
-        "online": true
+        "bot_id": "B01BOT",
+        "name": "nuage-bot",
+        "online": true,
+        "user_id": "U01BOT"
       },
       "type": "bot_status"
     },

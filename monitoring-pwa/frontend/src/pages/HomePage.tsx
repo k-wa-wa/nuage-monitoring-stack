@@ -1,4 +1,5 @@
 import { Page } from '@nuage/ui'
+import BotStatusList from '../components/BotStatusList'
 import ChannelNav from '../components/ChannelNav'
 import { useChannelSearch } from '../hooks/useChannelSearch'
 import { channelPath, threadPath } from '../routes/paths'
@@ -6,7 +7,7 @@ import { useChatState } from '../state/chatStore'
 
 /** スマホのホームタブ (チャンネルと DM の一覧) である。 */
 export default function HomePage() {
-	const bot = useChatState((s) => s.bot)
+	const bots = useChatState((s) => s.bots)
 	const channels = useChatState((s) => s.channels)
 	const bootstrapLoaded = useChatState((s) => s.bootstrapLoaded)
 	const search = useChannelSearch()
@@ -14,16 +15,11 @@ export default function HomePage() {
 	return (
 		<Page
 			title={<span className="app-title-tap">Nuage Notify</span>}
-			subtitle={
-				<span className="bot-status-line">
-					<span className="status-dot" data-online={bot.online ? 'true' : 'false'} />
-					{bot.name}: {bot.online ? 'オンライン' : 'オフライン'}
-				</span>
-			}
+			subtitle={bots.length > 0 ? <BotStatusList bots={bots} /> : undefined}
 		>
 			<ChannelNav
 				channels={channels}
-				bot={bot}
+				bots={bots}
 				channelsLoading={!bootstrapLoaded}
 				query={search.query}
 				onQueryChange={search.setQuery}

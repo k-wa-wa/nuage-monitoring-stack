@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS channels (
     is_channel BOOLEAN NOT NULL DEFAULT TRUE,
     is_im BOOLEAN NOT NULL DEFAULT FALSE,
     dm_user_id TEXT NOT NULL DEFAULT '',
+    dm_bot_user_id TEXT NOT NULL DEFAULT '',
     topic TEXT NOT NULL DEFAULT '',
     purpose TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL

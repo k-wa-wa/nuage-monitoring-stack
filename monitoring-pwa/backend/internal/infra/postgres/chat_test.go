@@ -23,25 +23,30 @@ func openMigratedTestDB(t *testing.T) *DB {
 }
 
 func TestChatDBOperations(t *testing.T) {
-	t.Run("TS単調増加・未読管理・検索・ユーザー別DM分離が動作すること", func(t *testing.T) {
+	t.Run("TS単調増加・未読管理・検索・ユーザー別・bot別DM分離が動作すること", func(t *testing.T) {
 		db := openMigratedTestDB(t)
 
 		users := []domain.User{
 			{ID: "U01ALICE", Name: "alice", DisplayName: "Alice", PassphraseHash: "$2a$04$dummy"},
 			{ID: "U02BOB", Name: "bob", DisplayName: "Bob", PassphraseHash: "$2a$04$dummy"},
 		}
-		if err := db.EnsureUserChannels(users); err != nil {
+		botNuage := domain.BotIdentity{AppID: "A01NUAGE", UserID: "U01BOT", BotID: "B01BOT", Name: "nuage-bot", DisplayName: "nuage-bot"}
+		botEcho := domain.BotIdentity{AppID: "A02ECHOBOT", UserID: "U02ECHOBOT", BotID: "B02ECHOBOT", Name: "echo-bot", DisplayName: "Echo Bot"}
+		bots := []domain.BotIdentity{botNuage, botEcho}
+
+		if err := db.EnsureUserChannels(users, bots); err != nil {
 			t.Fatalf("EnsureUserChannels failed: %v", err)
 		}
 
 		// DM にメッセージを投稿
-		dmAlice := domain.DMChannelID("U01ALICE")
-		dmBob := domain.DMChannelID("U02BOB")
+		dmAlice := domain.DMChannelID("U01ALICE", botNuage.UserID)
+		dmAliceEcho := domain.DMChannelID("U01ALICE", botEcho.UserID)
+		dmBob := domain.DMChannelID("U02BOB", botNuage.UserID)
 		m1, err := db.CreateMessage(domain.CreateMessageParams{
 			ChannelID: dmAlice,
-			UserID:    domain.SlackBotUserID,
-			BotID:     domain.SlackBotID,
-			Username:  domain.SlackBotName,
+			UserID:    botNuage.UserID,
+			BotID:     botNuage.BotID,
+			Username:  botNuage.Name,
 			Text:      "Secret for Alice 100% _check_ \\ok",
 		})
 		if err != nil {
@@ -49,9 +54,9 @@ func TestChatDBOperations(t *testing.T) {
 		}
 		m2, err := db.CreateMessage(domain.CreateMessageParams{
 			ChannelID: dmBob,
-			UserID:    domain.SlackBotUserID,
-			BotID:     domain.SlackBotID,
-			Username:  domain.SlackBotName,
+			UserID:    botNuage.UserID,
+			BotID:     botNuage.BotID,
+			Username:  botNuage.Name,
 			Text:      "secret for bob 100% _check_",
 		})
 		if err != nil {
@@ -61,18 +66,30 @@ func TestChatDBOperations(t *testing.T) {
 			t.Fatalf("expected strictly increasing ts: %s >= %s", m1.TS, m2.TS)
 		}
 
-		// Alice には Bob の DM が見えず、検索にも引っかからないこと
+		// Alice には Bob の DM が見えず、両 bot の DM が見え、検索にも Alice の DM だけ引っかかること
 		aliceChannels, err := db.ListChannelsForUser("U01ALICE")
 		if err != nil {
 			t.Fatalf("ListChannelsForUser failed: %v", err)
 		}
+		seenAliceEcho := false
 		for _, ch := range aliceChannels {
 			if ch.ID == dmBob {
 				t.Fatalf("Alice should not see Bob's DM channel")
 			}
-			if ch.ID == dmAlice && ch.UnreadCount != 1 {
-				t.Fatalf("expected 1 unread in Alice DM, got %d", ch.UnreadCount)
+			if ch.ID == dmAlice {
+				if ch.UnreadCount != 1 || ch.DMBotUserID != botNuage.UserID {
+					t.Fatalf("unexpected Alice nuage DM: %+v", ch)
+				}
 			}
+			if ch.ID == dmAliceEcho {
+				seenAliceEcho = true
+				if ch.DMBotUserID != botEcho.UserID {
+					t.Fatalf("unexpected Alice echo DM bot user id: %+v", ch)
+				}
+			}
+		}
+		if !seenAliceEcho {
+			t.Fatalf("expected Alice echo DM channel %s", dmAliceEcho)
 		}
 
 		// 大文字小文字を区別せず、特殊文字 % _ \ をリテラル一致で検索できること
@@ -81,7 +98,7 @@ func TestChatDBOperations(t *testing.T) {
 			if err != nil {
 				t.Fatalf("SearchMessages(%q) failed: %v", q, err)
 			}
-			if len(res) != 1 || res[0].ChannelID != dmAlice {
+			if len(res) != 1 || res[0].ChannelID != dmAlice || res[0].DMBotUserID != botNuage.UserID {
 				t.Fatalf("SearchMessages(%q): expected only Alice's DM, got %+v", q, res)
 			}
 		}
@@ -94,6 +111,24 @@ func TestChatDBOperations(t *testing.T) {
 		for _, ch := range aliceChannels {
 			if ch.ID == dmAlice && ch.UnreadCount != 0 {
 				t.Fatalf("expected 0 unread after MarkChannelRead, got %d", ch.UnreadCount)
+			}
+		}
+	})
+
+	t.Run("bot 0 件時は DM チャンネルを作成しないこと", func(t *testing.T) {
+		db := openMigratedTestDB(t)
+
+		users := []domain.User{{ID: "U01ALICE", Name: "alice", DisplayName: "Alice"}}
+		if err := db.EnsureUserChannels(users, nil); err != nil {
+			t.Fatalf("EnsureUserChannels(nil) failed: %v", err)
+		}
+		chs, err := db.ListChannelsForUser("U01ALICE")
+		if err != nil {
+			t.Fatalf("ListChannelsForUser failed: %v", err)
+		}
+		for _, ch := range chs {
+			if ch.IsIM {
+				t.Fatalf("expected no IM channel when bots=nil, got %+v", ch)
 			}
 		}
 	})

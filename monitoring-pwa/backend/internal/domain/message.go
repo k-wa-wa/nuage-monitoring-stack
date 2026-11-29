@@ -58,19 +58,23 @@ type SearchResult struct {
 	ChannelID   string
 	ChannelName string
 	IsIM        bool
+	DMBotUserID string
 	Message     Message
 }
 
-// NormalizeBotMentions は @<bot-name> と省略形の @bot をそれぞれの Slack 互換メンション形式 <@U...> に正規化する。
-// @bot は代表 bot (is_default: true または先頭要素) へ置換する。
+// NormalizeBotMentions は @<app.name> をそれぞれの Slack 互換メンション形式 <@U...> に正規化する。
 func NormalizeBotMentions(text string, bots []BotIdentity) string {
-	def := DefaultBot(bots)
-	aliases := make(map[string]string, len(bots)+1)
-	aliases["bot"] = def.UserID
+	if len(bots) == 0 {
+		return text
+	}
+	aliases := make(map[string]string, len(bots))
 	for _, b := range bots {
 		if name := strings.ToLower(strings.TrimSpace(b.Name)); name != "" {
 			aliases[name] = b.UserID
 		}
+	}
+	if len(aliases) == 0 {
+		return text
 	}
 
 	var b strings.Builder

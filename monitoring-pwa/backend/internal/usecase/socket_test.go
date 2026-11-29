@@ -54,12 +54,13 @@ func (f *fakeSocketHub) RegisterSocket(domain.BotIdentity, usecase.SocketSession
 }
 
 func (f *fakeSocketHub) HandleAck([]byte) (string, bool) { return "", false }
-func (f *fakeSocketHub) IsBotOnline() bool               { return false }
+func (f *fakeSocketHub) IsBotOnline(string) bool         { return false }
+func (f *fakeSocketHub) IsAnyBotOnline() bool            { return false }
 
 func TestSocketUsecase_VerifyAndTickets(t *testing.T) {
 	bots := []domain.BotIdentity{
-		{Sub: "spiffe://nuage/ns/pr-1/sa/echo-bot", UserID: "U02ECHOBOT", BotID: "B02ECHOBOT", Name: "echo-bot", IsDefault: true},
-		{Sub: "spiffe://nuage/host/atelier/bot", UserID: "U01BOT", BotID: "B01BOT", Name: "nuage-bot"},
+		{AppID: "A02ECHOBOT", Sub: "spiffe://nuage/ns/pr-1/sa/echo-bot", UserID: "U02ECHOBOT", BotID: "B02ECHOBOT", Name: "echo-bot", DisplayName: "Echo Bot"},
+		{AppID: "A01NUAGE", Sub: "spiffe://nuage/host/atelier/bot", UserID: "U01BOT", BotID: "B01BOT", Name: "nuage-bot", DisplayName: "nuage-bot"},
 	}
 	verifier := fakeVerifier{
 		tokens: map[string]string{
@@ -101,5 +102,11 @@ func TestSocketUsecase_VerifyAndTickets(t *testing.T) {
 	}
 	if _, ok := uc.AuthorizeSocket(ticket); ok {
 		t.Fatal("ticket must be single-use")
+	}
+
+	// アプリ 0 件時はトークン検証がすべて ErrInvalidAuth になる
+	emptyUC := usecase.NewSocketUsecase(hub, verifier, nil)
+	if _, err := emptyUC.VerifyBotToken(ctx, "jwt-echo"); !errors.Is(err, usecase.ErrInvalidAuth) {
+		t.Fatalf("expected ErrInvalidAuth when no bots registered, got %v", err)
 	}
 }

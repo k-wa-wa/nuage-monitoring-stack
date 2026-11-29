@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Button, ListItem, ListSection, Modal, Page, Toggle, useToast } from '@nuage/ui'
 import { usePushSettings } from '../hooks/usePushSettings'
-import { useChatActions, useChatState } from '../state/chatStore'
+import { botDisplayName, useChatActions, useChatState } from '../state/chatStore'
 import { isViewportDebugEnabled, setViewportDebugEnabled } from '../utils/viewportDebug'
 
 const WEBHOOK_CURL_EXAMPLE = `curl -X POST https://monitoring.wpcapp.net/webhook/generic \\
@@ -10,7 +10,7 @@ const WEBHOOK_CURL_EXAMPLE = `curl -X POST https://monitoring.wpcapp.net/webhook
 
 export default function SettingsPage() {
 	const user = useChatState((s) => s.user)
-	const bot = useChatState((s) => s.bot)
+	const bots = useChatState((s) => s.bots)
 	const { logout } = useChatActions()
 	const toast = useToast()
 	const { pushSupported, subscribed, checking, busy, sendingTest, logs, togglePush, sendTest } = usePushSettings(toast)
@@ -40,7 +40,13 @@ export default function SettingsPage() {
 		<Page title="設定">
 			<ListSection title="アカウント">
 				<ListItem title="名前" loading={!user} end={<span className="settings-value">{user?.display_name}</span>} />
-				<ListItem title={bot.name} end={<span className="settings-value">{bot.online ? 'オンライン' : 'オフライン'}</span>} />
+				{bots.map((b) => (
+					<ListItem
+						key={b.user_id}
+						title={botDisplayName(b)}
+						end={<span className="settings-value">{b.online ? 'オンライン' : 'オフライン'}</span>}
+					/>
+				))}
 			</ListSection>
 
 			<ListSection

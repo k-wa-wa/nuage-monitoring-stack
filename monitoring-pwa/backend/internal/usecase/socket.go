@@ -40,9 +40,10 @@ func NewSocketUsecase(hub SocketHub, verifier BotTokenVerifier, bots []domain.Bo
 	}
 }
 
-// VerifyBotToken は JWT-SVID を検証し、許可リスト (BOT_USERS_JSON) に一致する bot の識別情報を返す。
+// VerifyBotToken は JWT-SVID を検証し、許可リスト (SLACK_APPS_CONFIG_PATH) に一致する bot の識別情報を返す。
+// アプリ定義が 0 件の場合も ErrInvalidAuth を返す。
 func (u *SocketUsecase) VerifyBotToken(ctx context.Context, token string) (domain.BotIdentity, error) {
-	if u.verifier == nil || strings.TrimSpace(token) == "" {
+	if len(u.botsBySub) == 0 || u.verifier == nil || strings.TrimSpace(token) == "" {
 		return domain.BotIdentity{}, ErrInvalidAuth
 	}
 	sub, err := u.verifier.Verify(ctx, token)
@@ -86,9 +87,4 @@ func (u *SocketUsecase) HandleAck(raw []byte) (string, bool) {
 func (u *SocketUsecase) FindBotByUserID(userID string) (domain.BotIdentity, bool) {
 	bot, ok := u.botsByUser[userID]
 	return bot, ok
-}
-
-// DefaultBot は代表 bot を返す。
-func (u *SocketUsecase) DefaultBot() domain.BotIdentity {
-	return domain.DefaultBot(u.bots)
 }

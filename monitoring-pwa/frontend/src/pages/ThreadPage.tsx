@@ -10,7 +10,7 @@ import NotificationDetailPanel from '../components/NotificationDetailPanel'
 import { useChatScroll } from '../hooks/useChatScroll'
 import { channelPath, useTabBase } from '../routes/paths'
 import { channelTitle, threadKey, useChatActions, useChatState } from '../state/chatStore'
-import { useChannelsById } from '../state/selectors'
+import { useBotNamesByUserId, useChannelsById } from '../state/selectors'
 import { messageToUnified } from '../utils/notification'
 import { GRAFANA_BASE_URL } from '../utils/url'
 
@@ -20,10 +20,11 @@ export default function ThreadPage() {
 	const { channelId = '', ts = '' } = useParams<{ channelId: string; ts: string }>()
 	const { loadThread, postMessage, enterChannel } = useChatActions()
 	const user = useChatState((s) => s.user)
-	const bot = useChatState((s) => s.bot)
+	const bots = useChatState((s) => s.bots)
 	const channel = useChatState((s) => s.channels.find((c) => c.id === channelId))
 	const data = useChatState((s) => s.threadData[threadKey(channelId, ts)])
 	const channelsById = useChannelsById()
+	const botNamesByUserId = useBotNamesByUserId()
 	const base = useTabBase()
 	const isTop = useIsTopPage()
 	const isWide = useIsWide()
@@ -68,7 +69,7 @@ export default function ThreadPage() {
 		<Page
 			className="chat-page"
 			title="スレッド"
-			subtitle={channelTitle(channel, bot)}
+			subtitle={channelTitle(channel, bots)}
 			start={isWide ? undefined : <BackButton />}
 			end={isWide ? <IconButton label="スレッドを閉じる" icon={<X size={18} aria-hidden="true" />} onClick={close} /> : undefined}
 			scrollRef={scrollRef}
@@ -95,8 +96,7 @@ export default function ThreadPage() {
 							message={parent}
 							currentUserId={user?.id ?? ''}
 							currentUserName={user?.display_name ?? ''}
-							botUserId={bot.user_id}
-							botName={bot.name}
+							botNamesByUserId={botNamesByUserId}
 							channelsById={channelsById}
 						/>
 						{unified && (
@@ -111,8 +111,7 @@ export default function ThreadPage() {
 							messages={replies}
 							currentUserId={user?.id ?? ''}
 							currentUserName={user?.display_name ?? ''}
-							botUserId={bot.user_id}
-							botName={bot.name}
+							botNamesByUserId={botNamesByUserId}
 							channelsById={channelsById}
 						/>
 					</>

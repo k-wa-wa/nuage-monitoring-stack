@@ -8,6 +8,7 @@ export interface BotInfo {
 	id: string
 	user_id: string
 	name: string
+	display_name: string
 	online: boolean
 }
 
@@ -17,6 +18,7 @@ export interface Channel {
 	is_channel: boolean
 	is_im: boolean
 	dm_user_id?: string
+	dm_bot_user_id?: string
 	topic?: string
 	purpose?: string
 	created_at: string
@@ -64,6 +66,7 @@ export interface SearchResult {
 	channel_id: string
 	channel_name: string
 	is_im: boolean
+	dm_bot_user_id?: string
 	message: ChatMessage
 }
 
@@ -85,5 +88,5 @@ export interface ActivityResponse {
 export interface BootstrapResponse {
 	user: AuthUser
 	channels: Channel[]
-	bot: BotInfo
+	bots: BotInfo[]
 }

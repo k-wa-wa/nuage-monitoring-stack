@@ -21,6 +21,7 @@ type Channel struct {
 	IsChannel   bool
 	IsIM        bool
 	DMUserID    string
+	DMBotUserID string
 	Topic       string
 	Purpose     string
 	CreatedAt   time.Time
@@ -37,10 +38,10 @@ func (c Channel) ChannelType() string {
 	return "channel"
 }
 
-// DMChannelID はユーザー ID から一意な DM チャンネル ID (D…) を決定的に生成する。
-func DMChannelID(userID string) string {
+// DMChannelID は人間ユーザー ID と bot ユーザー ID から一意な DM チャンネル ID (D…) を決定的に生成する。
+func DMChannelID(userID, botUserID string) string {
 	trimmed := strings.TrimPrefix(userID, "U")
-	return "D" + trimmed
+	return "D" + trimmed + "-" + botUserID
 }
 
 // DefaultChannels は初期構築時に用意する既定のパブリックチャンネル一覧を返す。
@@ -56,17 +57,19 @@ func DefaultChannels(now time.Time) []Channel {
 	}
 }
 
-// DMChannelForUser は人間ユーザーに対応する bot DM チャンネル定義を返す。
-func DMChannelForUser(u User, now time.Time) Channel {
-	topic := fmt.Sprintf("%s と %s のダイレクトメッセージ", u.DisplayName, SlackBotName)
+// DMChannelForUserAndBot は人間ユーザーと bot の組に対応する DM チャンネル定義を返す。
+func DMChannelForUserAndBot(u User, bot BotIdentity, now time.Time) Channel {
+	botDisp := bot.EffectiveDisplayName()
+	topic := fmt.Sprintf("%s と %s のダイレクトメッセージ", u.DisplayName, botDisp)
 	return Channel{
-		ID:        DMChannelID(u.ID),
-		Name:      "dm-" + u.EffectiveName(),
-		IsChannel: false,
-		IsIM:      true,
-		DMUserID:  u.ID,
-		Topic:     topic,
-		Purpose:   topic,
-		CreatedAt: now,
+		ID:          DMChannelID(u.ID, bot.UserID),
+		Name:        fmt.Sprintf("dm-%s-%s", u.EffectiveName(), strings.ToLower(bot.Name)),
+		IsChannel:   false,
+		IsIM:        true,
+		DMUserID:    u.ID,
+		DMBotUserID: bot.UserID,
+		Topic:       topic,
+		Purpose:     topic,
+		CreatedAt:   now,
 	}
 }

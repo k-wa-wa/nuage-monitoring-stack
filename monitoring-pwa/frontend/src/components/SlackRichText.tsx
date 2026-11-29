@@ -12,8 +12,7 @@ import type { SlackBlock, SlackTextObject } from '../types/chat'
 interface SlackRichTextProps {
 	text: string
 	blocks?: SlackBlock[]
-	botUserId?: string
-	botName?: string
+	botNamesByUserId?: Record<string, string>
 	channelsById?: Record<string, string>
 }
 
@@ -122,15 +121,13 @@ function createMarkdownComponents(onOpenImage: (img: LightboxImage) => void): Co
 function GfmContent({
 	text,
 	plainOnly,
-	botUserId,
-	botName,
+	botNamesByUserId,
 	channelsById,
 	components
 }: {
 	text: string
 	plainOnly?: boolean
-	botUserId?: string
-	botName?: string
+	botNamesByUserId?: Record<string, string>
 	channelsById?: Record<string, string>
 	components: Components
 }) {
@@ -139,7 +136,7 @@ function GfmContent({
 		return <span className="slack-plain-text">{text}</span>
 	}
 
-	const prepared = preprocessSlackSyntax(text, { botUserId, botName, channelsById })
+	const prepared = preprocessSlackSyntax(text, { botNamesByUserId, channelsById })
 	return (
 		<div className="slack-mrkdwn gfm-body">
 			<ReactMarkdown
@@ -160,8 +157,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function renderTextObject(
 	obj: unknown,
 	components: Components,
-	botUserId?: string,
-	botName?: string,
+	botNamesByUserId?: Record<string, string>,
 	channelsById?: Record<string, string>
 ) {
 	if (!isRecord(obj) || typeof obj.text !== 'string') {
@@ -171,8 +167,7 @@ function renderTextObject(
 		<GfmContent
 			text={obj.text}
 			plainOnly={obj.type === 'plain_text'}
-			botUserId={botUserId}
-			botName={botName}
+			botNamesByUserId={botNamesByUserId}
 			channelsById={channelsById}
 			components={components}
 		/>
@@ -183,8 +178,7 @@ function renderTextObject(
 export default function SlackRichText({
 	text,
 	blocks,
-	botUserId,
-	botName,
+	botNamesByUserId,
 	channelsById
 }: SlackRichTextProps) {
 	const [lightbox, setLightbox] = useState<LightboxImage | null>(null)
@@ -202,8 +196,7 @@ export default function SlackRichText({
 		supportedBlocks.length === 0 ? (
 			<GfmContent
 				text={text}
-				botUserId={botUserId}
-				botName={botName}
+				botNamesByUserId={botNamesByUserId}
 				channelsById={channelsById}
 				components={markdownComponents}
 			/>
@@ -220,8 +213,7 @@ export default function SlackRichText({
 								const rendered = renderTextObject(
 									el,
 									markdownComponents,
-									botUserId,
-									botName,
+									botNamesByUserId,
 									channelsById
 								)
 								if (!rendered) return null
@@ -242,8 +234,7 @@ export default function SlackRichText({
 					const renderedSectionText = renderTextObject(
 						block.text as SlackTextObject | undefined,
 						markdownComponents,
-						botUserId,
-						botName,
+						botNamesByUserId,
 						channelsById
 					)
 					const renderedFields = Array.isArray(block.fields)
@@ -252,8 +243,7 @@ export default function SlackRichText({
 									const rendered = renderTextObject(
 										field,
 										markdownComponents,
-										botUserId,
-										botName,
+										botNamesByUserId,
 										channelsById
 									)
 									if (!rendered) return null

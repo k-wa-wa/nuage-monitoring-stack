@@ -25,6 +25,10 @@ func slackErr(c echo.Context, errCode string) error {
 }
 
 func formatSlackChannel(ch domain.Channel) map[string]interface{} {
+	creator := domain.SystemBotUserID
+	if ch.IsIM && ch.DMBotUserID != "" {
+		creator = ch.DMBotUserID
+	}
 	m := map[string]interface{}{
 		"id":          ch.ID,
 		"name":        ch.Name,
@@ -37,12 +41,12 @@ func formatSlackChannel(ch domain.Channel) map[string]interface{} {
 		"created":     ch.CreatedAt.Unix(),
 		"topic": map[string]interface{}{
 			"value":    ch.Topic,
-			"creator":  domain.SlackBotUserID,
+			"creator":  creator,
 			"last_set": ch.CreatedAt.Unix(),
 		},
 		"purpose": map[string]interface{}{
 			"value":    ch.Purpose,
-			"creator":  domain.SlackBotUserID,
+			"creator":  creator,
 			"last_set": ch.CreatedAt.Unix(),
 		},
 	}
