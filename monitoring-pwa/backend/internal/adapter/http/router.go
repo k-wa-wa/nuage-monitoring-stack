@@ -20,7 +20,6 @@ type SlackRoutes interface {
 type Dependencies struct {
 	Auth         *usecase.AuthUsecase
 	Chat         *usecase.ChatUsecase
-	Activity     *usecase.ActivityUsecase
 	Alert        *usecase.AlertUsecase
 	Notification *usecase.NotificationUsecase
 	Subscription *usecase.SubscriptionUsecase
@@ -33,7 +32,8 @@ func NewRouter(deps Dependencies) *echo.Echo {
 	webhookH := NewWebhookHandler(deps.Alert, deps.Notification, deps.Subscription)
 	authH := NewAuthHandler(deps.Auth)
 	chatH := NewChatHandler(deps.Chat)
-	activityH := NewActivityHandler(deps.Activity)
+	alertH := NewAlertHandler(deps.Alert)
+	notifyH := NewNotificationHandler(deps.Notification)
 
 	e := echo.New()
 	e.HideBanner = true
@@ -56,7 +56,7 @@ func NewRouter(deps Dependencies) *echo.Echo {
 	// 認証不要の公開エンドポイント
 	e.GET("/health", Health)
 	e.POST("/webhook/alertmanager", webhookH.AlertmanagerWebhook)
-	e.POST("/webhook/generic", webhookH.GenericWebhook)
+	e.POST("/webhook/channels/:channel", webhookH.ChannelWebhook)
 	e.POST("/webhook/keel", webhookH.KeelWebhook)
 	e.POST("/api/auth/login", authH.Login)
 	e.POST("/api/auth/logout", authH.Logout)
@@ -72,7 +72,8 @@ func NewRouter(deps Dependencies) *echo.Echo {
 	api.POST("/channels/:id/messages", chatH.PostMessage)
 	api.POST("/channels/:id/read", chatH.MarkRead)
 	api.GET("/search", chatH.Search)
-	api.GET("/activity", activityH.Activity)
+	api.GET("/alerts", alertH.ListAlerts)
+	api.GET("/notifications", notifyH.ListNotifications)
 	api.GET("/events", chatH.Events)
 
 	// Web Push

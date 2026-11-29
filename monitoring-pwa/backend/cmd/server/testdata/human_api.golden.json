@@ -83,16 +83,6 @@
         },
         {
           "created_at": "\u003cTIME\u003e",
-          "id": "C04GENERIC",
-          "is_channel": true,
-          "is_im": false,
-          "name": "generic",
-          "purpose": "汎用 Webhook から送信された通知",
-          "topic": "汎用 Webhook 通知",
-          "unread_count": 0
-        },
-        {
-          "created_at": "\u003cTIME\u003e",
           "id": "C05GENERAL",
           "is_channel": true,
           "is_im": false,
@@ -152,16 +142,6 @@
         "name": "keel",
         "purpose": "Keel コンテナイメージ自動更新イベント",
         "topic": "Keel 更新通知",
-        "unread_count": 0
-      },
-      {
-        "created_at": "\u003cTIME\u003e",
-        "id": "C04GENERIC",
-        "is_channel": true,
-        "is_im": false,
-        "name": "generic",
-        "purpose": "汎用 Webhook から送信された通知",
-        "topic": "汎用 Webhook 通知",
         "unread_count": 0
       },
       {

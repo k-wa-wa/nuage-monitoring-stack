@@ -238,6 +238,32 @@ func TestLoadConfigValidation(t *testing.T) {
 		}
 	})
 
+	t.Run("RUN_MODE は既定で all、api/batch を許容し、不正値や batch+off でエラーになること", func(t *testing.T) {
+		setValidEnv(t, validYAML)
+		cfg, err := Load()
+		if err != nil || cfg.RunMode != RunModeAll {
+			t.Fatalf("expected RUN_MODE=all by default, got %q (err=%v)", cfg.RunMode, err)
+		}
+		for _, mode := range []string{RunModeAll, RunModeAPI, RunModeBatch} {
+			setValidEnv(t, validYAML)
+			t.Setenv("RUN_MODE", mode)
+			if cfg, err := Load(); err != nil || cfg.RunMode != mode {
+				t.Fatalf("expected RUN_MODE=%s to succeed, got %q (err=%v)", mode, cfg.RunMode, err)
+			}
+		}
+		setValidEnv(t, validYAML)
+		t.Setenv("RUN_MODE", "worker")
+		if _, err := Load(); err == nil {
+			t.Fatal("expected error for invalid RUN_MODE")
+		}
+		setValidEnv(t, validYAML)
+		t.Setenv("RUN_MODE", RunModeBatch)
+		t.Setenv("ALERT_RECONCILE", "off")
+		if _, err := Load(); err == nil {
+			t.Fatal("expected error for RUN_MODE=batch with ALERT_RECONCILE=off")
+		}
+	})
+
 	t.Run("署名鍵が欠落または短い場合はエラーになること", func(t *testing.T) {
 		setValidEnv(t, validYAML)
 		t.Setenv("COOKIE_SIGNING_KEY", "short")

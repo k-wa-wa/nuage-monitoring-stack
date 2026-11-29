@@ -3,18 +3,27 @@ package domain
 import (
 	"fmt"
 	"net/url"
-	"strings"
 )
 
-// Notification は Argo CD・Keel・汎用 Webhook からの通知 1 件である。
+// Notification は外部 Webhook（チャンネル指定 Webhook・Keel 等）からの通知 1 件である。
 type Notification struct {
-	Source     string // argocd / keel / generic
-	Title      string
-	Body       string
+	Channel    string // 送信先のチャンネル ID またはチャンネル名
+	Username   string
+	Text       string
+	Blocks     string
+	Title      string // 非推奨の旧形式 (過渡期サポート・将来廃止予定)
+	Body       string // 非推奨の旧形式 (過渡期サポート・将来廃止予定)
 	Level      string
 	Details    string
 	URL        string // 通知の対象 (Push を押した時に直接開くこともある)
 	DirectOpen bool
+}
+
+// NotificationItem は通知一覧の 1 件 (通知スレッドの親メッセージ) である。
+type NotificationItem struct {
+	ChannelID   string
+	ChannelName string
+	Message     Message
 }
 
 // PushNotification は Web Push で端末へ送る通知内容である。
@@ -26,35 +35,6 @@ type PushNotification struct {
 	DirectOpen bool
 	Level      string
 	Tag        string
-}
-
-// ChannelForSource は通知ソース文字列から対応するデフォルトチャンネル ID を返す。
-func ChannelForSource(source string) string {
-	switch strings.ToLower(strings.TrimSpace(source)) {
-	case "alertmanager":
-		return ChannelAlertmanager
-	case "argocd":
-		return ChannelArgoCD
-	case "keel":
-		return ChannelKeel
-	default:
-		return ChannelGeneric
-	}
-}
-
-// InferNotificationSource は明示指定またはタイトルから通知の送信元種別を判定する。
-func InferNotificationSource(title, explicitSource string) string {
-	s := strings.TrimSpace(explicitSource)
-	if s != "" && s != "generic" {
-		return s
-	}
-	if strings.HasPrefix(title, "[Keel]") {
-		return "keel"
-	}
-	if strings.Contains(strings.ToLower(title), "argo") {
-		return "argocd"
-	}
-	return "generic"
 }
 
 // ThreadURL は Push 通知から開くスレッドの URL (画面側でタブの中のパスへ移す)。

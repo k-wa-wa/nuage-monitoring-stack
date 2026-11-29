@@ -93,4 +93,22 @@ describe('ChannelNav のローディング・空表示・マルチbot DM', () =>
 		expect(html).toContain('nui-skeleton')
 		expect(html).not.toContain('見つからなかった')
 	})
+
+	test('withAppLinks 有効時はアラート・通知・設定のリンクを分離して表示する', () => {
+		const html = renderNav({
+			channels: [],
+			bots: BOTS,
+			channelsLoading: false,
+			withAppLinks: true,
+			firingCount: 3
+		})
+		expect(html).toContain('/tabs/alerts')
+		expect(html).toContain('/tabs/notifications')
+		expect(html).toContain('/tabs/settings')
+		expect(html).not.toContain('/tabs/activity')
+		expect(html).toContain('アラート')
+		expect(html).toContain('通知')
+		expect(html).toContain('設定')
+		expect(html).toContain('3')
+	})
 })

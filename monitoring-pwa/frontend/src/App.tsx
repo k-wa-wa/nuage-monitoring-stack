@@ -1,20 +1,22 @@
 import { useEffect, useMemo } from 'react'
 import { AppShell, EmptyState, LoadingState, Page, SplitView, TabbedStacks, ToastProvider, useIsWide, type TabDefinition } from '@nuage/ui'
-import { Bell, Home, Settings } from 'lucide-react'
+import { Bell, CircleAlert, Home, Settings } from 'lucide-react'
 import { BrowserRouter, Navigate, useLocation, useNavigate, useParams, useRoutes } from 'react-router-dom'
 import BotStatusList from './components/BotStatusList'
 import ChannelNav from './components/ChannelNav'
 import { useChannelSearch } from './hooks/useChannelSearch'
 import { useFiringCount } from './hooks/useFiringCount'
-import ActivityPage from './pages/ActivityPage'
+import AlertsPage from './pages/AlertsPage'
 import ChannelPage from './pages/ChannelPage'
 import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
+import NotificationsPage from './pages/NotificationsPage'
 import SettingsPage from './pages/SettingsPage'
 import ThreadPage from './pages/ThreadPage'
 import { channelPath, parentPath, threadPath } from './routes/paths'
 import { ChatProvider } from './state/ChatContext'
 import { useChatState } from './state/chatStore'
+import { setPreference, usePreference } from './state/preferences'
 
 // Service Worker から届く通知クリック (アプリが開いている時) を画面遷移に変える
 function NotificationClickBridge() {
@@ -59,16 +61,28 @@ function MobileLayout({ firingCount }: { firingCount: number }) {
 				]
 			},
 			{
-				key: 'activity',
-				label: '通知',
-				icon: <Bell size={20} aria-hidden="true" />,
+				key: 'alerts',
+				label: 'アラート',
+				icon: <CircleAlert size={20} aria-hidden="true" />,
 				badge: firingCount,
-				basePath: '/tabs/activity',
+				basePath: '/tabs/alerts',
 				parentPath,
 				routes: [
-					{ path: '/tabs/activity', element: <ActivityPage /> },
-					{ path: '/tabs/activity/channels/:channelId', element: <ChannelPage /> },
-					{ path: '/tabs/activity/channels/:channelId/threads/:ts', element: <ThreadPage /> }
+					{ path: '/tabs/alerts', element: <AlertsPage /> },
+					{ path: '/tabs/alerts/channels/:channelId', element: <ChannelPage /> },
+					{ path: '/tabs/alerts/channels/:channelId/threads/:ts', element: <ThreadPage /> }
+				]
+			},
+			{
+				key: 'notifications',
+				label: '通知',
+				icon: <Bell size={20} aria-hidden="true" />,
+				basePath: '/tabs/notifications',
+				parentPath,
+				routes: [
+					{ path: '/tabs/notifications', element: <NotificationsPage /> },
+					{ path: '/tabs/notifications/channels/:channelId', element: <ChannelPage /> },
+					{ path: '/tabs/notifications/channels/:channelId/threads/:ts', element: <ThreadPage /> }
 				]
 			},
 			{
@@ -117,11 +131,13 @@ function WideSidebar({ activePath, firingCount }: { activePath: string; firingCo
 /** PC・タブレット: 左にチャンネル一覧、真ん中に開いた画面、右にスレッド */
 function WideLayout({ firingCount }: { firingCount: number }) {
 	const { pathname } = useLocation()
+	const threadPaneWidth = usePreference('threadPaneWidth')
 	const main = useRoutes([
 		{ path: '/tabs/home', element: <EmptyState>左の一覧からチャンネルを選んでほしい。</EmptyState> },
 		{ path: '/tabs/home/channels/:channelId', element: <ChannelPage /> },
 		{ path: '/tabs/home/channels/:channelId/threads/:ts', element: <ChannelPage /> },
-		{ path: '/tabs/activity/*', element: <ActivityPage /> },
+		{ path: '/tabs/alerts/*', element: <AlertsPage /> },
+		{ path: '/tabs/notifications/*', element: <NotificationsPage /> },
 		{ path: '/tabs/settings', element: <SettingsPage /> }
 	])
 	const aside = useRoutes([{ path: '/tabs/:tab/channels/:channelId/threads/:ts', element: <ThreadPage /> }])
@@ -130,6 +146,8 @@ function WideLayout({ firingCount }: { firingCount: number }) {
 			sidebar={<WideSidebar activePath={pathname} firingCount={firingCount} />}
 			main={main}
 			aside={aside}
+			asideWidth={threadPaneWidth}
+			onAsideWidthChange={(w) => setPreference('threadPaneWidth', w)}
 		/>
 	)
 }
@@ -144,7 +162,9 @@ function AppLayout() {
 		{ path: '/tabs/*', element: null },
 		{ path: '*', element: <Navigate to="/tabs/home" replace /> }
 	])
-	const known = ['/tabs/home', '/tabs/activity', '/tabs/settings'].some((p) => pathname === p || pathname.startsWith(p + '/'))
+	const known = ['/tabs/home', '/tabs/alerts', '/tabs/notifications', '/tabs/settings'].some(
+		(p) => pathname === p || pathname.startsWith(p + '/')
+	)
 	if (!known) return redirects
 	return isWide ? <WideLayout firingCount={firingCount} /> : <MobileLayout firingCount={firingCount} />
 }

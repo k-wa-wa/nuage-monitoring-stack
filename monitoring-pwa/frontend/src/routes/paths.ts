@@ -2,12 +2,14 @@ import { usePageLocation } from '@nuage/ui'
 
 // チャンネル・スレッドは各タブの中に積む (タブごとに履歴を持つ)。
 // PC・タブレットの横並びでも同じ URL を使う。
-export type TabBase = '/tabs/home' | '/tabs/activity'
+export type TabBase = '/tabs/home' | '/tabs/alerts' | '/tabs/notifications'
 
-/** この画面が属するタブ (ホームから開いたか、通知から開いたか) */
+/** この画面が属するタブ (ホーム・アラート・通知) */
 export function useTabBase(): TabBase {
 	const { pathname } = usePageLocation()
-	return pathname.startsWith('/tabs/activity') ? '/tabs/activity' : '/tabs/home'
+	if (pathname.startsWith('/tabs/alerts')) return '/tabs/alerts'
+	if (pathname.startsWith('/tabs/notifications')) return '/tabs/notifications'
+	return '/tabs/home'
 }
 
 export const channelPath = (base: TabBase, channelId: string) =>
@@ -18,9 +20,11 @@ export const threadPath = (base: TabBase, channelId: string, ts: string) =>
 
 /** 直接開いた URL から戻る先 (スレッド → チャンネル → タブのいちばん下) */
 export function parentPath(pathname: string): string | null {
-	const thread = pathname.match(/^(\/tabs\/(?:home|activity))\/channels\/([^/]+)\/threads\/[^/]+$/)
-	if (thread) return thread[1] === '/tabs/activity' ? '/tabs/activity' : `${thread[1]}/channels/${thread[2]}`
-	const channel = pathname.match(/^(\/tabs\/(?:home|activity))\/channels\/[^/]+$/)
+	const thread = pathname.match(/^(\/tabs\/(?:home|alerts|notifications))\/channels\/([^/]+)\/threads\/[^/]+$/)
+	if (thread) {
+		return thread[1] === '/tabs/home' ? `${thread[1]}/channels/${thread[2]}` : thread[1]
+	}
+	const channel = pathname.match(/^(\/tabs\/(?:home|alerts|notifications))\/channels\/[^/]+$/)
 	if (channel) return channel[1]
 	return null
 }

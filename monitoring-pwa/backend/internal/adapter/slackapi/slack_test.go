@@ -94,7 +94,7 @@ func setupSlackTestEnv(t *testing.T) (*usecase.AuthUsecase, *realtime.Hub, *mock
 	authUC := usecase.NewAuthUsecase([]byte(strings.Repeat("k", 32)), users)
 	chatUC := usecase.NewChatUsecase(db, db, hub, hub, sender, bots...)
 	alertUC := usecase.NewAlertUsecase(db, db, hub, sender, realtime.NewLocalLocker())
-	notifyUC := usecase.NewNotificationUsecase(db, hub, sender)
+	notifyUC := usecase.NewNotificationUsecase(db, db, hub, sender)
 	subUC := usecase.NewSubscriptionUsecase("", db, sender)
 	socketUC := usecase.NewSocketUsecase(hub, verifier, bots)
 	slackH := slackapi.NewHandler("8080", chatUC, authUC, socketUC)
@@ -105,7 +105,7 @@ func setupSlackTestEnv(t *testing.T) (*usecase.AuthUsecase, *realtime.Hub, *mock
 	e.POST("/slack/api/:method", slackH.DispatchMethod)
 	e.GET("/slack/socket", slackH.SocketModeWS)
 	e.POST("/webhook/alertmanager", webhookH.AlertmanagerWebhook)
-	e.POST("/webhook/generic", webhookH.GenericWebhook)
+	e.POST("/webhook/channels/:channel", webhookH.ChannelWebhook)
 	e.POST("/webhook/keel", webhookH.KeelWebhook)
 
 	api := e.Group("/api")
@@ -198,8 +198,8 @@ func TestSlackWebAPIMethods(t *testing.T) {
 			t.Fatalf("conversations.list failed: %+v", listRes)
 		}
 		channels := listRes["channels"].([]interface{})
-		if len(channels) != 7 { // 5 public + 2 human DMs for nuage-bot
-			t.Fatalf("expected 7 channels (5 public + 2 nuage DMs), got %d", len(channels))
+		if len(channels) != 6 { // 4 public + 2 human DMs for nuage-bot
+			t.Fatalf("expected 6 channels (4 public + 2 nuage DMs), got %d", len(channels))
 		}
 		for _, rawCh := range channels {
 			chObj := rawCh.(map[string]interface{})
@@ -758,12 +758,12 @@ func TestSlackAlertAndNotificationMetadata(t *testing.T) {
 	})
 
 	t.Run("Webhook 通知のメタデータ", func(t *testing.T) {
-		postWebhookJSON(t, e, "/webhook/generic", map[string]interface{}{
-			"title":   "[ArgoCD] nuage-app synced",
-			"body":    "Deployment completed",
-			"url":     "https://argocd.example/apps/nuage",
-			"level":   "success",
-			"details": `{"revision":"abc123"}`,
+		postWebhookJSON(t, e, "/webhook/channels/argocd", map[string]interface{}{
+			"username": "Argo CD",
+			"text":     "**[ArgoCD] nuage-app synced**\nDeployment completed",
+			"url":      "https://argocd.example/apps/nuage",
+			"level":    "success",
+			"details":  `{"revision":"abc123"}`,
 		})
 
 		notifEv := readSocketEvent()

@@ -78,25 +78,25 @@
   color: var(--muted);
 }
 
-/* ---------- 通知タブ ---------- */
-.activity-head {
+/* ---------- アラート・通知一覧 ---------- */
+.feed-head {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   max-width: 100%;
 }
 
-.activity-title {
+.feed-title {
   overflow: hidden;
   text-overflow: ellipsis;
   font-weight: 600;
 }
 
-.activity-source {
+.feed-source {
   font-family: var(--font-mono);
 }
 
-.activity-time {
+.feed-time {
   font-size: var(--text-xs);
   color: var(--muted);
 }
@@ -330,6 +330,75 @@
 }
 
 /* 送信欄 */
+.composer {
+  position: relative;
+}
+
+.mention-popup {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-bottom: var(--space-2);
+  padding: var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: var(--shadow-pop);
+}
+
+.mention-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 36px;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--fg);
+  font-size: var(--text-md);
+  text-align: left;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+@media (hover: hover) {
+  .mention-option:hover {
+    background: var(--muted-subtle);
+  }
+}
+
+.mention-option[data-active='true'] {
+  background: var(--accent-emphasis);
+}
+
+.mention-option-display {
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mention-option-handle {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.mention-option-state {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 .composer-row {
   display: flex;
   align-items: flex-end;

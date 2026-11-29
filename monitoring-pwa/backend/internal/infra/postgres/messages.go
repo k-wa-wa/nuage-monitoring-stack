@@ -263,3 +263,53 @@ func scanMessageWithPrefix(s rowScanner, prefix ...interface{}) (domain.Message,
 	}
 	return m, nil
 }
+
+type threadRootRow struct {
+	ChannelID   string
+	ChannelName string
+	Message     domain.Message
+}
+
+func (db *DB) listThreadRoots(conds []string, args []interface{}, beforeTS string, limit int) ([]threadRootRow, bool, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	fullConds := append([]string{"m.thread_ts = ''"}, conds...)
+	fullArgs := append([]interface{}{}, args...)
+	if beforeTS != "" {
+		fullArgs = append(fullArgs, beforeTS)
+		fullConds = append(fullConds, fmt.Sprintf("m.ts < $%d", len(fullArgs)))
+	}
+	fullArgs = append(fullArgs, limit+1)
+	limitPlaceholder := fmt.Sprintf("$%d", len(fullArgs))
+
+	rows, err := db.conn.Query(
+		`SELECT c.name, `+messageSelectCols+`
+		 FROM messages m JOIN channels c ON c.id = m.channel_id
+		 WHERE `+strings.Join(fullConds, " AND ")+`
+		 ORDER BY m.ts DESC LIMIT `+limitPlaceholder,
+		fullArgs...,
+	)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+
+	var items []threadRootRow
+	for rows.Next() {
+		var name string
+		m, err := scanMessageWithPrefix(rows, &name)
+		if err != nil {
+			return nil, false, err
+		}
+		items = append(items, threadRootRow{ChannelID: m.ChannelID, ChannelName: name, Message: m})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	hasMore := len(items) > limit
+	if hasMore {
+		items = items[:limit]
+	}
+	return items, hasMore, nil
+}

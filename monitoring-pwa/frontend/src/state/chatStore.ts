@@ -33,8 +33,9 @@ export interface ChatState {
 	bootstrapLoaded: boolean
 	channelData: Record<string, ChannelData>
 	threadData: Record<string, ThreadData>
-	// 通知 (アラート・Webhook) が増減するたびに増える。通知タブの再取得に使う。
-	activityVersion: number
+	// アラート・通知が増減するたびに増える。それぞれの再取得に使う。
+	alertsVersion: number
+	notificationsVersion: number
 }
 
 export interface ChatActions {

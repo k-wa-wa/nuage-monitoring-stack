@@ -14,6 +14,10 @@ import (
 const (
 	reservedSystemBotUserID = "U00SYSTEM"
 	reservedSystemBotID     = "B00SYSTEM"
+
+	RunModeAll   = "all"
+	RunModeAPI   = "api"
+	RunModeBatch = "batch"
 )
 
 // UserConfig は SOPS 等で宣言される人間ユーザーの定義である。
@@ -46,6 +50,7 @@ type Config struct {
 	// AlertReconcile は Alertmanager との突き合わせを行うか (ALERT_RECONCILE=on|off、既定は on)。
 	// preview は NetworkPolicy で本番の Alertmanager へ通れないため off にする。
 	AlertReconcile    bool
+	RunMode           string
 	CookieSigningKey  string
 	Users             []UserConfig
 	SPIFFEJWKSURL     string
@@ -114,6 +119,11 @@ func Load() (Config, error) {
 		alertmanagerURL = "http://vmalertmanager-vm:9093"
 	}
 
+	runMode := strings.TrimSpace(os.Getenv("RUN_MODE"))
+	if runMode == "" {
+		runMode = RunModeAll
+	}
+
 	cfg := Config{
 		Port:              port,
 		VAPIDPublicKey:    strings.TrimSpace(os.Getenv("VAPID_PUBLIC_KEY")),
@@ -123,6 +133,7 @@ func Load() (Config, error) {
 		DBAutoMigrate:     dbAutoMigrate,
 		AlertmanagerURL:   alertmanagerURL,
 		AlertReconcile:    alertReconcile,
+		RunMode:           runMode,
 		CookieSigningKey:  strings.TrimSpace(os.Getenv("COOKIE_SIGNING_KEY")),
 		SPIFFEJWKSURL:     strings.TrimSpace(os.Getenv("SPIFFE_JWKS_URL")),
 		SPIFFEJWTAudience: strings.TrimSpace(os.Getenv("SPIFFE_JWT_AUDIENCE")),
@@ -165,6 +176,15 @@ func (c Config) Validate() error {
 	}
 	if len(c.CookieSigningKey) < 32 {
 		errs = append(errs, "COOKIE_SIGNING_KEY は 32 文字以上で設定する必要がある")
+	}
+
+	switch c.RunMode {
+	case "", RunModeAll, RunModeAPI, RunModeBatch:
+	default:
+		errs = append(errs, fmt.Sprintf("RUN_MODE は all, api, batch のいずれかで指定する (%q は使えない)", c.RunMode))
+	}
+	if c.RunMode == RunModeBatch && !c.AlertReconcile {
+		errs = append(errs, "RUN_MODE=batch のときは ALERT_RECONCILE=off を指定できない")
 	}
 
 	if len(c.SlackApps) > 0 {

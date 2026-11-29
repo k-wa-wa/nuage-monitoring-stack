@@ -1,26 +1,9 @@
 {
-  "activity_before_whitespace": {
+  "alerts_before_whitespace": {
     "body": {
       "firing_count": 0,
       "has_more": false,
-      "items": [
-        {
-          "channel_id": "C04GENERIC",
-          "channel_name": "generic",
-          "message": {
-            "bot_id": "B00SYSTEM",
-            "channel_id": "C04GENERIC",
-            "created_at": "\u003cTIME\u003e",
-            "level": "info",
-            "source_kind": "notification",
-            "text": "**deploy**\nok",
-            "ts": "TS_01",
-            "updated_at": "\u003cTIME\u003e",
-            "user_id": "U00SYSTEM",
-            "username": "Nuage Notify"
-          }
-        }
-      ]
+      "items": []
     },
     "status": 200
   },
@@ -71,6 +54,30 @@
       "message": "channel not found"
     },
     "status": 404
+  },
+  "notifications_before_whitespace": {
+    "body": {
+      "has_more": false,
+      "items": [
+        {
+          "channel_id": "C05GENERAL",
+          "channel_name": "general",
+          "message": {
+            "bot_id": "B00SYSTEM",
+            "channel_id": "C05GENERAL",
+            "created_at": "\u003cTIME\u003e",
+            "level": "info",
+            "source_kind": "notification",
+            "text": "deploy ok",
+            "ts": "TS_01",
+            "updated_at": "\u003cTIME\u003e",
+            "user_id": "U00SYSTEM",
+            "username": "Deploy Bot"
+          }
+        }
+      ]
+    },
+    "status": 200
   },
   "post_message_400_empty_text": {
     "body": {
@@ -171,5 +178,29 @@
       "ok": false
     },
     "status": 200
+  },
+  "webhook_channel_400_empty": {
+    "body": {
+      "message": "text or blocks is required"
+    },
+    "status": 400
+  },
+  "webhook_channel_400_invalid_blocks": {
+    "body": {
+      "message": "invalid blocks"
+    },
+    "status": 400
+  },
+  "webhook_channel_403_dm": {
+    "body": {
+      "message": "cannot post webhook to DM channel"
+    },
+    "status": 403
+  },
+  "webhook_channel_404": {
+    "body": {
+      "message": "channel not found"
+    },
+    "status": 404
   }
 }

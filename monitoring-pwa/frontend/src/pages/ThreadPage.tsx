@@ -63,7 +63,7 @@ export default function ThreadPage() {
 	}
 
 	// PC の横並びでは右の列に出すので、戻るの代わりに閉じる (スレッドを閉じて元の画面に戻る)
-	const close = () => navigate(base === '/tabs/activity' ? base : channelPath(base, channelId))
+	const close = () => navigate(base === '/tabs/home' ? channelPath(base, channelId) : base)
 
 	return (
 		<Page
@@ -74,7 +74,7 @@ export default function ThreadPage() {
 			end={isWide ? <IconButton label="スレッドを閉じる" icon={<X size={18} aria-hidden="true" />} onClick={close} /> : undefined}
 			scrollRef={scrollRef}
 			onScroll={handleScroll}
-			footer={<Composer placeholder="スレッドに返信" onSend={handleSend} error={sendError} />}
+			footer={<Composer placeholder="スレッドに返信" onSend={handleSend} bots={bots} error={sendError} />}
 		>
 			<div className="chat-inner">
 				{!data?.loaded && !parent ? (
