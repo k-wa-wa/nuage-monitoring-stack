@@ -37,7 +37,7 @@ export default defineConfig({
       srcDir: 'src',
       filename: 'sw.ts',
       registerType: 'autoUpdate',
-      injectRegister: 'inline',
+      injectRegister: false,
       manifest: {
         name: 'Nuage Notify',
         short_name: 'Notify',

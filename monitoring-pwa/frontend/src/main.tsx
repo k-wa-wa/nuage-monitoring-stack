@@ -16,10 +16,14 @@ import '@nuage/ui/styles.css'
 import './app.css'
 
 import App from './App.tsx'
+import { registerServiceWorker } from './utils/swUpdate'
 import { installViewportDebug } from './utils/viewportDebug'
 
 // 実機での高さ・スクロールの計測用 (一時的。?debug=viewport か設定画面で有効になる)
 installViewportDebug()
+
+// 本番ビルドのときだけ Service Worker を登録する
+if (import.meta.env.PROD) registerServiceWorker()
 
 createRoot(document.getElementById('root')!).render(
 	<StrictMode>
