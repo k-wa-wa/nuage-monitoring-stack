@@ -1,23 +1,30 @@
-import { afterEach, describe, expect, test } from 'bun:test'
-import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { JSDOM } from 'jsdom'
 import { useEffect } from 'react'
-import ChannelDetailsModal from '../src/components/ChannelDetailsModal'
-import { I18nProvider } from '../src/i18n/I18nProvider'
-import { ChatProvider } from '../src/state/ChatContext'
-import { useChatActions, useChatState } from '../src/state/chatStore'
 import type { Channel } from '../src/types/chat'
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' })
 const g = globalThis as unknown as Record<string, unknown>
-g.window = dom.window
-g.document = dom.window.document
-g.navigator = dom.window.navigator
-g.HTMLElement = dom.window.HTMLElement
-g.Node = dom.window.Node
-g.Event = dom.window.Event
-g.KeyboardEvent = dom.window.KeyboardEvent
-g.MouseEvent = dom.window.MouseEvent
+const savedGlobals = new Map<string, PropertyDescriptor | undefined>()
+for (const key of ['window', 'document', 'navigator', 'HTMLElement', 'Node', 'Event', 'KeyboardEvent', 'MouseEvent'] as const) {
+	savedGlobals.set(key, Object.getOwnPropertyDescriptor(g, key))
+	Object.defineProperty(g, key, { value: dom.window[key], configurable: true, writable: true })
+}
+
+// React DOM は最初の読み込み時に入力イベントの対応状況を判定する。
+const { act, cleanup, fireEvent, render, waitFor } = await import('@testing-library/react')
+const { default: ChannelDetailsModal } = await import('../src/components/ChannelDetailsModal')
+const { I18nProvider } = await import('../src/i18n/I18nProvider')
+const { ChatProvider } = await import('../src/state/ChatContext')
+const { useChatActions, useChatState } = await import('../src/state/chatStore')
+
+afterAll(() => {
+	for (const [key, descriptor] of savedGlobals) {
+		if (descriptor) Object.defineProperty(g, key, descriptor)
+		else delete g[key]
+	}
+	dom.window.close()
+})
 
 const sampleChannel: Channel = {
 	id: 'C03KEEL',
