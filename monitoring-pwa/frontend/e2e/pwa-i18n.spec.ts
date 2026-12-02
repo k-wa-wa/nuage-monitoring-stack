@@ -59,20 +59,52 @@ test.describe('Nuage Notify 多言語対応 (i18n) E2E', () => {
 
 			await page.locator('.nui-tabbar-item[data-tab="settings"]').click()
 			await settle(page)
-			await expect(page.getByRole('heading', { name: '表示言語' })).toBeVisible()
+			await expect(page.getByRole('radiogroup', { name: '表示言語' })).toBeVisible()
 
-			// 再読み込みなしで English へ切り替わる (ラジオロールと選択状態が支援技術にも伝わる)
+			// 初期状態は日本語が選択済みで、グループ全体で Tab 停止は選択中項目のみ・矢印キーで変更できる
 			const jaRadio = page.getByRole('radio', { name: '日本語' })
 			const enRadio = page.getByRole('radio', { name: 'English' })
+			const pushSwitchJa = page.getByRole('switch', { name: 'プッシュ通知を受け取る' })
 			await expect(jaRadio).toBeChecked()
 			await expect(enRadio).not.toBeChecked()
-			await enRadio.click()
+			await expect(pushSwitchJa).toBeEnabled()
+
+			await jaRadio.focus()
+			await expect(jaRadio).toBeFocused()
+			await page.keyboard.press('Tab')
+			await expect(enRadio).not.toBeFocused()
+			await expect(pushSwitchJa).toBeFocused()
+			await page.keyboard.press('Shift+Tab')
+			await expect(jaRadio).toBeFocused()
+
+			// 矢印キー (ArrowDown) で再読み込みなしで English へ切り替わり、フォーカスと選択状態が追従する
+			await page.keyboard.press('ArrowDown')
 			await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-			await expect(page.getByRole('radio', { name: 'English' })).toBeChecked()
-			await expect(page.getByRole('radio', { name: 'Japanese (日本語)' })).not.toBeChecked()
+			const enRadioAfterSwitch = page.getByRole('radio', { name: 'English' })
+			const jaRadioAfterSwitch = page.getByRole('radio', { name: 'Japanese (日本語)' })
+			await expect(enRadioAfterSwitch).toBeChecked()
+			await expect(enRadioAfterSwitch).toBeFocused()
+			await expect(jaRadioAfterSwitch).not.toBeChecked()
 			await expect(page.locator('.nui-toolbar-title-main').filter({ visible: true }).last()).toHaveText('Settings')
-			await expect(page.getByRole('heading', { name: 'Language' })).toBeVisible()
+			await expect(page.getByRole('radiogroup', { name: 'Language' })).toBeVisible()
 			await expect(page.locator('.nui-tabbar-item[data-tab="home"]')).toContainText('Home')
+
+			// 英語選択中もグループ内の Tab 停止は選択済みの English のみ
+			await page.keyboard.press('Tab')
+			await expect(page.getByRole('switch', { name: 'Receive push notifications' })).toBeFocused()
+			await page.keyboard.press('Shift+Tab')
+			await expect(enRadioAfterSwitch).toBeFocused()
+			await expect(jaRadioAfterSwitch).not.toBeFocused()
+
+			// 末尾からの ArrowDown で先頭 (日本語) へ、先頭からの ArrowUp で末尾 (English) へ循環する
+			await page.keyboard.press('ArrowDown')
+			await expect(page.locator('html')).toHaveAttribute('lang', 'ja')
+			await expect(jaRadio).toBeChecked()
+			await expect(jaRadio).toBeFocused()
+			await page.keyboard.press('ArrowUp')
+			await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+			await expect(enRadioAfterSwitch).toBeChecked()
+			await expect(enRadioAfterSwitch).toBeFocused()
 
 			// リロード後も英語表示と html[lang="en"] が維持される
 			await page.reload()

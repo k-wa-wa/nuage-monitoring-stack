@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Button, ListItem, ListSection, Modal, Page, Toggle, useToast } from '@nuage/ui'
+import { Button, ListItem, ListRadioGroup, ListRadioItem, ListSection, Modal, Page, Toggle, useToast } from '@nuage/ui'
 import { Check } from 'lucide-react'
 import { defineMessages, useIntl } from 'react-intl'
 import { usePushSettings, type PushToastEvent } from '../hooks/usePushSettings'
@@ -208,25 +208,24 @@ export default function SettingsPage() {
 				))}
 			</ListSection>
 
-			<ListSection
+			<ListRadioGroup
 				title={intl.formatMessage(messages.languageSection)}
 				footer={intl.formatMessage(messages.languageFooter)}
-				listRole="radiogroup"
 			>
 				{SUPPORTED_LOCALES.map((item) => {
 					const isSelected = item.code === locale
 					return (
-						<ListItem
+						<ListRadioItem
 							key={item.code}
-							role="radio"
+							value={item.code}
 							title={intl.formatMessage(localeNameMessages[item.code])}
-							selected={isSelected}
+							checked={isSelected}
 							end={isSelected ? <Check size={16} className="settings-check" aria-hidden="true" /> : undefined}
-							onClick={() => setPreference('locale', item.code)}
+							onChange={() => setPreference('locale', item.code)}
 						/>
 					)
 				})}
-			</ListSection>
+			</ListRadioGroup>
 
 			<ListSection
 				title={intl.formatMessage(messages.notifications)}

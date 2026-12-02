@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { Badge } from './Badge'
 import { Button, IconButton } from './Button'
-import { ListItem, ListSection } from './List'
+import { ListItem, ListRadioGroup, ListRadioItem, ListSection } from './List'
 import { Modal } from './Modal'
 import { Page } from './Page'
 import { Segmented } from './Segmented'
@@ -181,16 +181,25 @@ describe('部品', () => {
 		expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy()
 	})
 
-	test('ListSection の radiogroup と ListItem の radio は aria-checked と見出し関連付けを持つ', () => {
+	test('ListRadioGroup と ListRadioItem はネイティブの radio と見出し関連付けを持ち、同一グループ名を共有する', () => {
+		const onSelect = vi.fn()
 		render(
-			<ListSection title="表示言語" listRole="radiogroup">
-				<ListItem title="日本語" role="radio" selected onClick={() => {}} />
-				<ListItem title="English" role="radio" selected={false} onClick={() => {}} />
-			</ListSection>
+			<ListRadioGroup title="表示言語">
+				<ListRadioItem title="日本語" value="ja" checked onChange={() => onSelect('ja')} />
+				<ListRadioItem title="English" value="en" checked={false} onChange={() => onSelect('en')} />
+			</ListRadioGroup>
 		)
 		const group = screen.getByRole('radiogroup', { name: '表示言語' })
 		expect(group).toBeTruthy()
-		expect(screen.getByRole('radio', { name: '日本語' }).getAttribute('aria-checked')).toBe('true')
-		expect(screen.getByRole('radio', { name: 'English' }).getAttribute('aria-checked')).toBe('false')
+		const ja = screen.getByRole('radio', { name: '日本語' }) as HTMLInputElement
+		const en = screen.getByRole('radio', { name: 'English' }) as HTMLInputElement
+		expect(ja.tagName).toBe('INPUT')
+		expect(ja.type).toBe('radio')
+		expect(ja.name).toBe(en.name)
+		expect(ja.name.length).toBeGreaterThan(0)
+		expect(ja.checked).toBe(true)
+		expect(en.checked).toBe(false)
+		fireEvent.click(en)
+		expect(onSelect).toHaveBeenCalledWith('en')
 	})
 })
