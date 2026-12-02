@@ -69,6 +69,12 @@ jobs:
         working-directory: monitoring-pwa/echo-bot
         run: python -m unittest discover -s . -p "test_*.py" -v
 
+      - name: Run chat-bot unit and LiteLLM E2E tests
+        working-directory: monitoring-pwa/chat-bot
+        run: |
+          pip install -r requirements.txt
+          python -m unittest discover -v
+
   frontend:
     name: Frontend Lint, Build & Tests
     runs-on: ubuntu-latest
