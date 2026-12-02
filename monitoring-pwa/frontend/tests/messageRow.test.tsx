@@ -33,6 +33,43 @@ function renderRow(threadLink?: string) {
 	)
 }
 
+describe('MessageRow のリアクション', () => {
+	test('絵文字と人数を並べ、表にない名前は :name: のまま出す', () => {
+		const message = {
+			...MESSAGE,
+			reactions: [
+				{ name: 'eyes', users: ['U03CHATBOT'], count: 1 },
+				{ name: '+1', users: ['U01BOT', 'U02ECHOBOT'], count: 2 },
+				{ name: 'party_parrot', users: ['U01BOT'], count: 1 }
+			]
+		}
+		const html = renderToStaticMarkup(
+			createElement(
+				MemoryRouter,
+				null,
+				createElement(MessageRow, { message, currentUserId: 'U01TEST', currentUserName: 'Admin' })
+			)
+		)
+		const doc = new JSDOM(html).window.document
+		const items = [...doc.querySelectorAll('.msg-reactions .msg-reaction')]
+		expect(items.map((li) => li.textContent)).toEqual(['👀1', '👍2', ':party_parrot:1'])
+		expect(items.map((li) => li.getAttribute('title'))).toEqual([':eyes:', ':+1:', ':party_parrot:'])
+		expect(doc.querySelector('.msg-reactions button')).toBeNull()
+	})
+
+	test('リアクションが無ければ何も出さない', () => {
+		expect(renderRow()).not.toContain('msg-reactions')
+		const html = renderToStaticMarkup(
+			createElement(
+				MemoryRouter,
+				null,
+				createElement(MessageRow, { message: { ...MESSAGE, reactions: [] }, currentUserId: 'U01TEST', currentUserName: 'Admin' })
+			)
+		)
+		expect(html).not.toContain('msg-reactions')
+	})
+})
+
 describe('MessageRow のスレッド操作', () => {
 	test('スレッドへのリンクがあるときは右上の操作から開ける', () => {
 		const html = renderRow('/tabs/home/channels/C01GENERAL/threads/1700000079.000100')

@@ -277,6 +277,34 @@
   color: var(--accent);
 }
 
+/* メッセージの下に並べるリアクション (表示だけ) */
+.msg-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.msg-reaction {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  background: var(--muted-subtle);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.msg-reaction-count {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--muted);
+}
+
 /* Slack と同じく、メッセージの右上に出す操作の帯 (今はスレッドだけ) */
 .msg-actions {
   position: absolute;

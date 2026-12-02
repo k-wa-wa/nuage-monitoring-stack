@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
-from bot import ChatBot, FAILURE, THINKING
+from bot import ChatBot, FAILURE, REACTION, THINKING
 from llm import ChatModel, MAX_TOOL_ROUNDS
 from slack_client import ReloadingWebClient, token_loader
 from tools import ToolRegistry
@@ -55,7 +55,7 @@ class BotTest(unittest.TestCase):
             {"role": "user", "content": "これは何？"},
         ])
 
-    def test_history_is_built_after_waiting_for_model_lock(self):
+    def test_history_and_post_happen_inside_model_lock(self):
         events = []
 
         class RecordingLock:
@@ -68,9 +68,11 @@ class BotTest(unittest.TestCase):
         self.model.lock = RecordingLock()
         self.client.conversations_history.side_effect = lambda **_: events.append("history") or {"messages": []}
         self.model.answer.side_effect = lambda _: events.append("answer") or "回答"
-        self.client.chat_postMessage.side_effect = lambda **_: events.append("placeholder") or {"ts": "22.0"}
+        self.client.reactions_add.side_effect = lambda **_: events.append("react")
+        self.client.chat_postMessage.side_effect = lambda **_: events.append("post") or {"ts": "22.0"}
+        self.client.reactions_remove.side_effect = lambda **_: events.append("unreact")
         self.bot.handle({**self.event, "channel_type": "im"})
-        self.assertEqual(events, ["placeholder", "lock", "history", "answer", "unlock"])
+        self.assertEqual(events, ["react", "lock", "history", "answer", "post", "unlock", "unreact"])
 
     def test_dm_chronological_context_and_reply_location(self):
         self.client.conversations_history.return_value = {"messages": [
@@ -84,14 +86,24 @@ class BotTest(unittest.TestCase):
             {"role": "user", "content": "直前の質問"}, {"role": "assistant", "content": "直前の回答"},
             {"role": "user", "content": "質問 <@U2>"},
         ])
-        self.client.chat_postMessage.assert_called_once_with(channel="D1", thread_ts=None, text=THINKING)
-        self.client.chat_update.assert_called_once_with(channel="D1", ts="22.000001", text="新しい回答")
+        self.client.reactions_add.assert_called_once_with(channel="D1", timestamp="20.000001", name=REACTION)
+        self.client.chat_postMessage.assert_called_once_with(channel="D1", thread_ts=None, text="新しい回答")
+        self.client.reactions_remove.assert_called_once_with(channel="D1", timestamp="20.000001", name=REACTION)
+        self.client.chat_update.assert_not_called()
+
+    def test_channel_mention_answers_in_thread_of_question(self):
+        self.model.answer.return_value = "回答"
+        self.bot.handle({**self.event, "type": "app_mention"})
+        self.client.reactions_add.assert_called_once_with(channel="C1", timestamp="20.000001", name=REACTION)
+        self.client.chat_postMessage.assert_called_once_with(channel="C1", thread_ts="20.000001", text="回答")
+        self.client.reactions_remove.assert_called_once_with(channel="C1", timestamp="20.000001", name=REACTION)
 
     def test_ignore_channel_root_duplicate_mentions_bots_and_subtypes(self):
         for changes in [{}, {"thread_ts": "1.0"}, {"type": "app_mention", "bot_id": "BOTHER"},
                         {"channel_type": "im", "user": "UBOT"}, {"type": "app_mention", "subtype": "edited"}]:
             self.bot.handle({**self.event, **changes})
         self.client.chat_postMessage.assert_not_called()
+        self.client.reactions_add.assert_not_called()
 
     def test_unmentioned_thread_message_replies_only_in_joined_thread(self):
         self.client.conversations_replies.return_value = {"messages": [
@@ -100,36 +112,76 @@ class BotTest(unittest.TestCase):
         ]}
         self.bot.handle({**self.event, "text": "続き", "thread_ts": "1.0"})
         self.client.chat_postMessage.assert_not_called()
+        self.client.reactions_add.assert_not_called()
         self.model.answer.assert_not_called()
 
         self.client.conversations_replies.return_value = {"messages": [
             {"ts": "1.0", "user": "U1", "text": "<@UBOT> 最初"},
             {"ts": "2.0", "bot_id": "BBOT", "user": "UBOT", "text": "回答"},
         ]}
+        self.model.answer.return_value = "続きの回答"
         self.bot.handle({**self.event, "text": "続き", "thread_ts": "1.0"})
         self.client.conversations_replies.assert_called_with(channel="C1", ts="1.0", limit=1000, cursor=None)
-        self.client.chat_postMessage.assert_called_once_with(channel="C1", thread_ts="1.0", text=THINKING)
+        self.client.chat_postMessage.assert_called_once_with(channel="C1", thread_ts="1.0", text="続きの回答")
         self.model.answer.assert_called_once_with([
             {"role": "user", "content": "最初"}, {"role": "assistant", "content": "回答"},
             {"role": "user", "content": "続き"},
         ])
 
-    def test_failures_update_placeholder_and_log(self):
-        for method in ("history", "answer", "update"):
+    def test_unmentioned_thread_message_replies_while_first_answer_is_pending(self):
+        # 最初の回答を投稿する前は、質問に付けた自分のリアクションがスレッドに参加した印になる。
+        self.client.conversations_replies.return_value = {"messages": [
+            {"ts": "1.0", "user": "U1", "text": "<@UBOT> 最初",
+             "reactions": [{"name": "eyes", "users": ["U2", "UBOT"], "count": 2}]},
+        ]}
+        self.model.answer.return_value = "回答"
+        self.bot.handle({**self.event, "text": "続き", "thread_ts": "1.0"})
+        self.client.chat_postMessage.assert_called_once_with(channel="C1", thread_ts="1.0", text="回答")
+
+        self.client.reset_mock()
+        self.client.conversations_replies.return_value = {"messages": [
+            {"ts": "1.0", "user": "U1", "text": "<@UBOT> 最初",
+             "reactions": [{"name": "eyes", "users": ["U2"], "count": 1},
+                           {"name": "white_check_mark", "users": ["UBOT"], "count": 1}]},
+        ]}
+        self.bot.handle({**self.event, "text": "続き", "thread_ts": "1.0"})
+        self.client.chat_postMessage.assert_not_called()
+
+    def test_failures_post_failure_message_and_remove_reaction(self):
+        for method in ("history", "answer", "post"):
             with self.subTest(method=method):
                 self.client.reset_mock(side_effect=True)
                 self.model.reset_mock(side_effect=True)
                 self.client.conversations_history.return_value = {"messages": []}
+                self.model.answer.return_value = "回答"
                 if method == "history":
                     self.client.conversations_history.side_effect = RuntimeError()
                 elif method == "answer":
                     self.model.answer.side_effect = RuntimeError()
                 else:
-                    self.client.chat_update.side_effect = [RuntimeError(), None]
+                    self.client.chat_postMessage.side_effect = [RuntimeError(), {"ts": "22.0"}]
                 with self.assertLogs("chat-bot", level="ERROR"):
                     self.bot.handle({**self.event, "channel_type": "im"})
-                self.client.chat_update.assert_called_with(channel="C1", ts="22.000001", text=FAILURE)
+                self.client.chat_postMessage.assert_called_with(channel="C1", thread_ts=None, text=FAILURE)
+                self.client.reactions_remove.assert_called_once_with(channel="C1", timestamp="20.000001", name=REACTION)
+                self.client.chat_update.assert_not_called()
 
+    def test_failure_message_post_failure_is_raised(self):
+        self.model.answer.side_effect = RuntimeError()
+        self.client.chat_postMessage.side_effect = RuntimeError("down")
+        with self.assertLogs("chat-bot", level="ERROR"), self.assertRaisesRegex(RuntimeError, "down"):
+            self.bot.handle({**self.event, "channel_type": "im"})
+        self.client.chat_postMessage.assert_called_once_with(channel="C1", thread_ts=None, text=FAILURE)
+
+    def test_reaction_failures_are_logged_without_stopping_answer(self):
+        self.client.reactions_add.side_effect = RuntimeError()
+        self.client.reactions_remove.side_effect = RuntimeError()
+        self.client.conversations_history.return_value = {"messages": []}
+        self.model.answer.return_value = "回答"
+        with self.assertLogs("chat-bot", level="ERROR") as logs:
+            self.bot.handle({**self.event, "channel_type": "im"})
+        self.client.chat_postMessage.assert_called_once_with(channel="C1", thread_ts=None, text="回答")
+        self.assertEqual(sum("リアクション" in line for line in logs.output), 2)
 
 class ModelTest(unittest.TestCase):
     def test_strip_multiple_think_blocks_and_reject_empty_answers(self):

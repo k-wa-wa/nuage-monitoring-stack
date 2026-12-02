@@ -453,6 +453,19 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 					[u.channel_id]: { ...cur, messages: cur.messages.map((m) => (m.ts === u.ts ? u : m)) }
 				}
 			})
+			// スレッドの返信 (リアクションが付いた質問など) は、開いているスレッドの返信を置き換える
+			if (u.thread_ts) {
+				const key = threadKey(u.channel_id, u.thread_ts)
+				setThreadData((prev) =>
+					prev[key]
+						? {
+								...prev,
+								[key]: { ...prev[key], replies: prev[key].replies.map((m) => (m.ts === u.ts ? u : m)) }
+							}
+						: prev
+				)
+				return
+			}
 			const key = threadKey(u.channel_id, u.ts)
 			setThreadData((prev) => (prev[key] ? { ...prev, [key]: { ...prev[key], parent: u } } : prev))
 		})

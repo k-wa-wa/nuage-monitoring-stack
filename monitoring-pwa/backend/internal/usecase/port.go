@@ -22,6 +22,9 @@ var (
 	ErrTooManyRequests   = errors.New("too many login attempts")
 	ErrRequestCancelled  = errors.New("request cancelled")
 	ErrInvalidAuth       = errors.New("invalid auth")
+	ErrInvalidName       = errors.New("invalid reaction name")
+	ErrAlreadyReacted    = errors.New("already reacted")
+	ErrNoReaction        = errors.New("no reaction")
 )
 
 // ChannelRepository はチャンネルと既読位置の永続化ポートである。
@@ -39,6 +42,8 @@ type MessageRepository interface {
 	CreateMessage(p domain.CreateMessageParams) (*domain.Message, error)
 	UpdateMessage(channelID, ts, text, blocks string) (*domain.Message, error)
 	UpdateAlertRoot(channelID, ts string, u domain.AlertRootUpdate) (*domain.Message, error)
+	AddReaction(channelID, ts, userID, name string) error
+	RemoveReaction(channelID, ts, userID, name string) error
 	GetMessageByTS(channelID, ts string) (*domain.Message, error)
 	ListChannelMessagesDesc(channelID, oldest, latest string, inclusive bool, limit int) ([]domain.Message, bool, error)
 	ListChannelMessagesAsc(channelID, beforeTS string, limit int) ([]domain.Message, bool, error)

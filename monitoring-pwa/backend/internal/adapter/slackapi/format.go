@@ -77,6 +77,17 @@ func formatSlackMessage(m domain.Message) map[string]interface{} {
 		obj["reply_count"] = m.ReplyCount
 		obj["latest_reply"] = m.LatestReply
 	}
+	if len(m.Reactions) > 0 {
+		reactions := make([]map[string]interface{}, 0, len(m.Reactions))
+		for _, r := range m.Reactions {
+			reactions = append(reactions, map[string]interface{}{
+				"name":  r.Name,
+				"users": r.Users,
+				"count": r.Count,
+			})
+		}
+		obj["reactions"] = reactions
+	}
 	if m.Blocks != "" {
 		var blocks interface{}
 		if err := json.Unmarshal([]byte(m.Blocks), &blocks); err == nil {
