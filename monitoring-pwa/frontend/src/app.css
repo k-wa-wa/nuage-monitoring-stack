@@ -3,6 +3,13 @@
  * 色・余白・文字の大きさ・角丸は @nuage/ui のトークン (Nuage UI 規約) を経由する。
  */
 
+/* @nuage/ui v0.1.0 の base.css は html :is(input, textarea, select) (詳細度 0,0,2) で .nui-input (0,1,0) に負けるため補完する */
+@media (max-width: 768px), (pointer: coarse) {
+  html :is(input, textarea, select).nui-input {
+    font-size: 16px;
+  }
+}
+
 .empty-action {
   margin-top: var(--space-3);
 }

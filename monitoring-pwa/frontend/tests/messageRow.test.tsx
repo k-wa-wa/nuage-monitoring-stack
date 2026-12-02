@@ -73,7 +73,7 @@ describe('MessageRow の長押し操作シート', () => {
 	let dom: JSDOM
 	let root: Root | null = null
 	let createRootFn: typeof import('react-dom/client').createRoot
-	let savedGlobals: Partial<Record<'window' | 'document' | 'navigator' | 'HTMLElement' | 'Node' | 'IS_REACT_ACT_ENVIRONMENT', unknown>>
+	let savedGlobals: Partial<Record<'window' | 'document' | 'navigator' | 'HTMLElement' | 'Node' | 'getComputedStyle' | 'IS_REACT_ACT_ENVIRONMENT', unknown>>
 
 	beforeAll(async () => {
 		dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' })
@@ -83,6 +83,7 @@ describe('MessageRow の長押し操作シート', () => {
 			navigator: (globalThis as Record<string, unknown>).navigator,
 			HTMLElement: (globalThis as Record<string, unknown>).HTMLElement,
 			Node: (globalThis as Record<string, unknown>).Node,
+			getComputedStyle: (globalThis as Record<string, unknown>).getComputedStyle,
 			IS_REACT_ACT_ENVIRONMENT: (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT
 		}
 		Object.assign(globalThis, {
@@ -91,6 +92,7 @@ describe('MessageRow の長押し操作シート', () => {
 			navigator: dom.window.navigator,
 			HTMLElement: dom.window.HTMLElement,
 			Node: dom.window.Node,
+			getComputedStyle: dom.window.getComputedStyle,
 			IS_REACT_ACT_ENVIRONMENT: true
 		})
 		;({ createRoot: createRootFn } = await import('react-dom/client'))

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BackButton, Button, EmptyState, LoadingState, Page, Spinner, useIsTopPage } from '@nuage/ui'
+import { BackButton, Button, EmptyState, LoadingState, Page, Spinner } from '@nuage/ui'
+import { useIsTopPage } from '@nuage/ui/router'
 import { useParams } from 'react-router-dom'
 import Composer from '../components/Composer'
 import MessageTimeline from '../components/MessageTimeline'

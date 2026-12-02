@@ -115,7 +115,7 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		expect(await fontSize(page.locator('.nui-search-input').filter({ visible: true }))).toBeGreaterThanOrEqual(16)
 
 		await openGeneral(page)
-		expect(await fontSize(page.locator('.composer-input').filter({ visible: true }))).toBeGreaterThanOrEqual(16)
+		expect(await fontSize(page.locator('.composer-input textarea').filter({ visible: true }))).toBeGreaterThanOrEqual(16)
 		// 本文は規約の 14px
 		expect(await fontSize(page.locator('#chat-msg-1700000080\\.000100 .msg-body'))).toBe(14)
 	})
@@ -215,7 +215,7 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 	test('メッセージを送ると一覧の一番下に出る', async ({ page }) => {
 		await login(page)
 		await openGeneral(page)
-		const composer = page.locator('.composer-input').filter({ visible: true })
+		const composer = page.locator('.composer-input textarea').filter({ visible: true })
 		await composer.fill('E2E からの送信テスト')
 		await page.getByRole('button', { name: '送信' }).filter({ visible: true }).click()
 		await expect(page.getByText('E2E からの送信テスト')).toBeVisible()
@@ -427,7 +427,7 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		await expect(page.locator('.nui-tabbar')).toHaveCount(0)
 
 		// 境界のセパレーターをドラッグしてスレッドペインの幅を広げ、リロード後も保持される
-		const resizer = page.getByRole('separator', { name: 'スレッドペインの幅を調整' })
+		const resizer = page.getByRole('separator', { name: 'ペインの幅を調整' })
 		await expect(resizer).toHaveAttribute('aria-valuenow', '420')
 		const box = (await resizer.boundingBox())!
 		const startX = box.x + box.width / 2
@@ -439,11 +439,11 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		await expect(resizer).toHaveAttribute('aria-valuenow', '520')
 
 		await page.reload()
-		await expect(page.getByRole('separator', { name: 'スレッドペインの幅を調整' })).toHaveAttribute('aria-valuenow', '520')
+		await expect(page.getByRole('separator', { name: 'ペインの幅を調整' })).toHaveAttribute('aria-valuenow', '520')
 
 		// ダブルクリックで初期幅 (420) に戻る
-		await page.getByRole('separator', { name: 'スレッドペインの幅を調整' }).dblclick()
-		await expect(page.getByRole('separator', { name: 'スレッドペインの幅を調整' })).toHaveAttribute('aria-valuenow', '420')
+		await page.getByRole('separator', { name: 'ペインの幅を調整' }).dblclick()
+		await expect(page.getByRole('separator', { name: 'ペインの幅を調整' })).toHaveAttribute('aria-valuenow', '420')
 
 		// スレッドを閉じるとチャンネルだけになる
 		await page.getByRole('button', { name: 'スレッドを閉じる' }).click()
@@ -511,7 +511,7 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 	test('チャット入力で @ メンション補完から bot を挿入して送信できる', async ({ page }) => {
 		await login(page)
 		await openGeneral(page)
-		const composer = page.locator('.composer-input').filter({ visible: true })
+		const composer = page.locator('.composer-input textarea').filter({ visible: true })
 		await composer.fill('@ec')
 		const listbox = page.getByRole('listbox', { name: 'メンション候補' })
 		await expect(listbox).toBeVisible()

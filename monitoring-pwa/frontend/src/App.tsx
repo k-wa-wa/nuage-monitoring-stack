@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo } from 'react'
-import { AppShell, EmptyState, LoadingState, Page, SplitView, TabbedStacks, ToastProvider, useIsWide, type TabDefinition } from '@nuage/ui'
+import { AppShell, EmptyState, LoadingState, Page, SplitView, ToastProvider, useIsWide } from '@nuage/ui'
+import { NuageRouterProvider, TabbedStacks, type TabDefinition } from '@nuage/ui/router'
 import { Bell, CircleAlert, Home, Settings } from 'lucide-react'
 import { BrowserRouter, Navigate, useLocation, useNavigate, useParams, useRoutes } from 'react-router-dom'
 import ChannelNav from './components/ChannelNav'
@@ -189,13 +190,15 @@ export default function App() {
 	}
 	return (
 		<BrowserRouter>
-			<AppShell>
-				<ToastProvider>
-					<ChatProvider>
-						<Shell />
-					</ChatProvider>
-				</ToastProvider>
-			</AppShell>
+			<NuageRouterProvider>
+				<AppShell>
+					<ToastProvider>
+						<ChatProvider>
+							<Shell />
+						</ChatProvider>
+					</ToastProvider>
+				</AppShell>
+			</NuageRouterProvider>
 		</BrowserRouter>
 	)
 }

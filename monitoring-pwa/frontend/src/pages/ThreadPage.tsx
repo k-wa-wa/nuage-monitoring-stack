@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BackButton, Button, EmptyState, IconButton, LoadingState, Page, useIsTopPage, useIsWide } from '@nuage/ui'
+import { BackButton, Button, EmptyState, IconButton, LoadingState, Page, useIsWide } from '@nuage/ui'
+import { useIsTopPage } from '@nuage/ui/router'
 import { X } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import Composer from '../components/Composer'
