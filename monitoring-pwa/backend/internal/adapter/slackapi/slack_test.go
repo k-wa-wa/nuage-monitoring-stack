@@ -40,6 +40,14 @@ func (m *mockSender) BroadcastToUser(_ context.Context, userID string, n domain.
 	m.userPayloads[userID] = append(m.userPayloads[userID], n)
 }
 
+func (m *mockSender) BroadcastToChannel(ctx context.Context, ch domain.Channel, n domain.PushNotification) {
+	if ch.IsIM && ch.DMUserID != "" {
+		m.BroadcastToUser(ctx, ch.DMUserID, n)
+		return
+	}
+	m.Broadcast(ctx, n)
+}
+
 type stubBotVerifier struct {
 	subs map[string]string
 }
@@ -92,7 +100,7 @@ func setupSlackTestEnv(t *testing.T) (*usecase.AuthUsecase, *realtime.Hub, *mock
 		},
 	}
 	authUC := usecase.NewAuthUsecase([]byte(strings.Repeat("k", 32)), users)
-	chatUC := usecase.NewChatUsecase(db, db, hub, hub, sender, bots...)
+	chatUC := usecase.NewChatUsecase(db, db, db, hub, hub, sender, bots...)
 	alertUC := usecase.NewAlertUsecase(db, db, hub, sender, realtime.NewLocalLocker())
 	notifyUC := usecase.NewNotificationUsecase(db, db, hub, sender)
 	subUC := usecase.NewSubscriptionUsecase("", db, sender)
@@ -842,7 +850,7 @@ func TestSlackAPIZeroBotsReturnsInvalidAuth(t *testing.T) {
 
 	hub := realtime.NewHub()
 	authUC := usecase.NewAuthUsecase([]byte(strings.Repeat("k", 32)), nil)
-	chatUC := usecase.NewChatUsecase(db, db, hub, hub, &mockSender{})
+	chatUC := usecase.NewChatUsecase(db, db, db, hub, hub, &mockSender{})
 	socketUC := usecase.NewSocketUsecase(hub, stubBotVerifier{subs: map[string]string{"any": "spiffe://nuage/host/atelier/bot"}}, nil)
 	slackH := slackapi.NewHandler("8080", chatUC, authUC, socketUC)
 

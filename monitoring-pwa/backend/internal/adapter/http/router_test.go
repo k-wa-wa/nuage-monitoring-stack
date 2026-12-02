@@ -23,8 +23,9 @@ import (
 
 type noopSender struct{}
 
-func (noopSender) Broadcast(context.Context, domain.PushNotification)               {}
-func (noopSender) BroadcastToUser(context.Context, string, domain.PushNotification) {}
+func (noopSender) Broadcast(context.Context, domain.PushNotification)                     {}
+func (noopSender) BroadcastToUser(context.Context, string, domain.PushNotification)       {}
+func (noopSender) BroadcastToChannel(context.Context, domain.Channel, domain.PushNotification) {}
 
 func TestEndToEndAuthBoundary(t *testing.T) {
 	hashAlice, _ := bcrypt.GenerateFromPassword([]byte("alice-secret"), bcrypt.MinCost)
@@ -54,7 +55,7 @@ func TestEndToEndAuthBoundary(t *testing.T) {
 
 	hub := realtime.NewHub()
 	authUC := usecase.NewAuthUsecase([]byte(strings.Repeat("s", 32)), users)
-	chatUC := usecase.NewChatUsecase(db, db, hub, hub, noopSender{}, bots...)
+	chatUC := usecase.NewChatUsecase(db, db, db, hub, hub, noopSender{}, bots...)
 	e := httpadapter.NewRouter(httpadapter.Dependencies{
 		Auth:         authUC,
 		Chat:         chatUC,
@@ -183,7 +184,7 @@ func TestLoginRateLimitBehindTrustedProxy(t *testing.T) {
 	authUC := usecase.NewAuthUsecase([]byte(strings.Repeat("s", 32)), users)
 	e := httpadapter.NewRouter(httpadapter.Dependencies{
 		Auth:         authUC,
-		Chat:         usecase.NewChatUsecase(db, db, hub, hub, noopSender{}),
+		Chat:         usecase.NewChatUsecase(db, db, db, hub, hub, noopSender{}),
 		Alert:        usecase.NewAlertUsecase(db, db, nil, noopSender{}, realtime.NewLocalLocker()),
 		Notification: usecase.NewNotificationUsecase(db, db, nil, noopSender{}),
 		Subscription: usecase.NewSubscriptionUsecase("pub", db, noopSender{}),

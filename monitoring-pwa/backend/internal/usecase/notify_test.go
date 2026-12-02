@@ -31,6 +31,12 @@ func (r *recordingSender) BroadcastToUser(_ context.Context, _ string, n domain.
 	r.mu.Unlock()
 }
 
+func (r *recordingSender) BroadcastToChannel(_ context.Context, _ domain.Channel, n domain.PushNotification) {
+	r.mu.Lock()
+	r.payloads = append(r.payloads, n)
+	r.mu.Unlock()
+}
+
 func (r *recordingSender) count() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()

@@ -68,6 +68,14 @@ func (s *contractPushSpy) BroadcastToUser(_ context.Context, userID string, n do
 	})
 }
 
+func (s *contractPushSpy) BroadcastToChannel(ctx context.Context, ch domain.Channel, n domain.PushNotification) {
+	if ch.IsIM && ch.DMUserID != "" {
+		s.BroadcastToUser(ctx, ch.DMUserID, n)
+		return
+	}
+	s.Broadcast(ctx, n)
+}
+
 func (s *contractPushSpy) drain() []contractPushRecord {
 	s.mu.Lock()
 	defer s.mu.Unlock()

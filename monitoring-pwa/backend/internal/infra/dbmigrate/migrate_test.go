@@ -349,3 +349,76 @@ func TestMigration003MessageReactions(t *testing.T) {
 		t.Fatal("message_reactions must be dropped by the down migration")
 	}
 }
+
+func TestMigration004ChannelNotificationSettings(t *testing.T) {
+	dsn := postgrestest.CreateTestDSN(t)
+	prior, err := OpenConn(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runMigration(prior, func(m *migrate.Migrate) error { return m.Migrate(3) }); err != nil {
+		t.Fatal(err)
+	}
+	admin, err := OpenConn(dsn)
+	if err != nil {
+		t.Fatalf("OpenConn failed: %v", err)
+	}
+	defer admin.Close()
+
+	if _, err := admin.Exec(`
+		INSERT INTO subscriptions(endpoint, p256dh, auth, created_at)
+		VALUES ('https://push.example/legacy', 'k', 'a', now());
+		INSERT INTO messages(channel_id, ts, text, created_at, updated_at)
+		VALUES ('C03KEEL', '1.0', 'existing post', now(), now());`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Up(dsn); err != nil {
+		t.Fatal(err)
+	}
+	var preserved bool
+	if err := admin.QueryRow(`SELECT
+		EXISTS (SELECT FROM messages WHERE channel_id = 'C03KEEL' AND text = 'existing post')
+		AND EXISTS (SELECT FROM subscriptions WHERE endpoint = 'https://push.example/legacy' AND user_id = '')
+		AND NOT EXISTS (SELECT FROM channel_notification_settings)`).Scan(&preserved); err != nil || !preserved {
+		t.Fatalf("existing data after migration: preserved=%v err=%v", preserved, err)
+	}
+
+	insert := `INSERT INTO channel_notification_settings (user_id, channel_id, mode, updated_at) VALUES ($1, $2, $3, CURRENT_TIMESTAMP)`
+	if _, err := admin.Exec(insert, "U01ALICE", "C03KEEL", "silent"); err != nil {
+		t.Fatalf("insert notification setting failed: %v", err)
+	}
+	if _, err := admin.Exec(insert, "U02BOB", "C03KEEL", "invalid"); err == nil {
+		t.Fatal("expected check constraint violation for invalid mode")
+	}
+	if _, err := admin.Exec(`INSERT INTO channels (id, name, is_channel, created_at) VALUES ('C99TEMP', 'temp', TRUE, CURRENT_TIMESTAMP)`); err != nil {
+		t.Fatalf("insert temp channel failed: %v", err)
+	}
+	if _, err := admin.Exec(insert, "U01ALICE", "C99TEMP", "off"); err != nil {
+		t.Fatalf("insert setting for temp channel failed: %v", err)
+	}
+	if _, err := admin.Exec(`DELETE FROM channels WHERE id = 'C99TEMP'`); err != nil {
+		t.Fatalf("delete temp channel failed: %v", err)
+	}
+	var left int
+	if err := admin.QueryRow(`SELECT COUNT(*) FROM channel_notification_settings WHERE channel_id = 'C99TEMP'`).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	if left != 0 {
+		t.Fatalf("notification settings must be deleted with channel, got %d", left)
+	}
+
+	conn, err := OpenConn(dsn)
+	if err != nil {
+		t.Fatalf("OpenConn failed: %v", err)
+	}
+	if err := runMigration(conn, func(m *migrate.Migrate) error { return m.Migrate(3) }); err != nil {
+		t.Fatalf("migrate down to v3 failed: %v", err)
+	}
+	var exists bool
+	if err := admin.QueryRow(`SELECT to_regclass('channel_notification_settings') IS NOT NULL`).Scan(&exists); err != nil {
+		t.Fatal(err)
+	}
+	if exists {
+		t.Fatal("channel_notification_settings must be dropped by the down migration")
+	}
+}

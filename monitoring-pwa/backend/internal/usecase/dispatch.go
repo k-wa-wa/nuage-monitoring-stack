@@ -20,11 +20,7 @@ func publishMessageCreated(
 		deliveredToBot = events.PublishMessageCreated(ch, msg)
 	}
 	if push != nil && pushSender != nil {
-		if ch.IsIM && ch.DMUserID != "" {
-			pushSender.BroadcastToUser(ctx, ch.DMUserID, *push)
-		} else {
-			pushSender.Broadcast(ctx, *push)
-		}
+		pushSender.BroadcastToChannel(ctx, ch, *push)
 	}
 	return deliveredToBot
 }
@@ -42,6 +38,6 @@ func publishMessageUpdated(
 		events.PublishMessageUpdated(ch, msg)
 	}
 	if push != nil && pushSender != nil {
-		pushSender.Broadcast(ctx, *push)
+		pushSender.BroadcastToChannel(ctx, ch, *push)
 	}
 }

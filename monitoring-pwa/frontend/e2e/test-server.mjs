@@ -119,6 +119,7 @@ const argoNotice = {
 }
 
 const sseClients = new Set()
+const channelNotificationModes = new Map()
 
 function sendJson(res, status, data, headers = {}) {
 	res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...headers })
@@ -156,6 +157,12 @@ const server = http.createServer(async (req, res) => {
 		return
 	}
 
+	if (pathname === '/__test/reset-notifications' && req.method === 'POST') {
+		channelNotificationModes.clear()
+		sendJson(res, 200, { ok: true })
+		return
+	}
+
 	if (pathname === '/api/auth/login' && req.method === 'POST') {
 		const raw = await readBody(req)
 		const parsed = JSON.parse(raw || '{}')
@@ -189,6 +196,10 @@ const server = http.createServer(async (req, res) => {
 		}
 
 		if (pathname === '/api/bootstrap') {
+			const withNotifMode = (ch) => {
+				const mode = channelNotificationModes.get(ch.id)
+				return mode && mode !== 'normal' ? { ...ch, notification_mode: mode } : ch
+			}
 			sendJson(res, 200, {
 				user: { id: 'U01TEST', name: 'admin', display_name: 'Admin' },
 				bots: [
@@ -201,6 +212,25 @@ const server = http.createServer(async (req, res) => {
 						name: 'alertmanager',
 						is_channel: true,
 						is_im: false,
+						topic: 'Alertmanager アラート',
+						created_at: '2026-11-01T00:00:00Z',
+						unread_count: 0
+					},
+					{
+						id: 'C02ARGOCD',
+						name: 'argocd',
+						is_channel: true,
+						is_im: false,
+						topic: 'Argo CD 同期通知',
+						created_at: '2026-11-01T00:00:00Z',
+						unread_count: 0
+					},
+					{
+						id: 'C03KEEL',
+						name: 'keel',
+						is_channel: true,
+						is_im: false,
+						topic: 'Keel 更新通知',
 						created_at: '2026-11-01T00:00:00Z',
 						unread_count: 0
 					},
@@ -233,7 +263,7 @@ const server = http.createServer(async (req, res) => {
 						created_at: '2026-11-01T00:00:00Z',
 						unread_count: 0
 					}
-				]
+				].map(withNotifMode)
 			})
 			return
 		}
@@ -278,6 +308,14 @@ const server = http.createServer(async (req, res) => {
 				sendJson(res, 200, { messages: before ? [] : alertMessages, has_more: false })
 				return
 			}
+			if (channelId === 'C02ARGOCD') {
+				sendJson(res, 200, { messages: before ? [] : [argoNotice], has_more: false })
+				return
+			}
+			if (channelId === 'C03KEEL') {
+				sendJson(res, 200, { messages: [], has_more: false })
+				return
+			}
 			if (channelId === 'D01TEST-U01BOT') {
 				sendJson(res, 200, { messages: before ? [] : dmMessages, has_more: false })
 				return
@@ -302,6 +340,30 @@ const server = http.createServer(async (req, res) => {
 		if (readMatch && req.method === 'POST') {
 			sendJson(res, 200, { ok: true })
 			return
+		}
+
+		const notifMatch = pathname.match(/^\/api\/channels\/([^/]+)\/notification$/)
+		if (notifMatch) {
+			const channelId = decodeURIComponent(notifMatch[1])
+			if (req.method === 'GET') {
+				sendJson(res, 200, {
+					channel_id: channelId,
+					mode: channelNotificationModes.get(channelId) || 'normal'
+				})
+				return
+			}
+			if (req.method === 'PUT') {
+				const raw = await readBody(req)
+				const parsed = JSON.parse(raw || '{}')
+				const mode = parsed.mode
+				if (mode !== 'normal' && mode !== 'silent' && mode !== 'off') {
+					sendJson(res, 400, { message: 'invalid mode' })
+					return
+				}
+				channelNotificationModes.set(channelId, mode)
+				sendJson(res, 200, { channel_id: channelId, mode })
+				return
+			}
 		}
 
 		const threadMatch = pathname.match(/^\/api\/channels\/([^/]+)\/threads\/([^/]+)$/)

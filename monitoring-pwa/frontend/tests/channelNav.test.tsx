@@ -116,4 +116,40 @@ describe('ChannelNav のローディング・空表示・マルチbot DM', () =>
 		expect(html).toContain('設定')
 		expect(html).toContain('3')
 	})
+
+	test('通知設定が silent または off のチャンネルに状態アイコンを表示する', () => {
+		const channels: Channel[] = [
+			{
+				id: 'C01ALERTMGR',
+				name: 'alertmanager',
+				is_channel: true,
+				is_im: false,
+				created_at: '2026-11-29T00:00:00Z',
+				unread_count: 0,
+				notification_mode: 'normal'
+			},
+			{
+				id: 'C03KEEL',
+				name: 'keel',
+				is_channel: true,
+				is_im: false,
+				created_at: '2026-11-29T00:00:00Z',
+				unread_count: 0,
+				notification_mode: 'silent'
+			},
+			{
+				id: 'C02ARGOCD',
+				name: 'argocd',
+				is_channel: true,
+				is_im: false,
+				created_at: '2026-11-29T00:00:00Z',
+				unread_count: 0,
+				notification_mode: 'off'
+			}
+		]
+		const html = renderNav({ channels, bots: BOTS, channelsLoading: false })
+		expect(html).toContain('data-mode="silent"')
+		expect(html).toContain('data-mode="off"')
+		expect(html).not.toContain('data-mode="normal"')
+	})
 })

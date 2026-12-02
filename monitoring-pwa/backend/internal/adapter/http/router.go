@@ -71,6 +71,8 @@ func NewRouter(deps Dependencies) *echo.Echo {
 	api.GET("/channels/:id/threads/:ts", chatH.GetThread)
 	api.POST("/channels/:id/messages", chatH.PostMessage)
 	api.POST("/channels/:id/read", chatH.MarkRead)
+	api.GET("/channels/:id/notification", chatH.GetChannelNotification)
+	api.PUT("/channels/:id/notification", chatH.UpdateChannelNotification)
 	api.GET("/search", chatH.Search)
 	api.GET("/alerts", alertH.ListAlerts)
 	api.GET("/notifications", notifyH.ListNotifications)

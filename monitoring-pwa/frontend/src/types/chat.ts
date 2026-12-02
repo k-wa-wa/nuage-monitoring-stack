@@ -12,6 +12,8 @@ export interface BotInfo {
 	online: boolean
 }
 
+export type ChannelNotificationMode = 'normal' | 'silent' | 'off'
+
 export interface Channel {
 	id: string
 	name: string
@@ -25,6 +27,7 @@ export interface Channel {
 	unread_count: number
 	last_read_ts?: string
 	latest_ts?: string
+	notification_mode?: ChannelNotificationMode
 }
 
 export interface SlackTextObject {

@@ -37,6 +37,13 @@ type ChannelRepository interface {
 	MarkChannelRead(userID, channelID, ts string) error
 }
 
+// ChannelNotificationRepository はユーザーごとのチャンネルプッシュ通知設定の永続化ポートである。
+type ChannelNotificationRepository interface {
+	GetChannelNotificationMode(userID, channelID string) (domain.ChannelNotificationMode, error)
+	SetChannelNotificationMode(userID, channelID string, mode domain.ChannelNotificationMode) error
+	ListChannelNotificationModesByChannel(channelID string) (map[string]domain.ChannelNotificationMode, error)
+}
+
 // MessageRepository はメッセージ・スレッド・検索・アラート・通知一覧の永続化ポートである。
 type MessageRepository interface {
 	CreateMessage(p domain.CreateMessageParams) (*domain.Message, error)
@@ -73,6 +80,7 @@ type SubscriptionRepository interface {
 type PushSender interface {
 	Broadcast(ctx context.Context, n domain.PushNotification)
 	BroadcastToUser(ctx context.Context, userID string, n domain.PushNotification)
+	BroadcastToChannel(ctx context.Context, ch domain.Channel, n domain.PushNotification)
 }
 
 // AlertLister は Alertmanager に今あるアラート一覧を取得するポートである。

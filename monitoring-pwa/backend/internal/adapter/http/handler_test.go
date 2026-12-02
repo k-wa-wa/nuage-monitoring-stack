@@ -35,6 +35,14 @@ func (m *mockSender) BroadcastToUser(_ context.Context, userID string, n domain.
 	m.userPayloads[userID] = append(m.userPayloads[userID], n)
 }
 
+func (m *mockSender) BroadcastToChannel(ctx context.Context, ch domain.Channel, n domain.PushNotification) {
+	if ch.IsIM && ch.DMUserID != "" {
+		m.BroadcastToUser(ctx, ch.DMUserID, n)
+		return
+	}
+	m.Broadcast(ctx, n)
+}
+
 func setupTestDB(t *testing.T) *postgres.DB {
 	t.Helper()
 	dsn := postgrestest.CreateTestDSN(t)
