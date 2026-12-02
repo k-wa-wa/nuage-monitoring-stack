@@ -5,19 +5,17 @@ import { useNuageUILabels } from '../shell/labels'
 export function Badge({
 	count,
 	label,
-	displayCount,
 	className
 }: {
 	count: number
 	label?: string
-	displayCount?: string
 	className?: string
 }) {
 	const labels = useNuageUILabels()
 	if (count <= 0) return null
 	return (
 		<span className={`nui-badge ${className ?? ''}`.trim()} aria-label={label ?? labels.badgeCount(count)}>
-			{count > 99 ? '99+' : (displayCount ?? count)}
+			{count > 99 ? '99+' : count}
 		</span>
 	)
 }

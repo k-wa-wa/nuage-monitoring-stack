@@ -110,14 +110,23 @@ describe('I18nProvider と複数形・エラー・日時フォーマット', () 
 	test('日時の整形は同じ日付区切り意味を保ちつつ選択ロケールで整形する', () => {
 		const now = new Date(2026, 10, 26, 15, 30)
 		const sameDay = new Date(2026, 10, 26, 9, 5).toISOString()
+		const noon = new Date(2026, 10, 26, 12, 5).toISOString()
+		const midnight = new Date(2026, 10, 26, 0, 5).toISOString()
 		const sameYear = new Date(2026, 10, 24, 14, 5).toISOString()
 		const lastYear = new Date(2025, 10, 24, 14, 5).toISOString()
+
+		expect(formatMessageTime(sameDay, true, now, 'ja')).toBe('09:05')
+		expect(formatMessageTime(noon, true, now, 'ja')).toBe('12:05')
+		expect(formatMessageTime(sameDay, true, now, 'en')).toBe('09:05')
+		expect(formatMessageTime(noon, true, now, 'en')).toBe('12:05')
+		expect(formatMessageTime(midnight, true, now, 'en')).toBe('00:05')
 
 		expect(formatMessageTime(sameDay, false, now, 'ja')).toBe('09:05')
 		expect(formatMessageTime(sameYear, false, now, 'ja')).toBe('11/24 14:05')
 		expect(formatMessageTime(lastYear, false, now, 'ja')).toBe('2025/11/24 14:05')
 
-		expect(formatMessageTime(sameDay, false, now, 'en')).toContain('9:05')
+		expect(formatMessageTime(sameDay, false, now, 'en')).toMatch(/9:05\s*AM/)
+		expect(formatMessageTime(noon, false, now, 'en')).toMatch(/12:05\s*PM/)
 		expect(formatMessageTime(sameYear, false, now, 'en')).toContain('Nov 24')
 		expect(formatMessageTime(lastYear, false, now, 'en')).toContain('2025')
 

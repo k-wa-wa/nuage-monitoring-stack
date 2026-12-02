@@ -20,7 +20,7 @@ export const formatHistoryTimestamp = (isoString: string, locale = 'ja-JP') => {
 
 // formatMessageTime はメッセージ行の時刻を Slack と同じく短く出す。
 // 今日なら「14:05」、今年なら「11/26 14:05」(英語は "Nov 26, 2:05 PM")、それより前は年付き。
-// timeOnly は連続投稿の左端に出す時刻用で、常に時刻だけを返す。
+// timeOnly は連続投稿の左端に出す時刻用で、36px 欄に収まる 24 時間表記の時刻だけを返す。
 export const formatMessageTime = (
 	isoString: string,
 	timeOnly = false,
@@ -29,11 +29,11 @@ export const formatMessageTime = (
 ) => {
 	const d = new Date(isoString)
 	if (isNaN(d.getTime())) return ''
+	if (timeOnly) {
+		return getFormatter(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d)
+	}
 	const isJa = locale.startsWith('ja')
 	const hourOption = isJa ? '2-digit' : 'numeric'
-	if (timeOnly) {
-		return getFormatter(locale, { hour: hourOption, minute: '2-digit' }).format(d)
-	}
 	const sameDay =
 		d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
 	if (sameDay) {

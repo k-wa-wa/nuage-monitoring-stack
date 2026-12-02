@@ -1,8 +1,5 @@
 /** 対応する表示言語の一覧。言語を追加する際はここに定義を足し、翻訳カタログを追加する。 */
-export const SUPPORTED_LOCALES = [
-	{ code: 'ja', nativeLabel: '日本語' },
-	{ code: 'en', nativeLabel: 'English' }
-] as const
+export const SUPPORTED_LOCALES = [{ code: 'ja' }, { code: 'en' }] as const
 
 export type Locale = (typeof SUPPORTED_LOCALES)[number]['code']
 
