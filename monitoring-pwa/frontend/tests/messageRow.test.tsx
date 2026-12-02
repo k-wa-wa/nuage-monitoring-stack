@@ -18,7 +18,7 @@ const MESSAGE: ChatMessage = {
 	updated_at: '2026-11-29T00:00:00Z'
 }
 
-function renderRow(threadLink?: string) {
+function renderRow(threadLink?: string, message: ChatMessage = MESSAGE) {
 	return renderToStaticMarkup(
 		createElement(
 			I18nProvider,
@@ -27,7 +27,7 @@ function renderRow(threadLink?: string) {
 				MemoryRouter,
 				null,
 				createElement(MessageRow, {
-					message: MESSAGE,
+					message,
 					currentUserId: 'U01TEST',
 					currentUserName: 'Admin',
 					channelsById: {},
@@ -48,13 +48,7 @@ describe('MessageRow のリアクション', () => {
 				{ name: 'party_parrot', users: ['U01BOT'], count: 1 }
 			]
 		}
-		const html = renderToStaticMarkup(
-			createElement(
-				MemoryRouter,
-				null,
-				createElement(MessageRow, { message, currentUserId: 'U01TEST', currentUserName: 'Admin' })
-			)
-		)
+		const html = renderRow(undefined, message)
 		const doc = new JSDOM(html).window.document
 		const items = [...doc.querySelectorAll('.msg-reactions .msg-reaction')]
 		expect(items.map((li) => li.textContent)).toEqual(['👀1', '👍2', ':party_parrot:1'])
@@ -64,13 +58,7 @@ describe('MessageRow のリアクション', () => {
 
 	test('リアクションが無ければ何も出さない', () => {
 		expect(renderRow()).not.toContain('msg-reactions')
-		const html = renderToStaticMarkup(
-			createElement(
-				MemoryRouter,
-				null,
-				createElement(MessageRow, { message: { ...MESSAGE, reactions: [] }, currentUserId: 'U01TEST', currentUserName: 'Admin' })
-			)
-		)
+		const html = renderRow(undefined, { ...MESSAGE, reactions: [] })
 		expect(html).not.toContain('msg-reactions')
 	})
 })
@@ -93,23 +81,7 @@ describe('MessageRow のスレッド操作', () => {
 
 	test('返信があるメッセージは、これまでどおり件数のリンクも出す', () => {
 		const message = { ...MESSAGE, reply_count: 3 }
-		const html = renderToStaticMarkup(
-			createElement(
-				I18nProvider,
-				{ locale: 'ja' },
-				createElement(
-					MemoryRouter,
-					null,
-					createElement(MessageRow, {
-						message,
-						currentUserId: 'U01TEST',
-						currentUserName: 'Admin',
-						channelsById: {},
-						threadLink: '/tabs/home/channels/C01GENERAL/threads/1700000079.000100'
-					})
-				)
-			)
-		)
+		const html = renderRow('/tabs/home/channels/C01GENERAL/threads/1700000079.000100', message)
 		expect(html).toContain('3 件の返信')
 		expect(html).toContain('aria-label="スレッドを開く"')
 	})
