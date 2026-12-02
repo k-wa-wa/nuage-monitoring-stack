@@ -1,5 +1,6 @@
 import { forwardRef, useLayoutEffect, useRef, type InputHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { Search, X } from 'lucide-react'
+import { useNuageUILabels } from '../shell/labels'
 
 interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
 	label?: string
@@ -69,10 +70,13 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function 
 interface SearchFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'> {
 	value: string
 	onChange: (value: string) => void
+	clearLabel?: string
 }
 
 /** 検索欄である。中身があれば右に消すボタンを出す。 */
-export function SearchField({ value, onChange, placeholder = '検索', className, ...rest }: SearchFieldProps) {
+export function SearchField({ value, onChange, placeholder, clearLabel, className, ...rest }: SearchFieldProps) {
+	const labels = useNuageUILabels()
+	const resolvedPlaceholder = placeholder ?? labels.search
 	return (
 		<div className={`nui-search ${className ?? ''}`.trim()}>
 			<Search size={16} className="nui-search-icon" aria-hidden="true" />
@@ -80,13 +84,18 @@ export function SearchField({ value, onChange, placeholder = '検索', className
 				type="search"
 				className="nui-input nui-search-input"
 				value={value}
-				placeholder={placeholder}
-				aria-label={placeholder}
+				placeholder={resolvedPlaceholder}
+				aria-label={resolvedPlaceholder}
 				onChange={(e) => onChange(e.target.value)}
 				{...rest}
 			/>
 			{value ? (
-				<button type="button" className="nui-search-clear nui-pressable" aria-label="消す" onClick={() => onChange('')}>
+				<button
+					type="button"
+					className="nui-search-clear nui-pressable"
+					aria-label={clearLabel ?? labels.clear}
+					onClick={() => onChange('')}
+				>
 					<X size={14} aria-hidden="true" />
 				</button>
 			) : null}

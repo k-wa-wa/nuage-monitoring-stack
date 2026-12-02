@@ -1,5 +1,6 @@
 import { useMemo, useState, type ImgHTMLAttributes } from 'react'
 import { createPortal } from 'react-dom'
+import { defineMessages, useIntl } from 'react-intl'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeRaw from 'rehype-raw'
@@ -8,6 +9,20 @@ import ImageLightbox from './ImageLightbox'
 import { preprocessSlackSyntax, slackSanitizeSchema } from '../utils/mrkdwn'
 import { sanitizeExternalUrl } from '../utils/url'
 import type { SlackBlock, SlackTextObject } from '../types/chat'
+
+const messages = defineMessages<{
+	imageFallback: {}
+	openImageFullscreen: { label: string }
+}>({
+	imageFallback: {
+		id: 'message.imageAltFallback',
+		defaultMessage: '画像'
+	},
+	openImageFullscreen: {
+		id: 'message.openImageFullscreen',
+		defaultMessage: '{label} を全画面で表示'
+	}
+})
 
 interface SlackRichTextProps {
 	text: string
@@ -31,15 +46,16 @@ function SlackInlineImage({
 	alt: string
 	onOpen: () => void
 } & ImgHTMLAttributes<HTMLImageElement>) {
+	const intl = useIntl()
 	const [loaded, setLoaded] = useState(false)
-	const label = alt || '画像'
+	const label = alt || intl.formatMessage(messages.imageFallback)
 	return (
 		<button
 			type="button"
 			onClick={onOpen}
 			className="slack-image-trigger"
 			data-loaded={loaded ? 'true' : 'false'}
-			aria-label={`${label} を全画面で表示`}
+			aria-label={intl.formatMessage(messages.openImageFullscreen, { label })}
 		>
 			<img
 				{...rest}
@@ -54,7 +70,10 @@ function SlackInlineImage({
 	)
 }
 
-function createMarkdownComponents(onOpenImage: (img: LightboxImage) => void): Components {
+function createMarkdownComponents(
+	onOpenImage: (img: LightboxImage) => void,
+	fallbackAlt: string
+): Components {
 	return {
 		a: ({ node: _node, href, children, ...rest }) => {
 			const safeHttp = sanitizeExternalUrl(href)
@@ -80,7 +99,7 @@ function createMarkdownComponents(onOpenImage: (img: LightboxImage) => void): Co
 			if (!safeSrc) {
 				return null
 			}
-			const label = alt || '画像'
+			const label = alt || fallbackAlt
 			return (
 				<SlackInlineImage
 					{...rest}
@@ -181,8 +200,10 @@ export default function SlackRichText({
 	botNamesByUserId,
 	channelsById
 }: SlackRichTextProps) {
+	const intl = useIntl()
+	const fallbackAlt = intl.formatMessage(messages.imageFallback)
 	const [lightbox, setLightbox] = useState<LightboxImage | null>(null)
-	const markdownComponents = useMemo(() => createMarkdownComponents(setLightbox), [])
+	const markdownComponents = useMemo(() => createMarkdownComponents(setLightbox, fallbackAlt), [fallbackAlt])
 
 	const supportedBlocks = Array.isArray(blocks)
 		? blocks.filter(

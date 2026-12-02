@@ -1,33 +1,90 @@
 import { Page, Segmented } from '@nuage/ui'
+import { defineMessages, useIntl } from 'react-intl'
 import ThreadFeedList from '../components/ThreadFeedList'
 import { useAlerts } from '../hooks/useAlerts'
+import { formatAppError } from '../i18n/errors'
 import { threadPath } from '../routes/paths'
 import type { AlertFilter } from '../types/chat'
 
-const EMPTY_TEXT: Record<AlertFilter, string> = {
-	all: 'アラートはまだない。',
-	firing: '発生中のアラートはない。',
-	resolved: '解決済みのアラートはない。'
-}
+const messages = defineMessages<{
+	title: {}
+	loading: {}
+	filterLabel: {}
+	filterAll: {}
+	filterFiring: {}
+	filterFiringWithCount: { count: number }
+	filterResolved: {}
+}>({
+	title: {
+		id: 'alerts.title',
+		defaultMessage: 'アラート'
+	},
+	loading: {
+		id: 'alerts.loading',
+		defaultMessage: 'アラートを読み込んでいる…'
+	},
+	filterLabel: {
+		id: 'alerts.filterLabel',
+		defaultMessage: 'アラートの絞り込み'
+	},
+	filterAll: {
+		id: 'alerts.filter.all',
+		defaultMessage: 'すべて'
+	},
+	filterFiring: {
+		id: 'alerts.filter.firing',
+		defaultMessage: '発生中'
+	},
+	filterFiringWithCount: {
+		id: 'alerts.filter.firingWithCount',
+		defaultMessage: '発生中 {count, number}'
+	},
+	filterResolved: {
+		id: 'alerts.filter.resolved',
+		defaultMessage: '解決済み'
+	}
+})
+
+const emptyMessages = defineMessages<Record<AlertFilter, {}>>({
+	all: {
+		id: 'alerts.empty.all',
+		defaultMessage: 'アラートはまだない。'
+	},
+	firing: {
+		id: 'alerts.empty.firing',
+		defaultMessage: '発生中のアラートはない。'
+	},
+	resolved: {
+		id: 'alerts.empty.resolved',
+		defaultMessage: '解決済みのアラートはない。'
+	}
+})
 
 export default function AlertsPage() {
+	const intl = useIntl()
 	const { items, firingCount, filter, setFilter, loading, error, reload } = useAlerts()
 	const initialLoading = loading && items === null
 
 	return (
 		<Page
-			title="アラート"
+			title={intl.formatMessage(messages.title)}
 			loading={initialLoading}
-			loadingMessage="アラートを読み込んでいる…"
+			loadingMessage={intl.formatMessage(messages.loading)}
 			headerExtra={
 				<Segmented
-					label="アラートの絞り込み"
+					label={intl.formatMessage(messages.filterLabel)}
 					value={filter}
 					onChange={setFilter}
 					options={[
-						{ value: 'all', label: 'すべて' },
-						{ value: 'firing', label: `発生中${firingCount > 0 ? ` ${firingCount}` : ''}` },
-						{ value: 'resolved', label: '解決済み' }
+						{ value: 'all', label: intl.formatMessage(messages.filterAll) },
+						{
+							value: 'firing',
+							label:
+								firingCount > 0
+									? intl.formatMessage(messages.filterFiringWithCount, { count: firingCount })
+									: intl.formatMessage(messages.filterFiring)
+						},
+						{ value: 'resolved', label: intl.formatMessage(messages.filterResolved) }
 					]}
 				/>
 			}
@@ -35,8 +92,8 @@ export default function AlertsPage() {
 			<ThreadFeedList
 				items={items}
 				loading={loading}
-				error={error}
-				emptyText={EMPTY_TEXT[filter]}
+				error={formatAppError(intl, error)}
+				emptyText={intl.formatMessage(emptyMessages[filter])}
 				onReload={reload}
 				linkFor={(channelId, ts) => threadPath('/tabs/alerts', channelId, ts)}
 			/>

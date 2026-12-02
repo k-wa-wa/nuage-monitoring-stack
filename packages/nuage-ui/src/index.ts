@@ -2,6 +2,7 @@
 // 対象は PC・タブレットのブラウザと iPhone の PWA。CSS は '@nuage/ui/styles.css' を一度だけ読み込む。
 
 export { AppShell } from './shell/AppShell'
+export { NuageUIProvider, DEFAULT_NUAGE_UI_LABELS, type NuageUILabels } from './shell/labels'
 export { useMediaQuery, useIsWide, usePrefersReducedMotion, useIsStandalone, WIDE_QUERY } from './shell/media'
 
 export { StackView, useStack, useIsTopPage, usePageLocation, type NuageNav } from './navigation/StackView'

@@ -18,6 +18,7 @@ export interface TabDefinition {
 
 interface TabbedStacksProps {
 	tabs: TabDefinition[]
+	navLabel?: string
 }
 
 /**
@@ -25,7 +26,7 @@ interface TabbedStacksProps {
  * 見えていないタブも DOM に残す (戻った時にスクロール位置や入力が残る)。
  * 画面を押し込んでいる間 (2 枚目以降) はタブバーを隠す (iOS と同じ)。
  */
-export function TabbedStacks({ tabs }: TabbedStacksProps) {
+export function TabbedStacks({ tabs, navLabel }: TabbedStacksProps) {
 	const { pathname } = useLocation()
 	const navigate = useNavigate()
 	const topPaths = useRef<Record<string, string>>({})
@@ -69,6 +70,7 @@ export function TabbedStacks({ tabs }: TabbedStacksProps) {
 			))}
 			{showTabBar && (
 				<TabBar
+					navLabel={navLabel}
 					items={tabs.map((t) => ({
 						key: t.key,
 						label: t.label,

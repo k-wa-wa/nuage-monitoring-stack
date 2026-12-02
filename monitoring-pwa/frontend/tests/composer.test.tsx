@@ -32,6 +32,7 @@ dom.window.matchMedia = ((query: string) => ({
 })) as unknown as typeof window.matchMedia
 
 const { act, cleanup, fireEvent, render, screen } = await import('@testing-library/react')
+const { I18nProvider } = await import('../src/i18n/I18nProvider')
 const { default: Composer } = await import('../src/components/Composer')
 
 afterAll(() => {
@@ -53,14 +54,18 @@ describe('Composer @メンション補完', () => {
 	test('@ 入力で候補ポップアップを表示し、絞り込み・上下キー・Enter 確定・誤送信防止ができる', async () => {
 		const sent: string[] = []
 		render(
-			createElement(Composer, {
-				placeholder: 'メッセージ',
-				bots: TEST_BOTS,
-				onSend: async (text) => {
-					sent.push(text)
-					return true
-				}
-			})
+			createElement(
+				I18nProvider,
+				{ locale: 'ja' },
+				createElement(Composer, {
+					placeholder: 'メッセージ',
+					bots: TEST_BOTS,
+					onSend: async (text) => {
+						sent.push(text)
+						return true
+					}
+				})
+			)
 		)
 
 		const input = screen.getByPlaceholderText('メッセージ') as HTMLTextAreaElement
@@ -98,11 +103,15 @@ describe('Composer @メンション補完', () => {
 
 	test('キーワード絞り込み・Tab 確定・Esc 閉じ・クリック確定が動作する', async () => {
 		render(
-			createElement(Composer, {
-				placeholder: 'スレッドに返信',
-				bots: TEST_BOTS,
-				onSend: async () => true
-			})
+			createElement(
+				I18nProvider,
+				{ locale: 'ja' },
+				createElement(Composer, {
+					placeholder: 'スレッドに返信',
+					bots: TEST_BOTS,
+					onSend: async () => true
+				})
+			)
 		)
 
 		const input = screen.getByPlaceholderText('スレッドに返信') as HTMLTextAreaElement

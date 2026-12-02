@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useNuageUILabels } from '../shell/labels'
 
 export const DEFAULT_ASIDE_WIDTH = 420
 export const MIN_ASIDE_WIDTH = 320
@@ -24,6 +25,8 @@ export interface SplitViewProps {
 	maxAsideWidth?: number
 	/** ダブルクリック時の初期幅 (px)。既定 420 */
 	defaultAsideWidth?: number
+	/** 右ペイン幅調整セパレーターの読み上げラベル */
+	resizerLabel?: string
 }
 
 function clampWidth(value: number, min: number, max: number): number {
@@ -40,8 +43,10 @@ export function SplitView({
 	onAsideWidthChange,
 	minAsideWidth = MIN_ASIDE_WIDTH,
 	maxAsideWidth = MAX_ASIDE_WIDTH,
-	defaultAsideWidth = DEFAULT_ASIDE_WIDTH
+	defaultAsideWidth = DEFAULT_ASIDE_WIDTH,
+	resizerLabel
 }: SplitViewProps) {
+	const labels = useNuageUILabels()
 	const containerRef = useRef<HTMLDivElement | null>(null)
 	const asideRef = useRef<HTMLElement | null>(null)
 	const [internalWidth, setInternalWidth] = useState(() => clampWidth(defaultAsideWidth, minAsideWidth, maxAsideWidth))
@@ -172,7 +177,7 @@ export function SplitView({
 						role="separator"
 						tabIndex={0}
 						aria-orientation="vertical"
-						aria-label="スレッドペインの幅を調整"
+						aria-label={resizerLabel ?? labels.resizeAside}
 						aria-valuemin={minAsideWidth}
 						aria-valuemax={maxAsideWidth}
 						aria-valuenow={displayWidth}

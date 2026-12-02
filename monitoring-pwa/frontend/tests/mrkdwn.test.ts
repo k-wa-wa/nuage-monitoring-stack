@@ -2,19 +2,24 @@ import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import SlackRichText from '../src/components/SlackRichText'
+import { I18nProvider } from '../src/i18n/I18nProvider'
 import { preprocessSlackSyntax } from '../src/utils/mrkdwn'
 
 function renderRichText(text: string, blocks?: Parameters<typeof SlackRichText>[0]['blocks']) {
 	return renderToStaticMarkup(
-		createElement(SlackRichText, {
-			text,
-			blocks,
-			botNamesByUserId: {
-				U01BOT: 'nuage-bot',
-				U02ECHOBOT: 'Echo Bot'
-			},
-			channelsById: { C01ALERTMGR: 'alertmanager' }
-		})
+		createElement(
+			I18nProvider,
+			{ locale: 'ja' },
+			createElement(SlackRichText, {
+				text,
+				blocks,
+				botNamesByUserId: {
+					U01BOT: 'nuage-bot',
+					U02ECHOBOT: 'Echo Bot'
+				},
+				channelsById: { C01ALERTMGR: 'alertmanager' }
+			})
+		)
 	)
 }
 

@@ -5,6 +5,7 @@ import type { Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import MessageRow from '../src/components/MessageRow'
+import { I18nProvider } from '../src/i18n/I18nProvider'
 import type { ChatMessage } from '../src/types/chat'
 
 const MESSAGE: ChatMessage = {
@@ -20,15 +21,19 @@ const MESSAGE: ChatMessage = {
 function renderRow(threadLink?: string) {
 	return renderToStaticMarkup(
 		createElement(
-			MemoryRouter,
-			null,
-			createElement(MessageRow, {
-				message: MESSAGE,
-				currentUserId: 'U01TEST',
-				currentUserName: 'Admin',
-				channelsById: {},
-				threadLink
-			})
+			I18nProvider,
+			{ locale: 'ja' },
+			createElement(
+				MemoryRouter,
+				null,
+				createElement(MessageRow, {
+					message: MESSAGE,
+					currentUserId: 'U01TEST',
+					currentUserName: 'Admin',
+					channelsById: {},
+					threadLink
+				})
+			)
 		)
 	)
 }
@@ -53,15 +58,19 @@ describe('MessageRow のスレッド操作', () => {
 		const message = { ...MESSAGE, reply_count: 3 }
 		const html = renderToStaticMarkup(
 			createElement(
-				MemoryRouter,
-				null,
-				createElement(MessageRow, {
-					message,
-					currentUserId: 'U01TEST',
-					currentUserName: 'Admin',
-					channelsById: {},
-					threadLink: '/tabs/home/channels/C01GENERAL/threads/1700000079.000100'
-				})
+				I18nProvider,
+				{ locale: 'ja' },
+				createElement(
+					MemoryRouter,
+					null,
+					createElement(MessageRow, {
+						message,
+						currentUserId: 'U01TEST',
+						currentUserName: 'Admin',
+						channelsById: {},
+						threadLink: '/tabs/home/channels/C01GENERAL/threads/1700000079.000100'
+					})
+				)
 			)
 		)
 		expect(html).toContain('3 件の返信')
@@ -122,25 +131,29 @@ describe('MessageRow の長押し操作シート', () => {
 		act(() => {
 			root!.render(
 				createElement(
-					MemoryRouter,
-					{ initialEntries: ['/tabs/home/channels/C01GENERAL'] },
+					I18nProvider,
+					{ locale: 'ja' },
 					createElement(
-						Routes,
-						null,
-						createElement(Route, {
-							path: '/tabs/home/channels/C01GENERAL',
-							element: createElement(MessageRow, {
-								message,
-								currentUserId: 'U01TEST',
-								currentUserName: 'Admin',
-								channelsById: {},
-								threadLink
+						MemoryRouter,
+						{ initialEntries: ['/tabs/home/channels/C01GENERAL'] },
+						createElement(
+							Routes,
+							null,
+							createElement(Route, {
+								path: '/tabs/home/channels/C01GENERAL',
+								element: createElement(MessageRow, {
+									message,
+									currentUserId: 'U01TEST',
+									currentUserName: 'Admin',
+									channelsById: {},
+									threadLink
+								})
+							}),
+							createElement(Route, {
+								path: '/tabs/home/channels/C01GENERAL/threads/:ts',
+								element: createElement('div', { 'data-testid': 'thread-screen' }, 'スレッド画面')
 							})
-						}),
-						createElement(Route, {
-							path: '/tabs/home/channels/C01GENERAL/threads/:ts',
-							element: createElement('div', { 'data-testid': 'thread-screen' }, 'スレッド画面')
-						})
+						)
 					)
 				)
 			)

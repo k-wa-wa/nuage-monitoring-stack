@@ -175,7 +175,7 @@ describe('useChannelSearch', () => {
 		})
 
 		await waitFor(() => expect(result.current.searching).toBe(false))
-		expect(result.current.error).toBe('検索できなかった。')
+		expect(result.current.error).toEqual({ code: 'search.failed', status: 500 })
 	})
 })
 
@@ -218,7 +218,7 @@ describe('useAlerts と useNotifications', () => {
 		const { result } = renderHook(() => useAlerts(), { wrapper: makeWrapper(store) })
 
 		await waitFor(() => expect(result.current.loading).toBe(false))
-		expect(result.current.error).toBe('アラートを読み込めなかった。')
+		expect(result.current.error).toEqual({ code: 'alerts.load_failed', status: 500 })
 		expect(result.current.items).toBeNull()
 
 		act(() => {
@@ -277,7 +277,7 @@ describe('useAlerts と useNotifications', () => {
 		const { result } = renderHook(() => useNotifications(), { wrapper: makeWrapper(store) })
 
 		await waitFor(() => expect(result.current.loading).toBe(false))
-		expect(result.current.error).toBe('通知を読み込めなかった。')
+		expect(result.current.error).toEqual({ code: 'notifications.load_failed', status: 500 })
 		expect(result.current.items).toBeNull()
 
 		act(() => {
@@ -500,7 +500,7 @@ describe('ChatContext のロード中 SSE 割り込み防止', () => {
 				await loadPromise
 			})
 			expect(result.current.chData?.loaded).toBe(false)
-			expect(result.current.chData?.error).toBe('メッセージを読み込めなかった。')
+			expect(result.current.chData?.error).toEqual({ code: 'chat.channel_load_failed', status: 500 })
 			expect(result.current.chData?.messages).toEqual([])
 		} finally {
 			if (savedES === undefined) delete (globalThis as Record<string, unknown>).EventSource

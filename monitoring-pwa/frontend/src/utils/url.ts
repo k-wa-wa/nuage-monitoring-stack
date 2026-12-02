@@ -85,50 +85,78 @@ export const parseAlertDetails = (details?: string): AlertDetailsParsed | null =
 	}
 }
 
-// 通知アイテムから遷移可能な外部アプリのリンク一覧を抽出する。
-export const extractExternalLinks = (
+export type ExternalLinkKind = 'logs' | 'grafana' | 'prometheus' | 'dashboard' | 'runbook' | 'target_app'
+
+export interface ExternalLinkSpec {
+	kind: ExternalLinkKind
+	url: string
+	variant: 'primary' | 'secondary'
+}
+
+const DEFAULT_EXTERNAL_LINK_LABELS: Record<ExternalLinkKind, string> = {
+	logs: 'ログを確認 (Grafana)',
+	grafana: 'Grafanaで確認',
+	prometheus: 'Prometheusで確認',
+	dashboard: 'ダッシュボードを開く',
+	runbook: 'Runbookを開く',
+	target_app: '対象アプリを開く'
+}
+
+// 通知アイテムから遷移可能な外部アプリのリンク定義を抽出する。
+export const extractExternalLinkSpecs = (
 	item: UnifiedNotification,
 	grafanaBase: string = GRAFANA_BASE_URL
-): ExternalLink[] => {
-	const links: ExternalLink[] = []
+): ExternalLinkSpec[] => {
+	const links: ExternalLinkSpec[] = []
 	const seenUrls = new Set<string>()
 
-	const pushLink = (label: string, rawUrl: string | null | undefined, variant: 'primary' | 'secondary') => {
+	const pushLink = (kind: ExternalLinkKind, rawUrl: string | null | undefined, variant: 'primary' | 'secondary') => {
 		const safe = sanitizeExternalUrl(rawUrl)
 		if (!safe || seenUrls.has(safe)) return
 		seenUrls.add(safe)
-		links.push({ label, url: safe, variant })
+		links.push({ kind, url: safe, variant })
 	}
 
 	if (item.kind === 'alert') {
 		const parsed = parseAlertDetails(item.details)
 		const logsUrl = parsed?.labels ? getLogsUrl(parsed.labels, grafanaBase) : null
 		if (logsUrl) {
-			pushLink('ログを確認 (Grafana)', logsUrl, 'primary')
+			pushLink('logs', logsUrl, 'primary')
 		}
 
 		const rawGenerator = parsed?.generatorURL || item.url
 		if (rawGenerator) {
 			const genUrl = rewriteGeneratorUrl(rawGenerator, grafanaBase)
-			const label = genUrl.includes('/grafana/') ? 'Grafanaで確認' : 'Prometheusで確認'
-			pushLink(label, genUrl, logsUrl ? 'secondary' : 'primary')
+			const kind = genUrl.includes('/grafana/') ? 'grafana' : 'prometheus'
+			pushLink(kind, genUrl, logsUrl ? 'secondary' : 'primary')
 		}
 
 		const dashboardUrl = parsed?.annotations?.dashboard_url
 		if (dashboardUrl) {
-			pushLink('ダッシュボードを開く', dashboardUrl, 'secondary')
+			pushLink('dashboard', dashboardUrl, 'secondary')
 		}
 
 		const runbookUrl = parsed?.annotations?.runbook_url
 		if (runbookUrl) {
-			pushLink('Runbookを開く', runbookUrl, 'secondary')
+			pushLink('runbook', runbookUrl, 'secondary')
 		}
 		return links
 	}
 
 	// 一般通知 (Argo CD / Keel / 汎用 Webhook)
 	if (item.url) {
-		pushLink('対象アプリを開く', item.url, 'primary')
+		pushLink('target_app', item.url, 'primary')
 	}
 	return links
 }
+
+// 通知アイテムから遷移可能な外部アプリのリンク一覧を抽出する。
+export const extractExternalLinks = (
+	item: UnifiedNotification,
+	grafanaBase: string = GRAFANA_BASE_URL
+): ExternalLink[] =>
+	extractExternalLinkSpecs(item, grafanaBase).map((spec) => ({
+		label: DEFAULT_EXTERNAL_LINK_LABELS[spec.kind],
+		url: spec.url,
+		variant: spec.variant
+	}))

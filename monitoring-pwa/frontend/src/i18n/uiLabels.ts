@@ -1,0 +1,16 @@
+import type { NuageUILabels } from '@nuage/ui'
+import type { IntlShape } from 'react-intl'
+import { uiMessages } from './messages'
+
+export function createNuageUILabels(intl: IntlShape): NuageUILabels {
+	return {
+		back: intl.formatMessage(uiMessages.back),
+		close: intl.formatMessage(uiMessages.close),
+		loading: intl.formatMessage(uiMessages.loading),
+		search: intl.formatMessage(uiMessages.search),
+		clear: intl.formatMessage(uiMessages.clear),
+		tabs: intl.formatMessage(uiMessages.tabs),
+		resizeAside: intl.formatMessage(uiMessages.resizeAside),
+		badgeCount: (count) => intl.formatMessage(uiMessages.badgeCount, { count })
+	}
+}

@@ -1,11 +1,23 @@
 import type { ReactNode } from 'react'
+import { useNuageUILabels } from '../shell/labels'
 
 /** 未読数などの数のバッジである。0 以下なら出さない。99 を超えたら 99+。 */
-export function Badge({ count, className }: { count: number; className?: string }) {
+export function Badge({
+	count,
+	label,
+	displayCount,
+	className
+}: {
+	count: number
+	label?: string
+	displayCount?: string
+	className?: string
+}) {
+	const labels = useNuageUILabels()
 	if (count <= 0) return null
 	return (
-		<span className={`nui-badge ${className ?? ''}`.trim()} aria-label={`${count} 件`}>
-			{count > 99 ? '99+' : count}
+		<span className={`nui-badge ${className ?? ''}`.trim()} aria-label={label ?? labels.badgeCount(count)}>
+			{count > 99 ? '99+' : (displayCount ?? count)}
 		</span>
 	)
 }

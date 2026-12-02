@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BackButton, Button, EmptyState, IconButton, LoadingState, Page, useIsTopPage, useIsWide } from '@nuage/ui'
 import { X } from 'lucide-react'
+import { defineMessages, useIntl } from 'react-intl'
 import { useNavigate, useParams } from 'react-router-dom'
 import Composer from '../components/Composer'
 import MessageRow from '../components/MessageRow'
@@ -8,15 +9,42 @@ import MessageTimeline from '../components/MessageTimeline'
 import NewMessagesButton from '../components/NewMessagesButton'
 import NotificationDetailPanel from '../components/NotificationDetailPanel'
 import { useChatScroll } from '../hooks/useChatScroll'
+import { formatAppError } from '../i18n/errors'
+import { commonMessages } from '../i18n/messages'
 import { channelPath, useTabBase } from '../routes/paths'
 import { channelTitle, threadKey, useChatActions, useChatState } from '../state/chatStore'
 import { useBotNamesByUserId, useChannelsById } from '../state/selectors'
+import type { AppError } from '../types/i18n'
 import { messageToUnified } from '../utils/notification'
 import { GRAFANA_BASE_URL } from '../utils/url'
 
 const EMPTY: never[] = []
 
+const messages = defineMessages({
+	title: {
+		id: 'thread.title',
+		defaultMessage: 'スレッド'
+	},
+	close: {
+		id: 'thread.close',
+		defaultMessage: 'スレッドを閉じる'
+	},
+	composerPlaceholder: {
+		id: 'thread.composerPlaceholder',
+		defaultMessage: 'スレッドに返信'
+	},
+	notFound: {
+		id: 'thread.notFound',
+		defaultMessage: 'このスレッドは見つからなかった。'
+	},
+	noReplies: {
+		id: 'thread.noReplies',
+		defaultMessage: '返信はまだない'
+	}
+})
+
 export default function ThreadPage() {
+	const intl = useIntl()
 	const { channelId = '', ts = '' } = useParams<{ channelId: string; ts: string }>()
 	const { loadThread, postMessage, enterChannel } = useChatActions()
 	const user = useChatState((s) => s.user)
@@ -31,7 +59,7 @@ export default function ThreadPage() {
 	const navigate = useNavigate()
 	const parent = data?.parent ?? null
 	const replies = data?.replies ?? EMPTY
-	const [sendError, setSendError] = useState<string | null>(null)
+	const [sendError, setSendError] = useState<AppError | null>(null)
 	const scrollRef = useRef<HTMLDivElement | null>(null)
 
 	useEffect(() => {
@@ -58,7 +86,7 @@ export default function ThreadPage() {
 		setSendError(null)
 		stickToBottomOnNext()
 		const res = await postMessage(channelId, text, ts)
-		if (!res.ok) setSendError(res.error ?? '送信に失敗した。')
+		if (!res.ok) setSendError(res.error ?? { code: 'chat.send_network_error' })
 		return res.ok
 	}
 
@@ -68,28 +96,45 @@ export default function ThreadPage() {
 	return (
 		<Page
 			className="chat-page"
-			title="スレッド"
+			title={intl.formatMessage(messages.title)}
 			subtitle={channelTitle(channel, bots)}
 			start={isWide ? undefined : <BackButton />}
-			end={isWide ? <IconButton label="スレッドを閉じる" icon={<X size={18} aria-hidden="true" />} onClick={close} /> : undefined}
+			end={
+				isWide ? (
+					<IconButton
+						label={intl.formatMessage(messages.close)}
+						icon={<X size={18} aria-hidden="true" />}
+						onClick={close}
+					/>
+				) : undefined
+			}
 			scrollRef={scrollRef}
 			onScroll={handleScroll}
-			footer={<Composer placeholder="スレッドに返信" onSend={handleSend} bots={bots} error={sendError} />}
+			footer={
+				<Composer
+					placeholder={intl.formatMessage(messages.composerPlaceholder)}
+					onSend={handleSend}
+					bots={bots}
+					error={formatAppError(intl, sendError)}
+				/>
+			}
 		>
 			<div className="chat-inner">
 				{!data?.loaded && !parent ? (
 					data?.error ? (
 						<EmptyState>
-							<p>{data.error}</p>
+							<p>{formatAppError(intl, data.error)}</p>
 							<div className="empty-action">
-								<Button onClick={() => void loadThread(channelId, ts)}>再読み込み</Button>
+								<Button onClick={() => void loadThread(channelId, ts)}>
+									{intl.formatMessage(commonMessages.reload)}
+								</Button>
 							</div>
 						</EmptyState>
 					) : (
 						<LoadingState />
 					)
 				) : !parent ? (
-					<EmptyState>このスレッドは見つからなかった。</EmptyState>
+					<EmptyState>{intl.formatMessage(messages.notFound)}</EmptyState>
 				) : (
 					<>
 						<MessageRow
@@ -105,7 +150,11 @@ export default function ThreadPage() {
 							</div>
 						)}
 						<div className="replies-divider" role="separator">
-							<span>{replies.length > 0 ? `${replies.length} 件の返信` : '返信はまだない'}</span>
+							<span>
+								{replies.length > 0
+									? intl.formatMessage(commonMessages.repliesCount, { count: replies.length })
+									: intl.formatMessage(messages.noReplies)}
+							</span>
 						</div>
 						<MessageTimeline
 							messages={replies}

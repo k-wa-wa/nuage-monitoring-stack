@@ -511,6 +511,10 @@
   color: var(--accent);
 }
 
+.settings-check {
+  color: var(--accent);
+}
+
 .settings-code {
   padding: var(--space-3);
   border-bottom: 1px solid var(--line);

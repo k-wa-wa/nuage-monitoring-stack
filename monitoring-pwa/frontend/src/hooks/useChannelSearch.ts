@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
+import { ApiError } from '../api/client'
 import { searchMessages } from '../api/chat'
 import type { SearchResult } from '../types/chat'
+import type { AppError } from '../types/i18n'
 
 const SEARCH_DEBOUNCE_MS = 250
 
@@ -9,7 +11,7 @@ export function useChannelSearch() {
 	const [query, setQuery] = useState('')
 	const [results, setResults] = useState<SearchResult[] | null>(null)
 	const [searching, setSearching] = useState(false)
-	const [error, setError] = useState<string | null>(null)
+	const [error, setError] = useState<AppError | null>(null)
 
 	const handleQueryChange = useCallback((next: string) => {
 		setQuery(next)
@@ -36,7 +38,10 @@ export function useChannelSearch() {
 				}
 			} catch (err) {
 				if ((err as Error).name !== 'AbortError') {
-					setError('検索できなかった。')
+					setError({
+						code: 'search.failed',
+						status: err instanceof ApiError ? err.status : undefined
+					})
 				}
 			} finally {
 				if (!controller.signal.aborted) {

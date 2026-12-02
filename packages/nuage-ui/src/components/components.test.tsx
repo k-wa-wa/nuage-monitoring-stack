@@ -11,6 +11,7 @@ import { SearchField } from './Fields'
 import { Skeleton } from './Skeleton'
 import { LoadingState } from './Spinner'
 import { Toggle } from './Toggle'
+import { NuageUIProvider } from '../shell/labels'
 
 afterEach(cleanup)
 
@@ -151,5 +152,32 @@ describe('部品', () => {
 		fireEvent.keyDown(window, { key: 'Escape' })
 		fireEvent.click(document.querySelector('.nui-modal-backdrop')!)
 		expect(onClose).toHaveBeenCalledTimes(3)
+	})
+
+	test('NuageUIProvider で共通 UI ラベルを上書きでき、未指定項目は既定値を維持する', () => {
+		const onClose = vi.fn()
+		render(
+			<NuageUIProvider
+				labels={{
+					close: 'Close',
+					search: 'Search',
+					clear: 'Clear',
+					loading: 'Loading',
+					badgeCount: (count) => `${count} unread`
+				}}
+			>
+				<Badge count={3} />
+				<SearchField value="x" onChange={() => {}} />
+				<LoadingState />
+				<Modal open title="Details" onClose={onClose}>
+					<p>Body</p>
+				</Modal>
+			</NuageUIProvider>
+		)
+		expect(screen.getByLabelText('3 unread')).toBeTruthy()
+		expect(screen.getByPlaceholderText('Search')).toBeTruthy()
+		expect(screen.getByRole('button', { name: 'Clear' })).toBeTruthy()
+		expect(screen.getAllByRole('status', { name: 'Loading' }).length).toBeGreaterThan(0)
+		expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy()
 	})
 })
