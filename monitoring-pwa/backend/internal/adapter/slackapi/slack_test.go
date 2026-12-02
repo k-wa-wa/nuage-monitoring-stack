@@ -24,13 +24,19 @@ import (
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/usecase"
 )
 
+type sentChannelPush struct {
+	channel domain.Channel
+	payload domain.PushNotification
+}
+
 type mockSender struct {
-	payloads     []domain.PushNotification
-	userPayloads map[string][]domain.PushNotification
+	broadcasts    []domain.PushNotification
+	userPayloads  map[string][]domain.PushNotification
+	channelPushes []sentChannelPush
 }
 
 func (m *mockSender) Broadcast(_ context.Context, n domain.PushNotification) {
-	m.payloads = append(m.payloads, n)
+	m.broadcasts = append(m.broadcasts, n)
 }
 
 func (m *mockSender) BroadcastToUser(_ context.Context, userID string, n domain.PushNotification) {
@@ -40,12 +46,8 @@ func (m *mockSender) BroadcastToUser(_ context.Context, userID string, n domain.
 	m.userPayloads[userID] = append(m.userPayloads[userID], n)
 }
 
-func (m *mockSender) BroadcastToChannel(ctx context.Context, ch domain.Channel, n domain.PushNotification) {
-	if ch.IsIM && ch.DMUserID != "" {
-		m.BroadcastToUser(ctx, ch.DMUserID, n)
-		return
-	}
-	m.Broadcast(ctx, n)
+func (m *mockSender) BroadcastToChannel(_ context.Context, ch domain.Channel, n domain.PushNotification) {
+	m.channelPushes = append(m.channelPushes, sentChannelPush{channel: ch, payload: n})
 }
 
 type stubBotVerifier struct {
@@ -246,14 +248,22 @@ func TestSlackWebAPIMethods(t *testing.T) {
 			t.Fatalf("unexpected echo-bot reply message metadata: %+v", replyMsg)
 		}
 
-		if len(sender.payloads) != 2 {
-			t.Fatalf("expected 2 push payloads from bot posts, got %d", len(sender.payloads))
+		if len(sender.broadcasts) != 0 || len(sender.userPayloads) != 0 {
+			t.Fatalf("expected only BroadcastToChannel calls, got broadcasts=%+v userPayloads=%+v", sender.broadcasts, sender.userPayloads)
 		}
-		if sender.payloads[0].URL != "/channels/"+domain.ChannelGeneral {
-			t.Fatalf("unexpected push URL: %s", sender.payloads[0].URL)
+		if len(sender.channelPushes) != 2 {
+			t.Fatalf("expected 2 push payloads from bot posts, got %d", len(sender.channelPushes))
 		}
-		if sender.payloads[1].URL != "/channels/"+domain.ChannelGeneral+"/threads/"+ts {
-			t.Fatalf("unexpected thread push URL: %s", sender.payloads[1].URL)
+		for i, cp := range sender.channelPushes {
+			if cp.channel.ID != domain.ChannelGeneral || cp.channel.IsIM || cp.channel.DMUserID != "" {
+				t.Fatalf("push %d: unexpected channel %+v", i, cp.channel)
+			}
+		}
+		if sender.channelPushes[0].payload.URL != "/channels/"+domain.ChannelGeneral {
+			t.Fatalf("unexpected push URL: %s", sender.channelPushes[0].payload.URL)
+		}
+		if sender.channelPushes[1].payload.URL != "/channels/"+domain.ChannelGeneral+"/threads/"+ts {
+			t.Fatalf("unexpected thread push URL: %s", sender.channelPushes[1].payload.URL)
 		}
 
 		// chat.update: 自分の投稿は更新成功
@@ -351,8 +361,8 @@ func TestSlackWebAPIMethods(t *testing.T) {
 			t.Fatalf("unexpected system bot users.info: %+v", sysInfo)
 		}
 
-		// DM への chat.postMessage は該当ユーザー (U01ALICE) の購読にのみ Push 送信すること
-		prevBroadcastCount := len(sender.payloads)
+		// DM への chat.postMessage は該当ユーザー (U01ALICE) の DM チャンネルとして BroadcastToChannel へ渡ること
+		prevChannelPushCount := len(sender.channelPushes)
 		aliceNuageDM := domain.DMChannelID("U01ALICE", "U01BOT")
 		aliceEchoDM := domain.DMChannelID("U01ALICE", "U02ECHOBOT")
 		dmPost := callSlackMethod(t, e, "chat.postMessage", testNuageJWTToken, map[string]interface{}{
@@ -362,11 +372,15 @@ func TestSlackWebAPIMethods(t *testing.T) {
 		if dmPost["ok"] != true {
 			t.Fatalf("DM chat.postMessage failed: %+v", dmPost)
 		}
-		if len(sender.payloads) != prevBroadcastCount {
-			t.Fatalf("DM push must not broadcast to all users")
+		if len(sender.broadcasts) != 0 || len(sender.userPayloads) != 0 {
+			t.Fatalf("DM push must go through BroadcastToChannel, got broadcasts=%+v userPayloads=%+v", sender.broadcasts, sender.userPayloads)
 		}
-		if len(sender.userPayloads["U01ALICE"]) != 1 || len(sender.userPayloads["U02BOB"]) != 0 {
-			t.Fatalf("expected DM push only to U01ALICE, got %+v", sender.userPayloads)
+		if len(sender.channelPushes) != prevChannelPushCount+1 {
+			t.Fatalf("expected 1 DM push, got %d", len(sender.channelPushes)-prevChannelPushCount)
+		}
+		dmPush := sender.channelPushes[len(sender.channelPushes)-1]
+		if dmPush.channel.ID != aliceNuageDM || !dmPush.channel.IsIM || dmPush.channel.DMUserID != "U01ALICE" {
+			t.Fatalf("unexpected DM push channel: %+v", dmPush.channel)
 		}
 
 		// 他 bot の DM への投稿・参照・更新は channel_not_found で拒否されること

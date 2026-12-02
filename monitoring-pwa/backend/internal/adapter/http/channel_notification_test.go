@@ -82,10 +82,14 @@ func TestChannelNotificationSettingsAPIAndDelivery(t *testing.T) {
 		},
 	))
 	drainSent := func() map[string]map[string]interface{} {
+		t.Helper()
 		mu.Lock()
 		defer mu.Unlock()
 		out := make(map[string]map[string]interface{}, len(sent))
 		for _, r := range sent {
+			if _, exists := out[r.endpoint]; exists {
+				t.Fatalf("duplicate push delivery to endpoint %s (sent=%d)", r.endpoint, len(sent))
+			}
 			out[r.endpoint] = r.payload
 		}
 		sent = nil
@@ -267,7 +271,7 @@ func TestChannelNotificationSettingsAPIAndDelivery(t *testing.T) {
 	}
 	subscribeDevice(aliceCookie, "https://push.example/alice-mac")
 	sender.BroadcastToChannel(context.Background(), keelChannel, domain.PushNotification{})
-	if sent := drainSent(); sent["https://push.example/alice-mac"]["silent"] != true {
+	if sent := drainSent(); len(sent) != 3 || sent["https://push.example/alice-mac"]["silent"] != true {
 		t.Fatal(sent)
 	}
 

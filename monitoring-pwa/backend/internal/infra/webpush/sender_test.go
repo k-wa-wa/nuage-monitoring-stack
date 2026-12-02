@@ -120,10 +120,14 @@ func TestSender_BroadcastToChannel_ModesAndIsolation(t *testing.T) {
 	sendFn, captured, mu := newSpySendFunc()
 	sender := webpush.NewSender("pub", "priv", "mailto:test@example.com", db, db, webpush.WithSendFunc(sendFn))
 	drain := func() map[string]map[string]interface{} {
+		t.Helper()
 		mu.Lock()
 		defer mu.Unlock()
 		out := make(map[string]map[string]interface{}, len(*captured))
 		for _, c := range *captured {
+			if _, exists := out[c.Endpoint]; exists {
+				t.Fatalf("duplicate push delivery to endpoint %s (captured=%d)", c.Endpoint, len(*captured))
+			}
 			out[c.Endpoint] = c.Payload
 		}
 		*captured = nil

@@ -64,14 +64,18 @@
   },
   "chat_postMessage_dm_push": [
     {
+      "channel": {
+        "dm_user_id": "U01ALICE",
+        "id": "D01ALICE-U01BOT",
+        "is_im": true
+      },
       "payload": {
         "body": "private for alice",
         "level": "info",
         "tag": "msg-D01ALICE-U01BOT-TS_04",
         "title": "nuage-bot (DM)",
         "url": "/channels/D01ALICE-U01BOT"
-      },
-      "target_user": "U01ALICE"
+      }
     }
   ],
   "chat_postMessage_dm_sse_alice": {
@@ -94,6 +98,9 @@
   },
   "chat_postMessage_push": [
     {
+      "channel": {
+        "id": "C05GENERAL"
+      },
       "payload": {
         "body": "bot reply text",
         "level": "info",
@@ -123,6 +130,9 @@
   },
   "chat_postMessage_reply_push": [
     {
+      "channel": {
+        "id": "C05GENERAL"
+      },
       "payload": {
         "body": "bot thread detail",
         "level": "info",

@@ -347,6 +347,9 @@
   },
   "webhook_alert2_firing_push": [
     {
+      "channel": {
+        "id": "C01ALERTMGR"
+      },
       "payload": {
         "body": "Memory above 90%",
         "level": "warning",
@@ -385,6 +388,9 @@
   },
   "webhook_alert_firing_push": [
     {
+      "channel": {
+        "id": "C01ALERTMGR"
+      },
       "payload": {
         "body": "Pod is crash looping",
         "level": "error",
@@ -423,6 +429,9 @@
   },
   "webhook_alert_repeat_push": [
     {
+      "channel": {
+        "id": "C01ALERTMGR"
+      },
       "payload": {
         "body": "Pod is crash looping",
         "level": "error",
@@ -513,6 +522,9 @@
   },
   "webhook_channel_argocd_push": [
     {
+      "channel": {
+        "id": "C02ARGOCD"
+      },
       "payload": {
         "body": "[ArgoCD] nuage-app synced\nDeployment completed",
         "direct_open": true,
@@ -549,6 +561,9 @@
   },
   "webhook_keel_push": [
     {
+      "channel": {
+        "id": "C03KEEL"
+      },
       "payload": {
         "body": "updated to v1.2.3",
         "level": "info",
