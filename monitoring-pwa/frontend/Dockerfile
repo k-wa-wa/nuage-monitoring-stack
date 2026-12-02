@@ -11,10 +11,7 @@ COPY packages/nuage-ui packages/nuage-ui
 COPY monitoring-pwa/frontend monitoring-pwa/frontend
 RUN cd monitoring-pwa/frontend && bun run build
 
-FROM nginx/nginx-unprivileged:1.31.9-alpine
-USER root
-RUN apk --no-cache upgrade brotli-libs
-USER 101
+FROM nginx/nginx-unprivileged:1.31.10-alpine-slim
 COPY --from=builder /app/monitoring-pwa/frontend/dist /usr/share/nginx/html
 COPY monitoring-pwa/frontend/nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 8080
