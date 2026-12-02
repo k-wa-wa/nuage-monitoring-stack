@@ -3,6 +3,7 @@ import type { LucideIcon } from 'lucide-react'
 import { AlertTriangle, Bell, Bot, CheckCircle2, CircleAlert, Info, MessageSquare, XCircle } from 'lucide-react'
 import { Button, Modal } from '@nuage/ui'
 import { Link, useNavigate } from 'react-router-dom'
+import MessageReactions from './MessageReactions'
 import SlackRichText from './SlackRichText'
 import { formatMessageTime } from '../utils/date'
 import type { ChatMessage } from '../types/chat'
@@ -224,6 +225,7 @@ export default function MessageRow({
 							channelsById={channelsById}
 						/>
 					</div>
+					<MessageReactions reactions={message.reactions} />
 					{threadLink && (replyCount > 0 || hasDetail) && (
 						<Link to={threadLink} className="msg-thread-link">
 							<MessageSquare size={13} aria-hidden="true" />

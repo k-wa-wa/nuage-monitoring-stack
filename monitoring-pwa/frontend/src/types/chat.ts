@@ -58,8 +58,16 @@ export interface ChatMessage {
 	resolved_at?: string
 	reply_count?: number
 	latest_reply?: string
+	// Slack と同じ形。リアクションが無ければ省かれる
+	reactions?: Reaction[]
 	created_at: string
 	updated_at: string
+}
+
+export interface Reaction {
+	name: string
+	users: string[]
+	count: number
 }
 
 export interface SearchResult {
