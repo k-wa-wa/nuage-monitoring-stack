@@ -33,6 +33,14 @@ namespaces:
     reason: "全 Ingress の TLS 証明書を発行する。クラスター全体の Secret を書ける"
     # 露出は自動で controlled
 
+  spire:
+    human_impact: high
+    reason: "複数サービスの SPIFFE ID・SVID 発行と中間 CA 鍵管理を担う認証基盤"
+    # 露出は自動で open (spire.wpcapp.net の tls-passthrough Ingress → spire-server:443)。
+    # spiffe-oidc-discovery-provider は他 Namespace・プレビュー環境からも JWKS 取得に使われ、
+    # spire-agent・spire-spiffe-csi-driver も他 Namespace へ Workload API を提供する基盤のため、
+    # 「同じ Namespace のアプリからしか使わないデータストア」には該当せず exposure は下げない。
+
   local-path-storage:
     human_impact: high
     reason: "ノードの hostPath にボリュームを作る特権を持つ"
