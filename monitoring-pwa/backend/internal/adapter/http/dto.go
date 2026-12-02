@@ -106,6 +106,7 @@ type MessageDTO struct {
 	ResolvedAt  *time.Time      `json:"resolved_at,omitempty"`
 	ReplyCount  int             `json:"reply_count,omitempty"`
 	LatestReply string          `json:"latest_reply,omitempty"`
+	Reactions   []ReactionDTO   `json:"reactions,omitempty"`
 	CreatedAt   time.Time       `json:"created_at"`
 	UpdatedAt   time.Time       `json:"updated_at"`
 }
@@ -133,9 +134,28 @@ func toMessageDTO(m domain.Message) MessageDTO {
 		ResolvedAt:  m.ResolvedAt,
 		ReplyCount:  m.ReplyCount,
 		LatestReply: m.LatestReply,
+		Reactions:   toReactionDTOs(m.Reactions),
 		CreatedAt:   m.CreatedAt,
 		UpdatedAt:   m.UpdatedAt,
 	}
+}
+
+// ReactionDTO はメッセージに付いた 1 種類のリアクションの API レスポンス表現である (Slack と同じ形)。
+type ReactionDTO struct {
+	Name  string   `json:"name"`
+	Users []string `json:"users"`
+	Count int      `json:"count"`
+}
+
+func toReactionDTOs(reactions []domain.Reaction) []ReactionDTO {
+	if len(reactions) == 0 {
+		return nil
+	}
+	out := make([]ReactionDTO, 0, len(reactions))
+	for _, r := range reactions {
+		out = append(out, ReactionDTO{Name: r.Name, Users: r.Users, Count: r.Count})
+	}
+	return out
 }
 
 func toMessageDTOs(msgs []domain.Message) []MessageDTO {

@@ -349,6 +349,41 @@ func (c *ChatUsecase) UpdateBotMessage(
 	return updated, nil
 }
 
+// AddBotReaction は bot のリアクションをメッセージに付け、更新後のメッセージを SSE へ配信する。
+// 画面の表示を変えるだけなので Web Push は送らない。
+func (c *ChatUsecase) AddBotReaction(ctx context.Context, bot domain.BotIdentity, channelID, ts, name string) (*domain.Message, error) {
+	return c.changeBotReaction(ctx, bot, channelID, ts, name, c.messages.AddReaction)
+}
+
+// RemoveBotReaction は bot が付けたリアクションをメッセージから外し、更新後のメッセージを SSE へ配信する。
+func (c *ChatUsecase) RemoveBotReaction(ctx context.Context, bot domain.BotIdentity, channelID, ts, name string) (*domain.Message, error) {
+	return c.changeBotReaction(ctx, bot, channelID, ts, name, c.messages.RemoveReaction)
+}
+
+func (c *ChatUsecase) changeBotReaction(
+	ctx context.Context,
+	bot domain.BotIdentity,
+	channelID, ts, name string,
+	change func(channelID, ts, userID, name string) error,
+) (*domain.Message, error) {
+	ch, err := c.AuthorizeBotChannel(bot, channelID)
+	if err != nil {
+		return nil, err
+	}
+	if !domain.ValidReactionName(name) {
+		return nil, ErrInvalidName
+	}
+	if err := change(channelID, ts, bot.UserID, name); err != nil {
+		return nil, err
+	}
+	msg, err := c.messages.GetMessageByTS(channelID, ts)
+	if err != nil {
+		return nil, err
+	}
+	publishMessageUpdated(ctx, c.events, nil, *ch, *msg, nil)
+	return msg, nil
+}
+
 // MarkRead は指定ユーザーのチャンネル既読位置を更新する。
 func (c *ChatUsecase) MarkRead(userID, channelID, ts string) error {
 	ch, err := c.AuthorizeChannel(userID, channelID)

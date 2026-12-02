@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -105,6 +106,13 @@ const messageSelectCols = `
 	m.source_kind, m.details, m.url, m.alert_status, m.fired_at, m.resolved_at,
 	(SELECT COUNT(*) FROM messages r WHERE r.channel_id = m.channel_id AND r.thread_ts = m.ts) AS reply_count,
 	COALESCE((SELECT MAX(r.ts) FROM messages r WHERE r.channel_id = m.channel_id AND r.thread_ts = m.ts), '') AS latest_reply,
+	COALESCE((
+		SELECT json_agg(json_build_object('name', g.name, 'users', g.users) ORDER BY g.first_id)
+		FROM (
+			SELECT x.name, json_agg(x.user_id ORDER BY x.id) AS users, MIN(x.id) AS first_id
+			FROM message_reactions x WHERE x.message_id = m.id GROUP BY x.name
+		) g
+	), '[]')::text AS reactions,
 	m.created_at, m.updated_at`
 
 // GetMessageByID は内部 ID からメッセージを取得する。
@@ -246,15 +254,21 @@ func scanMessage(s rowScanner) (domain.Message, error) {
 func scanMessageWithPrefix(s rowScanner, prefix ...interface{}) (domain.Message, error) {
 	var m domain.Message
 	var firedAtVal, resolvedAtVal sql.NullTime
+	var reactionsJSON string
 
 	dest := append(prefix,
 		&m.ID, &m.ChannelID, &m.TS, &m.ThreadTS, &m.UserID, &m.BotID, &m.Username, &m.Text,
 		&m.Blocks, &m.Level, &m.SourceKind, &m.Details, &m.URL, &m.AlertStatus,
-		&firedAtVal, &resolvedAtVal, &m.ReplyCount, &m.LatestReply, &m.CreatedAt, &m.UpdatedAt,
+		&firedAtVal, &resolvedAtVal, &m.ReplyCount, &m.LatestReply, &reactionsJSON, &m.CreatedAt, &m.UpdatedAt,
 	)
 	if err := s.Scan(dest...); err != nil {
 		return domain.Message{}, err
 	}
+	reactions, err := decodeReactions(reactionsJSON)
+	if err != nil {
+		return domain.Message{}, err
+	}
+	m.Reactions = reactions
 	if firedAtVal.Valid {
 		m.FiredAt = &firedAtVal.Time
 	}
@@ -262,6 +276,72 @@ func scanMessageWithPrefix(s rowScanner, prefix ...interface{}) (domain.Message,
 		m.ResolvedAt = &resolvedAtVal.Time
 	}
 	return m, nil
+}
+
+// decodeReactions は messageSelectCols の reactions 列 (JSON 配列) を読む。リアクションが無ければ nil を返す。
+func decodeReactions(raw string) ([]domain.Reaction, error) {
+	var rows []struct {
+		Name  string   `json:"name"`
+		Users []string `json:"users"`
+	}
+	if err := json.Unmarshal([]byte(raw), &rows); err != nil {
+		return nil, fmt.Errorf("decode reactions: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	out := make([]domain.Reaction, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, domain.Reaction{Name: r.Name, Users: r.Users, Count: len(r.Users)})
+	}
+	return out, nil
+}
+
+// AddReaction は (channelID, ts) のメッセージに userID のリアクション name を付ける。
+// メッセージが無ければ usecase.ErrNotFound、同じリアクションが既にあれば usecase.ErrAlreadyReacted を返す。
+func (db *DB) AddReaction(channelID, ts, userID, name string) error {
+	res, err := db.conn.Exec(
+		`INSERT INTO message_reactions (message_id, user_id, name, created_at)
+		 SELECT m.id, $3, $4, $5 FROM messages m WHERE m.channel_id = $1 AND m.ts = $2`,
+		channelID, ts, userID, name, time.Now(),
+	)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return usecase.ErrAlreadyReacted
+		}
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return usecase.ErrNotFound
+	}
+	return nil
+}
+
+// RemoveReaction は (channelID, ts) のメッセージから userID のリアクション name を外す。
+// メッセージが無ければ usecase.ErrNotFound、そのリアクションが無ければ usecase.ErrNoReaction を返す。
+func (db *DB) RemoveReaction(channelID, ts, userID, name string) error {
+	var removed, exists bool
+	err := db.conn.QueryRow(
+		`WITH target AS (
+			SELECT m.id FROM messages m WHERE m.channel_id = $1 AND m.ts = $2
+		), removed AS (
+			DELETE FROM message_reactions x USING target
+			WHERE x.message_id = target.id AND x.user_id = $3 AND x.name = $4
+			RETURNING x.id
+		)
+		SELECT EXISTS (SELECT 1 FROM removed), EXISTS (SELECT 1 FROM target)`,
+		channelID, ts, userID, name,
+	).Scan(&removed, &exists)
+	if err != nil {
+		return err
+	}
+	switch {
+	case !exists:
+		return usecase.ErrNotFound
+	case !removed:
+		return usecase.ErrNoReaction
+	}
+	return nil
 }
 
 type threadRootRow struct {
