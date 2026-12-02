@@ -11,12 +11,17 @@ export function summarizeFeedMessage(text: string): { title: string; body: strin
 	return { title: lines[0] ?? '', body: lines.slice(1).join(' ') }
 }
 
-export function formatResolutionDuration(firedAt?: string, resolvedAt?: string): string | null {
+export type ResolutionDuration =
+	| { unit: 'seconds'; seconds: number }
+	| { unit: 'minutes'; minutes: number }
+	| { unit: 'hours_minutes'; hours: number; minutes: number }
+
+export function parseResolutionDuration(firedAt?: string, resolvedAt?: string): ResolutionDuration | null {
 	if (!firedAt || !resolvedAt) return null
 	const ms = new Date(resolvedAt).getTime() - new Date(firedAt).getTime()
 	if (!(ms > 0)) return null
 	const min = Math.floor(ms / 60000)
-	if (min < 1) return `${Math.floor(ms / 1000)}秒で解決`
-	if (min < 60) return `${min}分で解決`
-	return `${Math.floor(min / 60)}時間${min % 60}分で解決`
+	if (min < 1) return { unit: 'seconds', seconds: Math.floor(ms / 1000) }
+	if (min < 60) return { unit: 'minutes', minutes: min }
+	return { unit: 'hours_minutes', hours: Math.floor(min / 60), minutes: min % 60 }
 }

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
 	GRAFANA_BASE_URL,
-	extractExternalLinks,
+	extractExternalLinkSpecs,
 	getLogsUrl,
 	rewriteGeneratorUrl,
 	sanitizeExternalUrl
@@ -41,7 +41,7 @@ describe('rewriteGeneratorUrl', () => {
 	})
 })
 
-describe('extractExternalLinks', () => {
+describe('extractExternalLinkSpecs', () => {
 	test('一般通知では対象アプリリンクを抽出する', () => {
 		const note: UnifiedNotification = {
 			uid: 'notification-1',
@@ -56,10 +56,10 @@ describe('extractExternalLinks', () => {
 			updated_at: '2026-11-19T00:00:00Z',
 			timestamp: '2026-11-19T00:00:00Z'
 		}
-		const links = extractExternalLinks(note)
+		const links = extractExternalLinkSpecs(note)
 		expect(links).toEqual([
 			{
-				label: '対象アプリを開く',
+				kind: 'target_app',
 				url: 'https://argocd.wpcapp.net/applications/nuage',
 				variant: 'primary'
 			}
@@ -84,12 +84,8 @@ describe('extractExternalLinks', () => {
 			updated_at: '2026-11-19T00:00:00Z',
 			timestamp: '2026-11-19T00:00:00Z'
 		}
-		const links = extractExternalLinks(alert)
-		expect(links.map((l) => l.label)).toEqual([
-			'ログを確認 (Grafana)',
-			'Grafanaで確認',
-			'Runbookを開く'
-		])
+		const links = extractExternalLinkSpecs(alert)
+		expect(links.map((l) => l.kind)).toEqual(['logs', 'grafana', 'runbook'])
 		expect(links[0].url).toBe(
 			getLogsUrl({ alertname: 'PodCrashLooping', namespace: 'default', pod: 'api-1' }) || ''
 		)

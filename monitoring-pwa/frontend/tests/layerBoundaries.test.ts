@@ -7,6 +7,7 @@ const SRC_ROOT = path.resolve(import.meta.dir, '../src')
 type Layer =
 	| 'types'
 	| 'utils'
+	| 'i18n'
 	| 'api'
 	| 'state'
 	| 'routes'
@@ -18,14 +19,15 @@ type Layer =
 const ALLOWED_INTERNAL: Record<Layer, Set<Layer>> = {
 	types: new Set(['types']),
 	utils: new Set(['utils', 'types']),
+	i18n: new Set(['i18n', 'utils', 'types']),
 	api: new Set(['api', 'utils', 'types']),
 	state: new Set(['state', 'api', 'utils', 'types']),
 	routes: new Set(['routes', 'types']),
 	hooks: new Set(['hooks', 'api', 'state', 'utils', 'types']),
 	// 仕様では純粋 UI 用 hooks のみ許可だが、oxlint の先読み制約と現状未使用を踏まえ、安全側で一律禁止としている
-	components: new Set(['components', 'utils', 'types']),
-	pages: new Set(['pages', 'components', 'state', 'hooks', 'routes', 'utils', 'types']),
-	entry: new Set(['entry', 'components', 'state', 'hooks', 'routes', 'utils', 'types', 'pages'])
+	components: new Set(['components', 'i18n', 'utils', 'types']),
+	pages: new Set(['pages', 'components', 'i18n', 'state', 'hooks', 'routes', 'utils', 'types']),
+	entry: new Set(['entry', 'components', 'i18n', 'state', 'hooks', 'routes', 'utils', 'types', 'pages'])
 }
 
 const DISALLOWED_PACKAGES: Partial<Record<Layer, RegExp>> = {
@@ -54,6 +56,7 @@ function layerOf(filePath: string): Layer {
 	if (
 		seg === 'types' ||
 		seg === 'utils' ||
+		seg === 'i18n' ||
 		seg === 'api' ||
 		seg === 'state' ||
 		seg === 'routes' ||

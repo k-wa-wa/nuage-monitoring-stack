@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react'
+import { NuageUIProvider, type NuageUILabels } from './labels'
 import { useDocumentScrollLock } from './useDocumentScrollLock'
 import { useViewportFix } from './useViewportFix'
 
 interface AppShellProps {
 	children: ReactNode
+	/** 共通 UI の読み上げラベル等の上書き（未指定時は日本語の既定値） */
+	labels?: Partial<NuageUILabels>
 }
 
 /**
@@ -16,8 +19,12 @@ interface AppShellProps {
  * - <meta name="apple-mobile-web-app-status-bar-style" content="black">
  *   (black-translucent はホーム画面 PWA で画面の下にステータスバー分の描けない帯が残る)
  */
-export function AppShell({ children }: AppShellProps) {
+export function AppShell({ children, labels }: AppShellProps) {
 	useViewportFix()
 	useDocumentScrollLock()
-	return <div className="nui-app">{children}</div>
+	return (
+		<NuageUIProvider labels={labels}>
+			<div className="nui-app">{children}</div>
+		</NuageUIProvider>
+	)
 }

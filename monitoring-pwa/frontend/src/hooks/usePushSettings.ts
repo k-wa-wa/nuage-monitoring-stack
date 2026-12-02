@@ -5,21 +5,36 @@ import {
 	sendTestNotify,
 	subscribePush,
 	syncExistingPushSubscription,
+	toPushAppError,
 	unsubscribePush
 } from '../api/push'
+import type { AppError } from '../types/i18n'
 import { isPushSupported } from '../utils/pushSupport'
 
+export type PushToastEvent =
+	| { kind: 'subscribed' }
+	| { kind: 'unsubscribed' }
+	| { kind: 'test_sent' }
+	| { kind: 'error'; error: AppError }
+
+export interface PushLogEntry {
+	timestamp: number
+	error: AppError
+}
+
+const NOOP_LOG = () => {}
+
 /** Web Push 購読の確認・切り替え・テスト送信を管理する。 */
-export function usePushSettings(onToast: (message: string, tone?: 'success' | 'warn') => void) {
+export function usePushSettings(onEvent: (event: PushToastEvent) => void) {
 	const pushSupported = isPushSupported()
 	const [subscribed, setSubscribed] = useState(false)
 	const [checking, setChecking] = useState(pushSupported)
 	const [busy, setBusy] = useState(false)
 	const [sendingTest, setSendingTest] = useState(false)
-	const [logs, setLogs] = useState<string[]>([])
+	const [logEntries, setLogEntries] = useState<PushLogEntry[]>([])
 
-	const log = useCallback((msg: string) => {
-		setLogs((prev) => [`[${new Date().toLocaleTimeString()}] ${msg}`, ...prev].slice(0, 50))
+	const appendLogEntry = useCallback((error: AppError) => {
+		setLogEntries((prev) => [{ timestamp: Date.now(), error }, ...prev].slice(0, 50))
 	}, [])
 
 	useEffect(() => {
@@ -31,17 +46,18 @@ export function usePushSettings(onToast: (message: string, tone?: 'success' | 'w
 				setSubscribed(Boolean(sub))
 				setChecking(false)
 				// 購読状態を確定させてから裏でサーバー同期を行う (同期遅延で Toggle をブロックしない)
-				if (sub) void syncExistingPushSubscription(API_BASE, sub, log)
+				if (sub) void syncExistingPushSubscription(API_BASE, sub, NOOP_LOG, undefined, appendLogEntry)
 			})
 			.catch((err: unknown) => {
 				if (cancelled) return
-				log(`購読の確認に失敗した: ${err instanceof Error ? err.message : String(err)}`)
+				const detail = err instanceof Error ? err.message : String(err)
+				appendLogEntry({ code: 'push.check_failed', detail })
 				setChecking(false)
 			})
 		return () => {
 			cancelled = true
 		}
-	}, [log, pushSupported])
+	}, [appendLogEntry, pushSupported])
 
 	const togglePush = useCallback(
 		async (enable: boolean) => {
@@ -51,21 +67,21 @@ export function usePushSettings(onToast: (message: string, tone?: 'success' | 'w
 				if (enable) {
 					await subscribePush()
 					setSubscribed(true)
-					onToast('通知を受け取るように登録した。', 'success')
+					onEvent({ kind: 'subscribed' })
 				} else {
 					await unsubscribePush()
 					setSubscribed(false)
-					onToast('通知の登録を解除した。')
+					onEvent({ kind: 'unsubscribed' })
 				}
 			} catch (err: unknown) {
-				const message = err instanceof Error ? err.message : String(err)
-				log(`エラー: ${message}`)
-				onToast(message, 'warn')
+				const error = toPushAppError(err)
+				appendLogEntry(error)
+				onEvent({ kind: 'error', error })
 			} finally {
 				setBusy(false)
 			}
 		},
-		[busy, checking, log, onToast]
+		[appendLogEntry, busy, checking, onEvent]
 	)
 
 	const sendTest = useCallback(async () => {
@@ -73,15 +89,15 @@ export function usePushSettings(onToast: (message: string, tone?: 'success' | 'w
 		setSendingTest(true)
 		try {
 			await sendTestNotify()
-			onToast('テスト通知の送信を頼んだ。', 'success')
+			onEvent({ kind: 'test_sent' })
 		} catch (err: unknown) {
-			const message = err instanceof Error ? err.message : String(err)
-			log(`エラー: ${message}`)
-			onToast(message, 'warn')
+			const error = toPushAppError(err)
+			appendLogEntry(error)
+			onEvent({ kind: 'error', error })
 		} finally {
 			setSendingTest(false)
 		}
-	}, [log, onToast, sendingTest])
+	}, [appendLogEntry, onEvent, sendingTest])
 
 	return {
 		pushSupported,
@@ -89,7 +105,7 @@ export function usePushSettings(onToast: (message: string, tone?: 'success' | 'w
 		checking,
 		busy,
 		sendingTest,
-		logs,
+		logEntries,
 		togglePush,
 		sendTest
 	}

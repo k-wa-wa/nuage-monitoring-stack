@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { DEFAULT_ASIDE_WIDTH, MAX_ASIDE_WIDTH, MIN_ASIDE_WIDTH } from '@nuage/ui'
+import type { Locale } from '../types/i18n'
+import { isSupportedLocale } from '../utils/locale'
 
 export const PREFERENCES_VERSION = 1
 export const PREFERENCES_STORAGE_KEY = 'nuage-notify:preferences'
@@ -7,10 +9,13 @@ export const PREFERENCES_STORAGE_KEY = 'nuage-notify:preferences'
 export interface Preferences {
 	/** PC 表示時のスレッドペイン幅 (px) */
 	threadPaneWidth: number
+	/** 表示言語の明示選択。未設定時は null（ブラウザー言語または日本語へフォールバック） */
+	locale: Locale | null
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
-	threadPaneWidth: DEFAULT_ASIDE_WIDTH
+	threadPaneWidth: DEFAULT_ASIDE_WIDTH,
+	locale: null
 }
 
 interface StoredPreferencesEnvelope {
@@ -30,7 +35,8 @@ function clampInt(value: unknown, min: number, max: number, fallback: number): n
 }
 
 const VALIDATORS: { [K in keyof Preferences]: (value: unknown) => Preferences[K] } = {
-	threadPaneWidth: (v) => clampInt(v, MIN_ASIDE_WIDTH, MAX_ASIDE_WIDTH, DEFAULT_PREFERENCES.threadPaneWidth)
+	threadPaneWidth: (v) => clampInt(v, MIN_ASIDE_WIDTH, MAX_ASIDE_WIDTH, DEFAULT_PREFERENCES.threadPaneWidth),
+	locale: (v) => (isSupportedLocale(v) ? v : DEFAULT_PREFERENCES.locale)
 }
 
 function normalizePreferences(raw: unknown): Preferences {
@@ -39,7 +45,8 @@ function normalizePreferences(raw: unknown): Preferences {
 	}
 	const record = raw as Record<string, unknown>
 	return {
-		threadPaneWidth: VALIDATORS.threadPaneWidth(record.threadPaneWidth)
+		threadPaneWidth: VALIDATORS.threadPaneWidth(record.threadPaneWidth),
+		locale: VALIDATORS.locale(record.locale)
 	}
 }
 
@@ -78,7 +85,7 @@ function safeDefaultStorage(): StorageLike | undefined {
 }
 
 function shallowEqualPreferences(a: Preferences, b: Preferences): boolean {
-	return a.threadPaneWidth === b.threadPaneWidth
+	return a.threadPaneWidth === b.threadPaneWidth && a.locale === b.locale
 }
 
 /**

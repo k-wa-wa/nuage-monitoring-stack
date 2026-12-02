@@ -1,8 +1,21 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
 import { IconButton, TextArea } from '@nuage/ui'
 import { ArrowUp } from 'lucide-react'
+import { defineMessages, useIntl } from 'react-intl'
+import { commonMessages } from '../i18n/messages'
 import type { BotInfo } from '../types/chat'
 import { applyMentionInsertion, filterMentionBots, findActiveMention } from '../utils/mention'
+
+const messages = defineMessages({
+	mentionSuggestions: {
+		id: 'composer.mentionSuggestions',
+		defaultMessage: 'メンション候補'
+	},
+	send: {
+		id: 'composer.send',
+		defaultMessage: '送信'
+	}
+})
 
 interface ComposerProps {
 	placeholder: string
@@ -19,6 +32,7 @@ const hasFinePointer = () =>
 	typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: fine)').matches
 
 export default function Composer({ placeholder, onSend, bots = [], notice, error }: ComposerProps) {
+	const intl = useIntl()
 	const [draft, setDraft] = useState('')
 	const [cursor, setCursor] = useState(0)
 	const [sending, setSending] = useState(false)
@@ -136,7 +150,11 @@ export default function Composer({ placeholder, onSend, bots = [], notice, error
 	return (
 		<div className="composer">
 			{showPopup && (
-				<div className="mention-popup" role="listbox" aria-label="メンション候補">
+				<div
+					className="mention-popup"
+					role="listbox"
+					aria-label={intl.formatMessage(messages.mentionSuggestions)}
+				>
 					{candidates.map((bot, idx) => {
 						const active = idx === safeActiveIndex
 						return (
@@ -157,7 +175,9 @@ export default function Composer({ placeholder, onSend, bots = [], notice, error
 								/>
 								<span className="mention-option-display">{bot.display_name || bot.name}</span>
 								<span className="mention-option-handle">@{bot.name}</span>
-								<span className="mention-option-state">{bot.online ? 'オンライン' : 'オフライン'}</span>
+								<span className="mention-option-state">
+									{intl.formatMessage(bot.online ? commonMessages.online : commonMessages.offline)}
+								</span>
 							</button>
 						)
 					})}
@@ -188,7 +208,7 @@ export default function Composer({ placeholder, onSend, bots = [], notice, error
 					onKeyDown={handleKeyDown}
 				/>
 				<IconButton
-					label="送信"
+					label={intl.formatMessage(messages.send)}
 					variant="filled"
 					className="composer-send"
 					loading={sending}

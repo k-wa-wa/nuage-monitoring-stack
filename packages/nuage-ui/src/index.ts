@@ -2,6 +2,7 @@
 // 対象は PC・タブレットのブラウザと iPhone の PWA。CSS は '@nuage/ui/styles.css' を一度だけ読み込む。
 
 export { AppShell } from './shell/AppShell'
+export { NuageUIProvider, DEFAULT_NUAGE_UI_LABELS, type NuageUILabels } from './shell/labels'
 export { useMediaQuery, useIsWide, usePrefersReducedMotion, useIsStandalone, WIDE_QUERY } from './shell/media'
 
 export { StackView, useStack, useIsTopPage, usePageLocation, type NuageNav } from './navigation/StackView'
@@ -21,7 +22,7 @@ export { Toolbar } from './components/Toolbar'
 export { Button, IconButton } from './components/Button'
 export { Badge, Chip, type Tone } from './components/Badge'
 export { Card } from './components/Card'
-export { ListSection, ListItem } from './components/List'
+export { ListSection, ListItem, ListRadioGroup, ListRadioItem } from './components/List'
 export { TextField, TextArea, SearchField } from './components/Fields'
 export { Segmented, type SegmentOption } from './components/Segmented'
 export { Toggle } from './components/Toggle'

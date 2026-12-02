@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "oxlint && bun test tests/layerBoundaries.test.ts",
+    "lint": "oxlint && bun test tests/layerBoundaries.test.ts && bun run i18n:verify",
+    "i18n:verify": "node scripts/i18n-verify.mjs",
     "test": "bun test tests",
     "test:e2e": "playwright test",
     "preview": "vite preview"
@@ -20,6 +21,7 @@
     "lucide-react": "^1.81.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
+    "react-intl": "^12.2.3",
     "react-markdown": "^10.1.0",
     "react-router": "6.30.1",
     "react-router-dom": "6.30.1",
@@ -28,6 +30,8 @@
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
+    "@formatjs/cli": "^6.23.2",
+    "@formatjs/icu-messageformat-parser": "^3.5.23",
     "@playwright/test": "^1.65.1",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^24.13.2",

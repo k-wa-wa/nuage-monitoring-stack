@@ -1,7 +1,42 @@
 import { Badge, ListItem, ListSection, SearchField } from '@nuage/ui'
 import { Bell, Bot, CircleAlert, Hash, Settings } from 'lucide-react'
+import { defineMessages, useIntl } from 'react-intl'
+import { formatAppError } from '../i18n/errors'
+import { commonMessages, navMessages, uiMessages } from '../i18n/messages'
 import { formatMessageTime } from '../utils/date'
 import type { BotInfo, Channel, SearchResult } from '../types/chat'
+import type { AppError } from '../types/i18n'
+
+const messages = defineMessages({
+	searchPlaceholder: {
+		id: 'channelNav.searchPlaceholder',
+		defaultMessage: '検索'
+	},
+	searchResults: {
+		id: 'channelNav.searchResults',
+		defaultMessage: '検索結果'
+	},
+	searchNoResults: {
+		id: 'channelNav.searchNoResults',
+		defaultMessage: '見つからなかった'
+	},
+	channels: {
+		id: 'channelNav.channels',
+		defaultMessage: 'チャンネル'
+	},
+	channelsEmpty: {
+		id: 'channelNav.channelsEmpty',
+		defaultMessage: 'チャンネルはまだない'
+	},
+	dms: {
+		id: 'channelNav.dms',
+		defaultMessage: 'ダイレクトメッセージ'
+	},
+	dmsEmpty: {
+		id: 'channelNav.dmsEmpty',
+		defaultMessage: 'DM はまだない'
+	}
+})
 
 function stripMarkup(text: string): string {
 	return text
@@ -19,7 +54,7 @@ interface ChannelNavProps {
 	onQueryChange: (query: string) => void
 	searchResults: SearchResult[] | null
 	searching: boolean
-	searchError?: string | null
+	searchError?: AppError | string | null
 	channelLinkFor: (channelId: string) => string
 	threadLinkFor: (channelId: string, ts: string) => string
 	/** 今開いているパス (PC の横並びで選択中を示す) */
@@ -49,30 +84,36 @@ export default function ChannelNav({
 	withAppLinks = false,
 	firingCount = 0
 }: ChannelNavProps) {
+	const intl = useIntl()
 	const hasQuery = query.trim() !== ''
 	const isActive = (path: string) => activePath === path || Boolean(activePath?.startsWith(path + '/'))
 	const publicChannels = channels.filter((c) => c.is_channel && !c.is_im)
 	const dms = channels.filter((c) => c.is_im)
 	const botsByUserId = new Map(bots.map((b) => [b.user_id, b]))
 	const channelsById = new Map(channels.map((c) => [c.id, c]))
+	const resolvedSearchError = formatAppError(intl, searchError)
 
 	return (
 		<div className="channel-nav">
 			<div className="channel-nav-search">
-				<SearchField value={query} onChange={onQueryChange} placeholder="検索" />
+				<SearchField
+					value={query}
+					onChange={onQueryChange}
+					placeholder={intl.formatMessage(messages.searchPlaceholder)}
+				/>
 			</div>
 
 			{hasQuery ? (
-				<ListSection title="検索結果" loading={searching}>
-					{searchError ? (
-						<ListItem title={searchError} />
+				<ListSection title={intl.formatMessage(messages.searchResults)} loading={searching}>
+					{resolvedSearchError ? (
+						<ListItem title={resolvedSearchError} />
 					) : searching && (!searchResults || searchResults.length === 0) ? (
 						<>
 							<ListItem loading />
 							<ListItem loading />
 						</>
 					) : searchResults && searchResults.length === 0 ? (
-						<ListItem title="見つからなかった" />
+						<ListItem title={intl.formatMessage(messages.searchNoResults)} />
 					) : (
 						(searchResults ?? []).map((r) => {
 							const dmBotId = r.dm_bot_user_id || channelsById.get(r.channel_id)?.dm_bot_user_id
@@ -90,7 +131,11 @@ export default function ChannelNav({
 										</>
 									}
 									subtitle={stripMarkup(r.message.text)}
-									end={<span className="search-result-time">{formatMessageTime(r.message.created_at)}</span>}
+									end={
+										<span className="search-result-time">
+											{formatMessageTime(r.message.created_at, false, undefined, intl.locale)}
+										</span>
+									}
 								/>
 							)
 						})
@@ -98,14 +143,14 @@ export default function ChannelNav({
 				</ListSection>
 			) : (
 				<>
-					<ListSection title="チャンネル" loading={channelsLoading}>
+					<ListSection title={intl.formatMessage(messages.channels)} loading={channelsLoading}>
 						{channelsLoading ? (
 							<>
 								<ListItem loading />
 								<ListItem loading />
 							</>
 						) : publicChannels.length === 0 ? (
-							<ListItem title="チャンネルはまだない" />
+							<ListItem title={intl.formatMessage(messages.channelsEmpty)} />
 						) : (
 							publicChannels.map((ch) => {
 								const path = channelLinkFor(ch.id)
@@ -118,7 +163,12 @@ export default function ChannelNav({
 										emphasized={ch.unread_count > 0}
 										start={<Hash size={16} />}
 										title={ch.name}
-										end={<Badge count={ch.unread_count} />}
+										end={
+											<Badge
+												count={ch.unread_count}
+												label={intl.formatMessage(uiMessages.badgeCount, { count: ch.unread_count })}
+											/>
+										}
 									/>
 								)
 							})
@@ -126,11 +176,11 @@ export default function ChannelNav({
 					</ListSection>
 
 					{(channelsLoading || bots.length > 0) && (
-						<ListSection title="ダイレクトメッセージ" loading={channelsLoading}>
+						<ListSection title={intl.formatMessage(messages.dms)} loading={channelsLoading}>
 							{channelsLoading ? (
 								<ListItem loading />
 							) : dms.length === 0 ? (
-								<ListItem title="DM はまだない" />
+								<ListItem title={intl.formatMessage(messages.dmsEmpty)} />
 							) : (
 								dms.map((ch) => {
 									const path = channelLinkFor(ch.id)
@@ -150,8 +200,17 @@ export default function ChannelNav({
 												</span>
 											}
 											title={dmBot ? labelForBot(dmBot) : ch.name}
-											subtitle={dmBot ? (online ? 'オンライン' : 'オフライン') : undefined}
-											end={<Badge count={ch.unread_count} />}
+											subtitle={
+												dmBot
+													? intl.formatMessage(online ? commonMessages.online : commonMessages.offline)
+													: undefined
+											}
+											end={
+												<Badge
+													count={ch.unread_count}
+													label={intl.formatMessage(uiMessages.badgeCount, { count: ch.unread_count })}
+												/>
+											}
 										/>
 									)
 								})
@@ -165,16 +224,26 @@ export default function ChannelNav({
 								to="/tabs/alerts"
 								selected={isActive('/tabs/alerts')}
 								start={<CircleAlert size={16} />}
-								title="アラート"
-								end={<Badge count={firingCount} />}
+								title={intl.formatMessage(navMessages.alerts)}
+								end={
+									<Badge
+										count={firingCount}
+										label={intl.formatMessage(uiMessages.badgeCount, { count: firingCount })}
+									/>
+								}
 							/>
 							<ListItem
 								to="/tabs/notifications"
 								selected={isActive('/tabs/notifications')}
 								start={<Bell size={16} />}
-								title="通知"
+								title={intl.formatMessage(navMessages.notifications)}
 							/>
-							<ListItem to="/tabs/settings" selected={isActive('/tabs/settings')} start={<Settings size={16} />} title="設定" />
+							<ListItem
+								to="/tabs/settings"
+								selected={isActive('/tabs/settings')}
+								start={<Settings size={16} />}
+								title={intl.formatMessage(navMessages.settings)}
+							/>
 						</ListSection>
 					)}
 				</>

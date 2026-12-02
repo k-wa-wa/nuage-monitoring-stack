@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Badge } from '../components/Badge'
+import { useNuageUILabels } from '../shell/labels'
 
 export interface TabBarItem {
 	key: string
@@ -11,9 +12,10 @@ export interface TabBarItem {
 }
 
 /** 画面下のガラスのタブバーである。 */
-export function TabBar({ items }: { items: TabBarItem[] }) {
+export function TabBar({ items, navLabel }: { items: TabBarItem[]; navLabel?: string }) {
+	const labels = useNuageUILabels()
 	return (
-		<nav className="nui-tabbar" aria-label="タブ">
+		<nav className="nui-tabbar" aria-label={navLabel ?? labels.tabs}>
 			<div className="nui-tabbar-inner">
 				{items.map((item) => (
 					<button

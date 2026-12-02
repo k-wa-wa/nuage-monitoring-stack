@@ -1,8 +1,29 @@
 import { Button, Chip, EmptyState, ListItem, ListSection } from '@nuage/ui'
 import { AlertTriangle, Bell, CheckCircle2, CircleAlert, XCircle } from 'lucide-react'
+import { defineMessages, useIntl } from 'react-intl'
+import { commonMessages } from '../i18n/messages'
 import type { ChatMessage, FeedItem } from '../types/chat'
 import { formatMessageTime } from '../utils/date'
-import { formatResolutionDuration, summarizeFeedMessage } from '../utils/feed'
+import { parseResolutionDuration, summarizeFeedMessage } from '../utils/feed'
+
+const messages = defineMessages<{
+	resolvedInSeconds: { seconds: number }
+	resolvedInMinutes: { minutes: number }
+	resolvedInHoursMinutes: { hours: number; minutes: number }
+}>({
+	resolvedInSeconds: {
+		id: 'feed.resolvedInSeconds',
+		defaultMessage: '{seconds, plural, other{{seconds, number}秒で解決}}'
+	},
+	resolvedInMinutes: {
+		id: 'feed.resolvedInMinutes',
+		defaultMessage: '{minutes, plural, other{{minutes, number}分で解決}}'
+	},
+	resolvedInHoursMinutes: {
+		id: 'feed.resolvedInHoursMinutes',
+		defaultMessage: '{hours, number}時間{minutes, number}分で解決'
+	}
+})
 
 function iconFor(m: ChatMessage) {
 	if (m.source_kind === 'alert') {
@@ -42,12 +63,13 @@ export default function ThreadFeedList({
 	onReload,
 	linkFor
 }: ThreadFeedListProps) {
+	const intl = useIntl()
 	if (error && (!items || items.length === 0)) {
 		return (
 			<EmptyState>
 				<p>{error}</p>
 				<div className="empty-action">
-					<Button onClick={onReload}>再読み込み</Button>
+					<Button onClick={onReload}>{intl.formatMessage(commonMessages.reload)}</Button>
 				</div>
 			</EmptyState>
 		)
@@ -62,7 +84,17 @@ export default function ThreadFeedList({
 		<ListSection loading={loading}>
 			{items.map(({ channel_id, channel_name, message: m }) => {
 				const { title, body } = summarizeFeedMessage(m.text)
-				const resolvedIn = m.source_kind === 'alert' ? formatResolutionDuration(m.fired_at, m.resolved_at) : null
+				const duration = m.source_kind === 'alert' ? parseResolutionDuration(m.fired_at, m.resolved_at) : null
+				const resolvedIn = duration
+					? duration.unit === 'seconds'
+						? intl.formatMessage(messages.resolvedInSeconds, { seconds: duration.seconds })
+						: duration.unit === 'minutes'
+							? intl.formatMessage(messages.resolvedInMinutes, { minutes: duration.minutes })
+							: intl.formatMessage(messages.resolvedInHoursMinutes, {
+									hours: duration.hours,
+									minutes: duration.minutes
+								})
+					: null
 				return (
 					<ListItem
 						key={`${channel_id}-${m.ts}`}
@@ -74,7 +106,11 @@ export default function ThreadFeedList({
 								<span className="feed-title">{title}</span>
 								{m.source_kind === 'alert' && m.alert_status && (
 									<Chip tone={m.alert_status === 'firing' ? 'warn' : 'success'}>
-										{m.alert_status === 'firing' ? '発生中' : '解決済み'}
+										{intl.formatMessage(
+											m.alert_status === 'firing'
+												? commonMessages.alertFiring
+												: commonMessages.alertResolved
+										)}
 									</Chip>
 								)}
 							</span>
@@ -86,7 +122,11 @@ export default function ThreadFeedList({
 								{resolvedIn ? ` · ${resolvedIn}` : ''}
 							</span>
 						}
-						end={<span className="feed-time">{formatMessageTime(m.fired_at || m.created_at)}</span>}
+						end={
+							<span className="feed-time">
+								{formatMessageTime(m.fired_at || m.created_at, false, undefined, intl.locale)}
+							</span>
+						}
 					/>
 				)
 			})}

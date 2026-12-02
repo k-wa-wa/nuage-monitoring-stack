@@ -502,6 +502,7 @@ html[data-keyboard-open='true'] .nui-page-footer {
 }
 
 .nui-list-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -510,6 +511,25 @@ html[data-keyboard-open='true'] .nui-page-footer {
   padding: var(--space-2) var(--space-3);
   text-align: left;
   font-size: var(--text-md);
+}
+
+.nui-list-radio-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.nui-list-radio-input:disabled {
+  cursor: default;
+}
+
+.nui-list-item:has(> .nui-list-radio-input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .nui-list-item + .nui-list-item {

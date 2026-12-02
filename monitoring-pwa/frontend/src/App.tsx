@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo } from 'react'
 import { AppShell, EmptyState, LoadingState, Page, SplitView, TabbedStacks, ToastProvider, useIsWide, type TabDefinition } from '@nuage/ui'
 import { Bell, CircleAlert, Home, Settings } from 'lucide-react'
+import { useIntl } from 'react-intl'
 import { BrowserRouter, Navigate, useLocation, useNavigate, useParams, useRoutes } from 'react-router-dom'
 import ChannelNav from './components/ChannelNav'
 import { useChannelSearch } from './hooks/useChannelSearch'
 import { useFiringCount } from './hooks/useFiringCount'
+import { I18nProvider } from './i18n/I18nProvider'
+import { navMessages } from './i18n/messages'
+import { createNuageUILabels } from './i18n/uiLabels'
 import AlertsPage from './pages/AlertsPage'
 import ChannelPage from './pages/ChannelPage'
 import HomePage from './pages/HomePage'
@@ -15,7 +19,11 @@ import ThreadPage from './pages/ThreadPage'
 import { channelPath, parentPath, threadPath } from './routes/paths'
 import { ChatProvider } from './state/ChatContext'
 import { useChatState } from './state/chatStore'
-import { setPreference, usePreference } from './state/preferences'
+import { preferencesStore, setPreference, usePreference } from './state/preferences'
+import { resolveLocale, syncDocumentLang } from './utils/locale'
+
+// 初回描画前に保存済み設定またはブラウザーの優先言語へ html[lang] を同期する
+syncDocumentLang(resolveLocale(preferencesStore.get().locale))
 
 // Service Worker から届く通知クリック (アプリが開いている時) を画面遷移に変える
 function NotificationClickBridge() {
@@ -43,12 +51,13 @@ function ChannelLinkRedirect({ thread }: { thread: boolean }) {
 
 /** スマホ: 下のタブと、タブごとの積み重ね (押し込み・左端スワイプで戻る) */
 function MobileLayout({ firingCount }: { firingCount: number }) {
+	const intl = useIntl()
 	const unread = useChatState((s) => s.channels.reduce((n, c) => n + c.unread_count, 0))
 	const tabs = useMemo<TabDefinition[]>(
 		() => [
 			{
 				key: 'home',
-				label: 'ホーム',
+				label: intl.formatMessage(navMessages.home),
 				icon: <Home size={20} aria-hidden="true" />,
 				badge: unread,
 				basePath: '/tabs/home',
@@ -61,7 +70,7 @@ function MobileLayout({ firingCount }: { firingCount: number }) {
 			},
 			{
 				key: 'alerts',
-				label: 'アラート',
+				label: intl.formatMessage(navMessages.alerts),
 				icon: <CircleAlert size={20} aria-hidden="true" />,
 				badge: firingCount,
 				basePath: '/tabs/alerts',
@@ -74,7 +83,7 @@ function MobileLayout({ firingCount }: { firingCount: number }) {
 			},
 			{
 				key: 'notifications',
-				label: '通知',
+				label: intl.formatMessage(navMessages.notifications),
 				icon: <Bell size={20} aria-hidden="true" />,
 				basePath: '/tabs/notifications',
 				parentPath,
@@ -86,13 +95,13 @@ function MobileLayout({ firingCount }: { firingCount: number }) {
 			},
 			{
 				key: 'settings',
-				label: '設定',
+				label: intl.formatMessage(navMessages.settings),
 				icon: <Settings size={20} aria-hidden="true" />,
 				basePath: '/tabs/settings',
 				routes: [{ path: '/tabs/settings', element: <SettingsPage /> }]
 			}
 		],
-		[unread, firingCount]
+		[unread, firingCount, intl]
 	)
 	return <TabbedStacks tabs={tabs} />
 }
@@ -126,13 +135,17 @@ function WideSidebar({ activePath, firingCount }: { activePath: string; firingCo
 
 /** PC・タブレット: 左にチャンネル一覧、真ん中に開いた画面、右にスレッド */
 function WideLayout({ firingCount }: { firingCount: number }) {
+	const intl = useIntl()
 	const { pathname } = useLocation()
 	const threadPaneWidth = usePreference('threadPaneWidth')
 	const handleAsideWidthChange = useCallback((w: number) => {
 		setPreference('threadPaneWidth', w)
 	}, [])
 	const main = useRoutes([
-		{ path: '/tabs/home', element: <EmptyState>左の一覧からチャンネルを選んでほしい。</EmptyState> },
+		{
+			path: '/tabs/home',
+			element: <EmptyState>{intl.formatMessage(navMessages.emptyChannelHint)}</EmptyState>
+		},
 		{ path: '/tabs/home/channels/:channelId', element: <ChannelPage /> },
 		{ path: '/tabs/home/channels/:channelId/threads/:ts', element: <ChannelPage /> },
 		{ path: '/tabs/alerts/*', element: <AlertsPage /> },
@@ -182,14 +195,12 @@ function Shell() {
 	)
 }
 
-export default function App() {
-	// iframe 内では描画しない (無限ネスト防止)
-	if (window.self !== window.top) {
-		return <div className="iframe-fallback">Nuage Notify is loaded inside an iframe.</div>
-	}
+function AppContainer() {
+	const intl = useIntl()
+	const uiLabels = useMemo(() => createNuageUILabels(intl), [intl])
 	return (
 		<BrowserRouter>
-			<AppShell>
+			<AppShell labels={uiLabels}>
 				<ToastProvider>
 					<ChatProvider>
 						<Shell />
@@ -197,5 +208,20 @@ export default function App() {
 				</ToastProvider>
 			</AppShell>
 		</BrowserRouter>
+	)
+}
+
+export default function App() {
+	const storedLocale = usePreference('locale')
+	const locale = useMemo(() => resolveLocale(storedLocale), [storedLocale])
+
+	// iframe 内では描画しない (無限ネスト防止)
+	if (window.self !== window.top) {
+		return <div className="iframe-fallback">Nuage Notify is loaded inside an iframe.</div>
+	}
+	return (
+		<I18nProvider locale={locale}>
+			<AppContainer />
+		</I18nProvider>
 	)
 }

@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { Badge } from './Badge'
 import { Button, IconButton } from './Button'
-import { ListItem, ListSection } from './List'
+import { ListItem, ListRadioGroup, ListRadioItem, ListSection } from './List'
 import { Modal } from './Modal'
 import { Page } from './Page'
 import { Segmented } from './Segmented'
@@ -11,6 +11,7 @@ import { SearchField } from './Fields'
 import { Skeleton } from './Skeleton'
 import { LoadingState } from './Spinner'
 import { Toggle } from './Toggle'
+import { NuageUIProvider } from '../shell/labels'
 
 afterEach(cleanup)
 
@@ -151,5 +152,54 @@ describe('部品', () => {
 		fireEvent.keyDown(window, { key: 'Escape' })
 		fireEvent.click(document.querySelector('.nui-modal-backdrop')!)
 		expect(onClose).toHaveBeenCalledTimes(3)
+	})
+
+	test('NuageUIProvider で共通 UI ラベルを上書きでき、未指定項目は既定値を維持する', () => {
+		const onClose = vi.fn()
+		render(
+			<NuageUIProvider
+				labels={{
+					close: 'Close',
+					search: 'Search',
+					clear: 'Clear',
+					loading: 'Loading',
+					badgeCount: (count) => `${count} unread`
+				}}
+			>
+				<Badge count={3} />
+				<SearchField value="x" onChange={() => {}} />
+				<LoadingState />
+				<Modal open title="Details" onClose={onClose}>
+					<p>Body</p>
+				</Modal>
+			</NuageUIProvider>
+		)
+		expect(screen.getByLabelText('3 unread')).toBeTruthy()
+		expect(screen.getByPlaceholderText('Search')).toBeTruthy()
+		expect(screen.getByRole('button', { name: 'Clear' })).toBeTruthy()
+		expect(screen.getAllByRole('status', { name: 'Loading' }).length).toBeGreaterThan(0)
+		expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy()
+	})
+
+	test('ListRadioGroup と ListRadioItem はネイティブの radio と見出し関連付けを持ち、同一グループ名を共有する', () => {
+		const onSelect = vi.fn()
+		render(
+			<ListRadioGroup title="表示言語">
+				<ListRadioItem title="日本語" value="ja" checked onChange={() => onSelect('ja')} />
+				<ListRadioItem title="English" value="en" checked={false} onChange={() => onSelect('en')} />
+			</ListRadioGroup>
+		)
+		const group = screen.getByRole('radiogroup', { name: '表示言語' })
+		expect(group).toBeTruthy()
+		const ja = screen.getByRole('radio', { name: '日本語' }) as HTMLInputElement
+		const en = screen.getByRole('radio', { name: 'English' }) as HTMLInputElement
+		expect(ja.tagName).toBe('INPUT')
+		expect(ja.type).toBe('radio')
+		expect(ja.name).toBe(en.name)
+		expect(ja.name.length).toBeGreaterThan(0)
+		expect(ja.checked).toBe(true)
+		expect(en.checked).toBe(false)
+		fireEvent.click(en)
+		expect(onSelect).toHaveBeenCalledWith('en')
 	})
 })

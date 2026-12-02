@@ -84,6 +84,8 @@ function sseMessage(ts: string, text: string) {
 }
 
 test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
+	test.use({ locale: 'ja-JP' })
+
 	test.beforeEach(async ({ page }) => {
 		await setupRoutes(page)
 	})
