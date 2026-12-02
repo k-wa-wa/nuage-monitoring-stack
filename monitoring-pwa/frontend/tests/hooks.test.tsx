@@ -5,7 +5,7 @@ import { getServiceWorkerRegistration } from '../src/api/push'
 import { useAlerts } from '../src/hooks/useAlerts'
 import { useChannelSearch } from '../src/hooks/useChannelSearch'
 import { useNotifications } from '../src/hooks/useNotifications'
-import { usePushSettings } from '../src/hooks/usePushSettings'
+import { usePushSettings, type PushToastEvent } from '../src/hooks/usePushSettings'
 import { ChatProvider } from '../src/state/ChatContext'
 import { ChatContext, ChatStore, useChatActions, useChatState, type ChatActions } from '../src/state/chatStore'
 import type { BotInfo } from '../src/types/chat'
@@ -331,8 +331,8 @@ describe('getServiceWorkerRegistration と usePushSettings', () => {
 			})
 		}) as unknown as typeof fetch
 
-		const toasts: Array<{ msg: string; tone?: string }> = []
-		const { result } = renderHook(() => usePushSettings((msg, tone) => toasts.push({ msg, tone })))
+		const events: PushToastEvent[] = []
+		const { result } = renderHook(() => usePushSettings((ev) => events.push(ev)))
 
 		expect(result.current.checking).toBe(true)
 		await waitFor(() => expect(result.current.checking).toBe(false))
@@ -377,8 +377,8 @@ describe('getServiceWorkerRegistration と usePushSettings', () => {
 			})
 		}) as unknown as typeof fetch
 
-		const toasts: Array<{ msg: string; tone?: string }> = []
-		const { result } = renderHook(() => usePushSettings((msg, tone) => toasts.push({ msg, tone })))
+		const events: PushToastEvent[] = []
+		const { result } = renderHook(() => usePushSettings((ev) => events.push(ev)))
 		await waitFor(() => expect(result.current.checking).toBe(false))
 
 		let promise!: Promise<void>
@@ -393,7 +393,7 @@ describe('getServiceWorkerRegistration と usePushSettings', () => {
 		})
 		expect(result.current.busy).toBe(false)
 		expect(result.current.subscribed).toBe(false)
-		expect(toasts.some((t) => t.msg === '通知の登録を解除した。')).toBe(true)
+		expect(events).toContainEqual({ kind: 'unsubscribed' })
 	})
 })
 

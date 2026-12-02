@@ -1,4 +1,4 @@
-import type { ExternalLink, UnifiedNotification } from '../types/notification'
+import type { UnifiedNotification } from '../types/notification'
 
 // Grafana の本番ベース URL。preview 環境から開いた場合も本番 Grafana に遷移させるため固定する。
 export const GRAFANA_BASE_URL = 'https://monitoring.wpcapp.net'
@@ -93,15 +93,6 @@ export interface ExternalLinkSpec {
 	variant: 'primary' | 'secondary'
 }
 
-const DEFAULT_EXTERNAL_LINK_LABELS: Record<ExternalLinkKind, string> = {
-	logs: 'ログを確認 (Grafana)',
-	grafana: 'Grafanaで確認',
-	prometheus: 'Prometheusで確認',
-	dashboard: 'ダッシュボードを開く',
-	runbook: 'Runbookを開く',
-	target_app: '対象アプリを開く'
-}
-
 // 通知アイテムから遷移可能な外部アプリのリンク定義を抽出する。
 export const extractExternalLinkSpecs = (
 	item: UnifiedNotification,
@@ -149,14 +140,3 @@ export const extractExternalLinkSpecs = (
 	}
 	return links
 }
-
-// 通知アイテムから遷移可能な外部アプリのリンク一覧を抽出する。
-export const extractExternalLinks = (
-	item: UnifiedNotification,
-	grafanaBase: string = GRAFANA_BASE_URL
-): ExternalLink[] =>
-	extractExternalLinkSpecs(item, grafanaBase).map((spec) => ({
-		label: DEFAULT_EXTERNAL_LINK_LABELS[spec.kind],
-		url: spec.url,
-		variant: spec.variant
-	}))

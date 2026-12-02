@@ -78,14 +78,3 @@ export const classifyDayLabel = (isoString: string, now: Date = new Date()): Day
 	if (d.getFullYear() === now.getFullYear()) return { kind: 'same_year', date: d }
 	return { kind: 'other_year', date: d }
 }
-
-// formatDayLabel は日付の区切り線に出す文字列を返す (「今日」「昨日」「11月24日 (月)」)。
-export const formatDayLabel = (isoString: string, now: Date = new Date(), locale = 'ja') => {
-	const part = classifyDayLabel(isoString, now)
-	if (part.kind === 'today') return '今日'
-	if (part.kind === 'yesterday') return '昨日'
-	if (part.kind === 'same_year') {
-		return getFormatter(locale, { month: 'long', day: 'numeric', weekday: 'short' }).format(part.date)
-	}
-	return getFormatter(locale, { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' }).format(part.date)
-}

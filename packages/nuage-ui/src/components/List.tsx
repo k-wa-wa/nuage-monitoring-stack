@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Skeleton } from './Skeleton'
@@ -9,22 +9,33 @@ export function ListSection({
 	title,
 	footer,
 	loading = false,
+	listRole = 'list',
 	children
 }: {
 	title?: ReactNode
 	footer?: ReactNode
 	loading?: boolean
+	listRole?: 'list' | 'radiogroup'
 	children: ReactNode
 }) {
+	const titleId = useId()
 	return (
 		<section className="nui-list-section" aria-busy={loading || undefined}>
 			{title || loading ? (
 				<div className="nui-list-header">
-					{title ? <h2 className="nui-list-title">{title}</h2> : null}
+					{title ? (
+						<h2 id={titleId} className="nui-list-title">
+							{title}
+						</h2>
+					) : null}
 					{loading ? <Spinner size={12} /> : null}
 				</div>
 			) : null}
-			<div className="nui-list" role="list">
+			<div
+				className="nui-list"
+				role={listRole}
+				aria-labelledby={listRole === 'radiogroup' && title ? titleId : undefined}
+			>
 				{children}
 			</div>
 			{footer ? <p className="nui-list-footer">{footer}</p> : null}
@@ -48,6 +59,7 @@ interface ListItemProps {
 	/** 未読などで強調する */
 	emphasized?: boolean
 	selected?: boolean
+	role?: 'listitem' | 'radio'
 	className?: string
 }
 
@@ -64,6 +76,7 @@ export function ListItem({
 	loading = false,
 	emphasized,
 	selected,
+	role = 'listitem',
 	className
 }: ListItemProps) {
 	const endContent = loading
@@ -97,7 +110,8 @@ export function ListItem({
 		'data-selected': selected ? 'true' : 'false',
 		'data-loading': loading ? 'true' : 'false',
 		'aria-busy': loading || undefined,
-		role: 'listitem'
+		'aria-checked': role === 'radio' ? Boolean(selected) : undefined,
+		role
 	}
 	if (to && !disabled) {
 		return (

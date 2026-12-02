@@ -61,9 +61,15 @@ test.describe('Nuage Notify 多言語対応 (i18n) E2E', () => {
 			await settle(page)
 			await expect(page.getByRole('heading', { name: '表示言語' })).toBeVisible()
 
-			// 再読み込みなしで English へ切り替わる
-			await page.getByRole('listitem').filter({ hasText: 'English' }).click()
+			// 再読み込みなしで English へ切り替わる (ラジオロールと選択状態が支援技術にも伝わる)
+			const jaRadio = page.getByRole('radio', { name: '日本語' })
+			const enRadio = page.getByRole('radio', { name: 'English' })
+			await expect(jaRadio).toBeChecked()
+			await expect(enRadio).not.toBeChecked()
+			await enRadio.click()
 			await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+			await expect(page.getByRole('radio', { name: 'English' })).toBeChecked()
+			await expect(page.getByRole('radio', { name: 'Japanese (日本語)' })).not.toBeChecked()
 			await expect(page.locator('.nui-toolbar-title-main').filter({ visible: true }).last()).toHaveText('Settings')
 			await expect(page.getByRole('heading', { name: 'Language' })).toBeVisible()
 			await expect(page.locator('.nui-tabbar-item[data-tab="home"]')).toContainText('Home')
@@ -85,7 +91,7 @@ test.describe('Nuage Notify 多言語対応 (i18n) E2E', () => {
 			// 日本語に戻すと即座に日本語へ切り替わる
 			await page.locator('.nui-tabbar-item[data-tab="settings"]').click()
 			await settle(page)
-			await page.getByRole('listitem').filter({ hasText: 'Japanese (日本語)' }).click()
+			await page.getByRole('radio', { name: 'Japanese (日本語)' }).click()
 			await expect(page.locator('html')).toHaveAttribute('lang', 'ja')
 			await expect(page.locator('.nui-toolbar-title-main').filter({ visible: true }).last()).toHaveText('設定')
 		})
@@ -107,7 +113,7 @@ test.describe('Nuage Notify 多言語対応 (i18n) E2E', () => {
 			await expect(resizer).toHaveAttribute('aria-valuenow', '500')
 
 			await page.locator('.nui-split-sidebar .nui-list-item').filter({ hasText: '設定' }).click()
-			await page.getByRole('listitem').filter({ hasText: 'English' }).click()
+			await page.getByRole('radio', { name: 'English' }).click()
 			await expect(page.locator('html')).toHaveAttribute('lang', 'en')
 
 			await page.reload()

@@ -114,8 +114,6 @@
   "settings.pushToggle": "Receive push notifications",
   "settings.pushUnsubscribedToast": "Push notifications disabled.",
   "settings.sendTest": "Send test notification",
-  "settings.testNotificationBody": "This is a test notification from Nuage Notify.",
-  "settings.testNotificationTitle": "Test notification",
   "settings.title": "Settings",
   "settings.viewportDebug": "Viewport debug overlay",
   "settings.webhook": "Send notifications via Webhook",

@@ -25,11 +25,3 @@ export function parseResolutionDuration(firedAt?: string, resolvedAt?: string): 
 	if (min < 60) return { unit: 'minutes', minutes: min }
 	return { unit: 'hours_minutes', hours: Math.floor(min / 60), minutes: min % 60 }
 }
-
-export function formatResolutionDuration(firedAt?: string, resolvedAt?: string): string | null {
-	const d = parseResolutionDuration(firedAt, resolvedAt)
-	if (!d) return null
-	if (d.unit === 'seconds') return `${d.seconds}秒で解決`
-	if (d.unit === 'minutes') return `${d.minutes}分で解決`
-	return `${d.hours}時間${d.minutes}分で解決`
-}

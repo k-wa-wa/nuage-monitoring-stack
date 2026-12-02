@@ -180,4 +180,17 @@ describe('部品', () => {
 		expect(screen.getAllByRole('status', { name: 'Loading' }).length).toBeGreaterThan(0)
 		expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy()
 	})
+
+	test('ListSection の radiogroup と ListItem の radio は aria-checked と見出し関連付けを持つ', () => {
+		render(
+			<ListSection title="表示言語" listRole="radiogroup">
+				<ListItem title="日本語" role="radio" selected onClick={() => {}} />
+				<ListItem title="English" role="radio" selected={false} onClick={() => {}} />
+			</ListSection>
+		)
+		const group = screen.getByRole('radiogroup', { name: '表示言語' })
+		expect(group).toBeTruthy()
+		expect(screen.getByRole('radio', { name: '日本語' }).getAttribute('aria-checked')).toBe('true')
+		expect(screen.getByRole('radio', { name: 'English' }).getAttribute('aria-checked')).toBe('false')
+	})
 })

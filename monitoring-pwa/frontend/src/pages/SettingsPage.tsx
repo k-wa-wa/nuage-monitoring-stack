@@ -2,12 +2,12 @@ import { useCallback, useMemo, useState } from 'react'
 import { Button, ListItem, ListSection, Modal, Page, Toggle, useToast } from '@nuage/ui'
 import { Check } from 'lucide-react'
 import { defineMessages, useIntl } from 'react-intl'
-import { usePushSettings, type PushToastKey } from '../hooks/usePushSettings'
+import { usePushSettings, type PushToastEvent } from '../hooks/usePushSettings'
 import { formatAppError } from '../i18n/errors'
 import { commonMessages, localeNameMessages } from '../i18n/messages'
 import { botDisplayName, useChatActions, useChatState } from '../state/chatStore'
 import { setPreference, usePreference } from '../state/preferences'
-import { SUPPORTED_LOCALES, type AppError } from '../types/i18n'
+import { SUPPORTED_LOCALES } from '../types/i18n'
 import { resolveLocale } from '../utils/locale'
 import { isViewportDebugEnabled, setViewportDebugEnabled } from '../utils/viewportDebug'
 
@@ -25,8 +25,6 @@ const messages = defineMessages<{
 	notificationsUnsupported: {}
 	pushToggle: {}
 	sendTest: {}
-	testNotificationTitle: {}
-	testNotificationBody: {}
 	pushSubscribedToast: {}
 	pushUnsubscribedToast: {}
 	pushTestSentToast: {}
@@ -76,14 +74,6 @@ const messages = defineMessages<{
 	sendTest: {
 		id: 'settings.sendTest',
 		defaultMessage: 'テスト通知を送る'
-	},
-	testNotificationTitle: {
-		id: 'settings.testNotificationTitle',
-		defaultMessage: 'テスト通知'
-	},
-	testNotificationBody: {
-		id: 'settings.testNotificationBody',
-		defaultMessage: 'これは Nuage Notify からのテスト通知である。'
 	},
 	pushSubscribedToast: {
 		id: 'settings.pushSubscribedToast',
@@ -148,39 +138,29 @@ export default function SettingsPage() {
 	const { logout } = useChatActions()
 	const toast = useToast()
 
-	const formatPushToast = useCallback(
-		(key: PushToastKey) => {
-			switch (key) {
+	const handlePushEvent = useCallback(
+		(event: PushToastEvent) => {
+			if (event.kind === 'error') {
+				toast(formatAppError(intl, event.error) ?? '', 'warn')
+				return
+			}
+			switch (event.kind) {
 				case 'subscribed':
-					return intl.formatMessage(messages.pushSubscribedToast)
+					toast(intl.formatMessage(messages.pushSubscribedToast), 'success')
+					break
 				case 'unsubscribed':
-					return intl.formatMessage(messages.pushUnsubscribedToast)
+					toast(intl.formatMessage(messages.pushUnsubscribedToast))
+					break
 				case 'test_sent':
-					return intl.formatMessage(messages.pushTestSentToast)
+					toast(intl.formatMessage(messages.pushTestSentToast), 'success')
+					break
 			}
 		},
-		[intl]
-	)
-
-	const formatPushError = useCallback(
-		(err: AppError) => formatAppError(intl, err) ?? '',
-		[intl]
-	)
-
-	const testPayload = useMemo(
-		() => ({
-			title: intl.formatMessage(messages.testNotificationTitle),
-			body: intl.formatMessage(messages.testNotificationBody)
-		}),
-		[intl]
+		[intl, toast]
 	)
 
 	const { pushSupported, subscribed, checking, busy, sendingTest, logEntries, togglePush, sendTest } =
-		usePushSettings(toast, {
-			formatToast: formatPushToast,
-			formatError: formatPushError,
-			testPayload
-		})
+		usePushSettings(handlePushEvent)
 
 	const [confirmLogout, setConfirmLogout] = useState(false)
 	const [loggingOut, setLoggingOut] = useState(false)
@@ -231,12 +211,14 @@ export default function SettingsPage() {
 			<ListSection
 				title={intl.formatMessage(messages.languageSection)}
 				footer={intl.formatMessage(messages.languageFooter)}
+				listRole="radiogroup"
 			>
 				{SUPPORTED_LOCALES.map((item) => {
 					const isSelected = item.code === locale
 					return (
 						<ListItem
 							key={item.code}
+							role="radio"
 							title={intl.formatMessage(localeNameMessages[item.code])}
 							selected={isSelected}
 							end={isSelected ? <Check size={16} className="settings-check" aria-hidden="true" /> : undefined}

@@ -5,7 +5,7 @@ import { API_BASE } from './client'
 export class PushError extends Error {
 	appError: AppError
 
-	constructor(appError: AppError, message: string) {
+	constructor(appError: AppError, message = appError.code) {
 		super(message)
 		this.name = 'PushError'
 		this.appError = appError
@@ -82,25 +82,16 @@ export async function getCurrentSubscription(timeoutMs: number = SW_READY_TIMEOU
 // subscribePush は通知の許可を求め、購読してサーバーへ登録する。
 export async function subscribePush(apiBase: string = API_BASE): Promise<void> {
 	if (!isPushSupported()) {
-		throw new PushError(
-			{ code: 'push.unsupported' },
-			'このブラウザは Web Push に対応していない (iOS はホーム画面に追加して開く必要がある)。'
-		)
+		throw new PushError({ code: 'push.unsupported' })
 	}
 	const permission = await Notification.requestPermission()
 	if (permission !== 'granted') {
-		throw new PushError(
-			{ code: 'push.permission_denied', detail: permission },
-			`通知が許可されなかった: ${permission}`
-		)
+		throw new PushError({ code: 'push.permission_denied', detail: permission })
 	}
 	const reg = await navigator.serviceWorker.ready
 	const vapidRes = await fetch(`${apiBase}/api/vapid-public-key`, { credentials: 'include' })
 	if (!vapidRes.ok) {
-		throw new PushError(
-			{ code: 'push.vapid_failed', status: vapidRes.status },
-			'VAPID 公開鍵の取得に失敗した。'
-		)
+		throw new PushError({ code: 'push.vapid_failed', status: vapidRes.status })
 	}
 	const { publicKey } = (await vapidRes.json()) as { publicKey: string }
 	const sub = await reg.pushManager.subscribe({
@@ -114,10 +105,7 @@ export async function subscribePush(apiBase: string = API_BASE): Promise<void> {
 		body: JSON.stringify(sub)
 	})
 	if (!saveRes.ok) {
-		throw new PushError(
-			{ code: 'push.subscribe_failed', status: saveRes.status },
-			'サーバーへの購読登録に失敗した。'
-		)
+		throw new PushError({ code: 'push.subscribe_failed', status: saveRes.status })
 	}
 }
 
@@ -136,24 +124,18 @@ export async function unsubscribePush(apiBase: string = API_BASE): Promise<void>
 }
 
 // sendTestNotify はテスト通知の送信をサーバーへ頼む。
-export async function sendTestNotify(
-	apiBase: string = API_BASE,
-	payload: { title?: string; body?: string } = {}
-): Promise<void> {
+export async function sendTestNotify(apiBase: string = API_BASE): Promise<void> {
 	const res = await fetch(`${apiBase}/api/test-notify`, {
 		method: 'POST',
 		credentials: 'include',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({
-			title: payload.title || 'テスト通知',
-			body: payload.body || 'これは Nuage Notify からのテスト通知である。',
+			title: 'テスト通知',
+			body: 'これは Nuage Notify からのテスト通知である。',
 			level: 'success'
 		})
 	})
 	if (!res.ok) {
-		throw new PushError(
-			{ code: 'push.test_failed', status: res.status },
-			`送信要求に失敗した: HTTP ${res.status}`
-		)
+		throw new PushError({ code: 'push.test_failed', status: res.status })
 	}
 }

@@ -88,20 +88,25 @@ export function verifyTranslations({
 			validateIcuMessages(path.basename(file), catalog)
 		}
 
-		execFileSync(
-			formatjsBin,
-			[
-				'verify',
-				'--source-locale',
-				'ja',
-				'--missing-keys',
-				'--extra-keys',
-				'--structural-equality',
-				jaSourcePath,
-				...catalogFiles
-			],
-			{ cwd: frontendDir, stdio: 'inherit' }
-		)
+		try {
+			execFileSync(
+				formatjsBin,
+				[
+					'verify',
+					'--source-locale',
+					'ja',
+					'--missing-keys',
+					'--extra-keys',
+					'--structural-equality',
+					jaSourcePath,
+					...catalogFiles
+				],
+				{ cwd: frontendDir, encoding: 'utf8', stdio: 'pipe' }
+			)
+		} catch (err) {
+			const detail = [err?.stdout, err?.stderr].filter(Boolean).join('\n').trim()
+			throw new Error(detail || (err instanceof Error ? err.message : String(err)))
+		}
 
 		return { count: Object.keys(jaCatalog).length, catalogs: catalogFiles.length }
 	} finally {
