@@ -12,7 +12,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from bot import THINKING
+from bot import REACTION
 
 PWA = Path(__file__).resolve().parents[1]
 sys.path.append(str(PWA / "e2e"))
@@ -40,7 +40,7 @@ class ChatBotE2E(unittest.TestCase):
             if stream:
                 stream.close()
 
-    def test_mention_placeholder_update_and_thread_context(self):
+    def test_mention_reaction_answer_and_thread_context(self):
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         base_dsn = os.environ["TEST_POSTGRES_DSN"]
         db_tool, name, dsn = create_e2e_postgres_db(tmp, PWA / "backend", base_dsn)
@@ -112,20 +112,27 @@ class ChatBotE2E(unittest.TestCase):
         def replies():
             return api(thread)["replies"]
 
+        def reactions(ts):
+            rows = api(channel + "/messages")["messages"] + replies()
+            return next(row for row in rows if row["ts"] == ts).get("reactions")
+
         request = requests.get(timeout=10)
         self.assertEqual(request["model"], "auto")
         self.assertNotIn("tools", request)
         self.assertEqual(request["messages"][0]["role"], "system")
         self.assertEqual(request["messages"][1:], [{"role": "user", "content": "最初の質問"}])
-        pending, = replies()
-        self.assertEqual((pending["bot_id"], pending["text"]), ("B03CHATBOT", THINKING))
+        # 推論中は質問に 👀 を付けるだけで、何も投稿しない。
+        self.assertEqual(reactions(parent), [{"name": REACTION, "users": ["U03CHATBOT"], "count": 1}])
+        self.assertEqual(replies(), [])
         token_file.write_text(keys["bot_jwt_2"])
         answers.put("<think>内部の推論</think>最初の回答")
-        updated, = self.wait_for(replies, lambda rows: rows[-1]["text"] == "最初の回答")
-        self.assertEqual(pending["ts"], updated["ts"])
+        answered, = self.wait_for(replies, lambda rows: rows and rows[-1]["text"] == "最初の回答")
+        self.assertEqual(answered["bot_id"], "B03CHATBOT")
+        self.wait_for(lambda: reactions(parent), lambda r: r is None)
 
-        api(channel + "/messages", {"text": "@chat-bot 次の質問", "thread_ts": parent})
+        second = api(channel + "/messages", {"text": "@chat-bot 次の質問", "thread_ts": parent})["message"]["ts"]
         request = requests.get(timeout=10)
+        self.assertEqual(reactions(second), [{"name": REACTION, "users": ["U03CHATBOT"], "count": 1}])
         self.assertEqual(request["messages"][1:], [
             {"role": "user", "content": "最初の質問"},
             {"role": "assistant", "content": "最初の回答"},
@@ -133,6 +140,7 @@ class ChatBotE2E(unittest.TestCase):
         ])
         answers.put("次の回答")
         self.wait_for(replies, lambda rows: rows[-1]["text"] == "次の回答")
+        self.wait_for(lambda: reactions(second), lambda r: r is None)
 
         # 参加済みのスレッドではメンションなしの返信にも答える。
         api(channel + "/messages", {"text": "メンションなしの続き", "thread_ts": parent})

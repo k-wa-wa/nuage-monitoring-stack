@@ -15,7 +15,10 @@ from slack_client import ReloadingWebClient, token_loader
 
 
 logger = logging.getLogger("chat-bot")
+# 以前は回答の前に投稿していた待機メッセージ。残っている古い投稿を履歴から除くために持つ。
 THINKING = "考え中..."
+# 考え中の印として質問に付けるリアクション。通知を鳴らさないよう、回答までは投稿しない。
+REACTION = "eyes"
 FAILURE = "回答を作成できませんでした。もう一度お試しください。"
 
 
@@ -41,6 +44,10 @@ class ChatBot:
 
     def own(self, row):
         return row.get("bot_id") == self.bid or row.get("user") == self.uid
+
+    def reacted(self, row):
+        # 回答を投稿するまでは、質問に付けた考え中のリアクションだけがスレッドに参加した印になる。
+        return any(r.get("name") == REACTION and self.uid in r.get("users", ()) for r in row.get("reactions", ()))
 
     def history(self, event):
         channel = event["channel"]
@@ -86,7 +93,7 @@ class ChatBot:
             if not thread or self.mention.search(event.get("text", "")):
                 return
             try:
-                joined = any(self.own(row) for row in self.thread_messages(channel, thread))
+                joined = any(self.own(row) or self.reacted(row) for row in self.thread_messages(channel, thread))
             except Exception:
                 logger.exception("スレッドを取得できなかった channel=%s thread=%s", channel, thread)
                 raise
@@ -95,21 +102,31 @@ class ChatBot:
         if not dm and not thread:
             thread = event["ts"]
 
-        try:
-            posted = self.client.chat_postMessage(channel=channel, thread_ts=thread, text=THINKING)
-        except Exception:
-            logger.exception("待機メッセージを投稿できなかった channel=%s", channel)
-            raise
-
-        ts = posted["ts"]
-        try:
-            # 推論待ちの間に前の回答が確定するため、履歴はロックを取ってから作る。
-            with self.model.lock:
+        question = event["ts"]
+        self.react("reactions_add", channel, question)
+        # 推論待ちの間に前の回答が確定するため、履歴はロックを取ってから作る。
+        # 次の質問の履歴に今の回答が入るよう、投稿までロックの中で行う。
+        with self.model.lock:
+            try:
                 answer = self.model.answer(self.history(event))
-            self.client.chat_update(channel=channel, ts=ts, text=answer)
+            except Exception:
+                logger.exception("回答を作成できなかった channel=%s ts=%s", channel, question)
+                answer = FAILURE
+            try:
+                self.client.chat_postMessage(channel=channel, thread_ts=thread, text=answer)
+            except Exception:
+                logger.exception("投稿できなかった channel=%s ts=%s", channel, question)
+                if answer == FAILURE:
+                    raise
+                self.client.chat_postMessage(channel=channel, thread_ts=thread, text=FAILURE)
+        self.react("reactions_remove", channel, question)
+
+    def react(self, method, channel, ts):
+        # 考え中の印が付け外しできなくても回答は止めない。
+        try:
+            getattr(self.client, method)(channel=channel, timestamp=ts, name=REACTION)
         except Exception:
-            logger.exception("回答処理に失敗した channel=%s ts=%s", channel, ts)
-            self.client.chat_update(channel=channel, ts=ts, text=FAILURE)
+            logger.exception("リアクションを変更できなかった method=%s channel=%s ts=%s", method, channel, ts)
 
 
 def create_handler(client, model, context_limit):
