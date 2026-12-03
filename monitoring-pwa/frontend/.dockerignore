@@ -1,0 +1,11 @@
+node_modules
+dist
+dist-ssr
+*.local
+test-results
+playwright-report
+blob-report
+e2e
+tests
+icon-candidates
+.git

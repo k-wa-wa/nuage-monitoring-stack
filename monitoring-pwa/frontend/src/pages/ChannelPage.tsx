@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BackButton, Button, EmptyState, IconButton, LoadingState, Page, Spinner, useIsTopPage, useToast } from '@nuage/ui'
+import { BackButton, Button, EmptyState, IconButton, LoadingState, Page, Spinner, useToast } from '@nuage/ui'
+import { useIsTopPage } from '@nuage/ui/router'
 import { ChevronRight } from 'lucide-react'
 import { defineMessages, useIntl } from 'react-intl'
 import { useParams } from 'react-router-dom'

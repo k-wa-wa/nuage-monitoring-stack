@@ -6,9 +6,6 @@ on:
       - master
     paths:
       - "monitoring-pwa/**"
-      - "packages/**"
-      - "package.json"
-      - "bun.lock"
       - ".github/workflows/docker-build-push.yml"
   pull_request:
 
@@ -28,9 +25,7 @@ jobs:
             context: ./monitoring-pwa/backend
             image: ghcr.io/${{ github.repository }}-monitoring-pwa-backend
           - name: monitoring-pwa-frontend
-            # @nuage/ui (packages/nuage-ui) を取り込むため、文脈はリポジトリ直下 (.dockerignore で絞る)
-            context: .
-            file: monitoring-pwa/frontend/Dockerfile
+            context: ./monitoring-pwa/frontend
             image: ghcr.io/${{ github.repository }}-monitoring-pwa-frontend
             pr-comment-marker: "🚀 Preview Environment"
             pr-comment-body: |
@@ -46,7 +41,6 @@ jobs:
     uses: k-wa-wa/nuage-workspace/.github/workflows/docker-build-push.yml@master
     with:
       context: ${{ matrix.context }}
-      file: ${{ matrix.file }}
       image: ${{ matrix.image }}
       pr-comment-marker: ${{ matrix.pr-comment-marker }}
       pr-comment-body: ${{ matrix.pr-comment-body }}

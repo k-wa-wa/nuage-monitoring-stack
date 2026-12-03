@@ -6,7 +6,17 @@ import type { Channel } from '../src/types/chat'
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' })
 const g = globalThis as unknown as Record<string, unknown>
 const savedGlobals = new Map<string, PropertyDescriptor | undefined>()
-for (const key of ['window', 'document', 'navigator', 'HTMLElement', 'Node', 'Event', 'KeyboardEvent', 'MouseEvent'] as const) {
+for (const key of [
+	'window',
+	'document',
+	'navigator',
+	'HTMLElement',
+	'Node',
+	'Event',
+	'KeyboardEvent',
+	'MouseEvent',
+	'getComputedStyle'
+] as const) {
 	savedGlobals.set(key, Object.getOwnPropertyDescriptor(g, key))
 	Object.defineProperty(g, key, { value: dom.window[key], configurable: true, writable: true })
 }

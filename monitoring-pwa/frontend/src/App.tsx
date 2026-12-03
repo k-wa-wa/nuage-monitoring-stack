@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo } from 'react'
-import { AppShell, EmptyState, LoadingState, Page, SplitView, TabbedStacks, ToastProvider, useIsWide, type TabDefinition } from '@nuage/ui'
+import { AppShell, EmptyState, LoadingState, Page, SplitView, ToastProvider, useIsWide } from '@nuage/ui'
+import { NuageRouterProvider, TabbedStacks, type TabDefinition } from '@nuage/ui/router'
 import { Bell, CircleAlert, Home, Settings } from 'lucide-react'
 import { useIntl } from 'react-intl'
 import { BrowserRouter, Navigate, useLocation, useNavigate, useParams, useRoutes } from 'react-router-dom'
@@ -200,13 +201,15 @@ function AppContainer() {
 	const uiLabels = useMemo(() => createNuageUILabels(intl), [intl])
 	return (
 		<BrowserRouter>
-			<AppShell labels={uiLabels}>
-				<ToastProvider>
-					<ChatProvider>
-						<Shell />
-					</ChatProvider>
-				</ToastProvider>
-			</AppShell>
+			<NuageRouterProvider>
+				<AppShell labels={uiLabels}>
+					<ToastProvider>
+						<ChatProvider>
+							<Shell />
+						</ChatProvider>
+					</ToastProvider>
+				</AppShell>
+			</NuageRouterProvider>
 		</BrowserRouter>
 	)
 }

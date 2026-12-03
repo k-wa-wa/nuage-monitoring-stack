@@ -1,4 +1,4 @@
-import { usePageLocation } from '@nuage/ui'
+import { usePageLocation } from '@nuage/ui/router'
 
 // チャンネル・スレッドは各タブの中に積む (タブごとに履歴を持つ)。
 // PC・タブレットの横並びでも同じ URL を使う。

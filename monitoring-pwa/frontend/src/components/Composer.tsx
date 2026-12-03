@@ -191,6 +191,7 @@ export default function Composer({ placeholder, onSend, bots = [], notice, error
 				<div className="composer-notice">{notice}</div>
 			) : null}
 			<div className="composer-row">
+				{/* @nuage/ui の TextArea は .nui-field ラッパーに className を付与する */}
 				<TextArea
 					ref={textareaRef}
 					className="composer-input"
