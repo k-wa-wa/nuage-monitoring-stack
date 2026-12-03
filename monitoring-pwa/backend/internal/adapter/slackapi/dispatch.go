@@ -1,10 +1,12 @@
 package slackapi
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sort"
 	"strings"
 
 	"github.com/gorilla/websocket"
@@ -92,6 +94,10 @@ func (h *Handler) dispatchBotMethod(c echo.Context, method, token string, params
 		return h.chatPostMessage(c, bot, params)
 	case "chat.update":
 		return h.chatUpdate(c, bot, params)
+	case "reactions.add":
+		return h.reactionsChange(c, bot, params, h.chatUC.AddBotReaction)
+	case "reactions.remove":
+		return h.reactionsChange(c, bot, params, h.chatUC.RemoveBotReaction)
 	case "users.info":
 		return h.usersInfo(c, params)
 	default:
@@ -230,23 +236,27 @@ func (h *Handler) conversationsReplies(c echo.Context, bot domain.BotIdentity, p
 		limit = 200
 	}
 
-	out := make([]map[string]interface{}, 0, 1+len(replies))
-	parentObj := formatSlackMessage(*parent)
-	parentObj["thread_ts"] = parent.TS
-	parentObj["reply_count"] = len(replies)
-	out = append(out, parentObj)
-
-	for _, r := range replies {
+	cursor := paramString(params, "cursor")
+	start := sort.Search(len(replies), func(i int) bool { return replies[i].TS > cursor })
+	out := make([]map[string]interface{}, 0, limit)
+	if cursor == "" {
+		parentObj := formatSlackMessage(*parent)
+		parentObj["thread_ts"] = parent.TS
+		parentObj["reply_count"] = len(replies)
+		out = append(out, parentObj)
+	}
+	end := min(start+limit-len(out), len(replies))
+	for _, r := range replies[start:end] {
 		out = append(out, formatSlackMessage(r))
 	}
-	if len(out) > limit {
-		out = out[:limit]
+	next := ""
+	if end < len(replies) {
+		next = out[len(out)-1]["ts"].(string)
 	}
-
 	return slackOK(c, map[string]interface{}{
 		"messages":          out,
-		"has_more":          false,
-		"response_metadata": map[string]string{"next_cursor": ""},
+		"has_more":          next != "",
+		"response_metadata": map[string]string{"next_cursor": next},
 	})
 }
 
@@ -329,6 +339,43 @@ func (h *Handler) chatUpdate(c echo.Context, bot domain.BotIdentity, params map[
 		"text":    updated.Text,
 		"message": formatSlackMessage(*updated),
 	})
+}
+
+// reactionsChange は reactions.add / reactions.remove を処理する。メッセージ (channel + timestamp) のみに対応する。
+func (h *Handler) reactionsChange(
+	c echo.Context,
+	bot domain.BotIdentity,
+	params map[string]interface{},
+	change func(ctx context.Context, bot domain.BotIdentity, channelID, ts, name string) (*domain.Message, error),
+) error {
+	chID := paramString(params, "channel")
+	ts := paramString(params, "timestamp")
+	if chID == "" || ts == "" {
+		return slackErr(c, "no_item_specified")
+	}
+	name := paramString(params, "name")
+	if name == "" {
+		return slackErr(c, "invalid_name")
+	}
+
+	if _, err := change(c.Request().Context(), bot, chID, ts, name); err != nil {
+		switch {
+		case errors.Is(err, usecase.ErrChannelNotFound), errors.Is(err, usecase.ErrForbidden):
+			return slackErr(c, "channel_not_found")
+		case errors.Is(err, usecase.ErrInvalidName):
+			return slackErr(c, "invalid_name")
+		case errors.Is(err, usecase.ErrNotFound):
+			return slackErr(c, "message_not_found")
+		case errors.Is(err, usecase.ErrAlreadyReacted):
+			return slackErr(c, "already_reacted")
+		case errors.Is(err, usecase.ErrNoReaction):
+			return slackErr(c, "no_reaction")
+		default:
+			slog.Error("reactions change failed", "channel", chID, "ts", ts, "name", name, "error", err)
+			return slackErr(c, "internal_error")
+		}
+	}
+	return slackOK(c, nil)
 }
 
 func (h *Handler) usersInfo(c echo.Context, params map[string]interface{}) error {

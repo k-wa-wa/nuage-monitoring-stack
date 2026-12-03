@@ -1,5 +1,6 @@
 import { createContext, useContext, useSyncExternalStore } from 'react'
 import type { AuthUser, BotInfo, Channel, ChatMessage } from '../types/chat'
+import type { AppError } from '../types/i18n'
 
 export type AuthState = 'loading' | 'unauthenticated' | 'authenticated'
 
@@ -9,7 +10,7 @@ export interface ChannelData {
 	loaded: boolean
 	loading: boolean
 	loadingOlder: boolean
-	error: string | null
+	error: AppError | null
 }
 
 export interface ThreadData {
@@ -17,12 +18,12 @@ export interface ThreadData {
 	replies: ChatMessage[]
 	loaded: boolean
 	loading: boolean
-	error: string | null
+	error: AppError | null
 }
 
 export interface PostResult {
 	ok: boolean
-	error?: string
+	error?: AppError
 }
 
 export interface ChatState {

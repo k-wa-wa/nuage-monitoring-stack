@@ -5,6 +5,7 @@ import type { Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import MessageRow from '../src/components/MessageRow'
+import { I18nProvider } from '../src/i18n/I18nProvider'
 import type { ChatMessage } from '../src/types/chat'
 
 const MESSAGE: ChatMessage = {
@@ -17,21 +18,50 @@ const MESSAGE: ChatMessage = {
 	updated_at: '2026-11-29T00:00:00Z'
 }
 
-function renderRow(threadLink?: string) {
+function renderRow(threadLink?: string, message: ChatMessage = MESSAGE) {
 	return renderToStaticMarkup(
 		createElement(
-			MemoryRouter,
-			null,
-			createElement(MessageRow, {
-				message: MESSAGE,
-				currentUserId: 'U01TEST',
-				currentUserName: 'Admin',
-				channelsById: {},
-				threadLink
-			})
+			I18nProvider,
+			{ locale: 'ja' },
+			createElement(
+				MemoryRouter,
+				null,
+				createElement(MessageRow, {
+					message,
+					currentUserId: 'U01TEST',
+					currentUserName: 'Admin',
+					channelsById: {},
+					threadLink
+				})
+			)
 		)
 	)
 }
+
+describe('MessageRow のリアクション', () => {
+	test('絵文字と人数を並べ、表にない名前は :name: のまま出す', () => {
+		const message = {
+			...MESSAGE,
+			reactions: [
+				{ name: 'eyes', users: ['U03CHATBOT'], count: 1 },
+				{ name: '+1', users: ['U01BOT', 'U02ECHOBOT'], count: 2 },
+				{ name: 'party_parrot', users: ['U01BOT'], count: 1 }
+			]
+		}
+		const html = renderRow(undefined, message)
+		const doc = new JSDOM(html).window.document
+		const items = [...doc.querySelectorAll('.msg-reactions .msg-reaction')]
+		expect(items.map((li) => li.textContent)).toEqual(['👀1', '👍2', ':party_parrot:1'])
+		expect(items.map((li) => li.getAttribute('title'))).toEqual([':eyes:', ':+1:', ':party_parrot:'])
+		expect(doc.querySelector('.msg-reactions button')).toBeNull()
+	})
+
+	test('リアクションが無ければ何も出さない', () => {
+		expect(renderRow()).not.toContain('msg-reactions')
+		const html = renderRow(undefined, { ...MESSAGE, reactions: [] })
+		expect(html).not.toContain('msg-reactions')
+	})
+})
 
 describe('MessageRow のスレッド操作', () => {
 	test('スレッドへのリンクがあるときは右上の操作から開ける', () => {
@@ -51,19 +81,7 @@ describe('MessageRow のスレッド操作', () => {
 
 	test('返信があるメッセージは、これまでどおり件数のリンクも出す', () => {
 		const message = { ...MESSAGE, reply_count: 3 }
-		const html = renderToStaticMarkup(
-			createElement(
-				MemoryRouter,
-				null,
-				createElement(MessageRow, {
-					message,
-					currentUserId: 'U01TEST',
-					currentUserName: 'Admin',
-					channelsById: {},
-					threadLink: '/tabs/home/channels/C01GENERAL/threads/1700000079.000100'
-				})
-			)
-		)
+		const html = renderRow('/tabs/home/channels/C01GENERAL/threads/1700000079.000100', message)
 		expect(html).toContain('3 件の返信')
 		expect(html).toContain('aria-label="スレッドを開く"')
 	})
@@ -124,25 +142,29 @@ describe('MessageRow の長押し操作シート', () => {
 		act(() => {
 			root!.render(
 				createElement(
-					MemoryRouter,
-					{ initialEntries: ['/tabs/home/channels/C01GENERAL'] },
+					I18nProvider,
+					{ locale: 'ja' },
 					createElement(
-						Routes,
-						null,
-						createElement(Route, {
-							path: '/tabs/home/channels/C01GENERAL',
-							element: createElement(MessageRow, {
-								message,
-								currentUserId: 'U01TEST',
-								currentUserName: 'Admin',
-								channelsById: {},
-								threadLink
+						MemoryRouter,
+						{ initialEntries: ['/tabs/home/channels/C01GENERAL'] },
+						createElement(
+							Routes,
+							null,
+							createElement(Route, {
+								path: '/tabs/home/channels/C01GENERAL',
+								element: createElement(MessageRow, {
+									message,
+									currentUserId: 'U01TEST',
+									currentUserName: 'Admin',
+									channelsById: {},
+									threadLink
+								})
+							}),
+							createElement(Route, {
+								path: '/tabs/home/channels/C01GENERAL/threads/:ts',
+								element: createElement('div', { 'data-testid': 'thread-screen' }, 'スレッド画面')
 							})
-						}),
-						createElement(Route, {
-							path: '/tabs/home/channels/C01GENERAL/threads/:ts',
-							element: createElement('div', { 'data-testid': 'thread-screen' }, 'スレッド画面')
-						})
+						)
 					)
 				)
 			)

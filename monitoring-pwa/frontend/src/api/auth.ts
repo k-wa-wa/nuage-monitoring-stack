@@ -1,9 +1,10 @@
 import type { BootstrapResponse } from '../types/chat'
+import type { AppError } from '../types/i18n'
 import { API_BASE, ApiError, apiFetch, type UnauthorizedHandler } from './client'
 
 export type LoginResult =
 	| { ok: true }
-	| { ok: false; error: string }
+	| { ok: false; error: AppError }
 
 /** 合言葉でログインする。 */
 export async function loginWithPassphrase(passphrase: string): Promise<LoginResult> {
@@ -19,15 +20,15 @@ export async function loginWithPassphrase(passphrase: string): Promise<LoginResu
 				ok: false,
 				error:
 					res.status === 429
-						? 'ログインの試行が多すぎる。少し待ってからもう一度試してほしい。'
+						? { code: 'auth.rate_limited', status: res.status }
 						: res.status === 401
-							? '合言葉が正しくない。'
-							: `ログインに失敗した (HTTP ${res.status})。`
+							? { code: 'auth.invalid_passphrase', status: res.status }
+							: { code: 'auth.http_error', status: res.status }
 			}
 		}
 		return { ok: true }
 	} catch {
-		return { ok: false, error: 'サーバーにつながらなかった。' }
+		return { ok: false, error: { code: 'auth.network_error' } }
 	}
 }
 

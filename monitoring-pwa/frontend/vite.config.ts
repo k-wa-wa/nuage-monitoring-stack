@@ -36,8 +36,8 @@ export default defineConfig({
       strategies: 'injectManifest',
       srcDir: 'src',
       filename: 'sw.ts',
-      registerType: 'autoUpdate',
-      injectRegister: 'inline',
+      // 登録と読み直しは src/utils/swUpdate.ts が行う (registerType の自動更新は使わない)
+      injectRegister: false,
       manifest: {
         name: 'Nuage Notify',
         short_name: 'Notify',

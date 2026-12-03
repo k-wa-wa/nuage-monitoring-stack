@@ -2,10 +2,28 @@ import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type P
 import type { LucideIcon } from 'lucide-react'
 import { AlertTriangle, Bell, Bot, CheckCircle2, CircleAlert, Info, MessageSquare, XCircle } from 'lucide-react'
 import { Button, Modal } from '@nuage/ui'
+import { defineMessages, useIntl } from 'react-intl'
 import { Link, useNavigate } from 'react-router-dom'
+import MessageReactions from './MessageReactions'
 import SlackRichText from './SlackRichText'
+import { commonMessages } from '../i18n/messages'
 import { formatMessageTime } from '../utils/date'
 import type { ChatMessage } from '../types/chat'
+
+const messages = defineMessages({
+	viewDetails: {
+		id: 'message.viewDetails',
+		defaultMessage: '詳細を見る'
+	},
+	openThread: {
+		id: 'message.openThread',
+		defaultMessage: 'スレッドを開く'
+	},
+	actionsTitle: {
+		id: 'message.actionsTitle',
+		defaultMessage: 'メッセージの操作'
+	}
+})
 
 const LONG_PRESS_MS = 500
 const LONG_PRESS_MOVE_PX = 10
@@ -87,9 +105,14 @@ export default function MessageRow({
 	threadLink,
 	compact = false
 }: MessageRowProps) {
+	const intl = useIntl()
 	const isSelf = !message.bot_id && message.user_id === currentUserId
 	const resolvedBotName = message.user_id ? botNamesByUserId?.[message.user_id] : undefined
-	const author = message.username || (message.bot_id ? resolvedBotName || 'Bot' : currentUserName || 'User')
+	const author =
+		message.username ||
+		(message.bot_id
+			? resolvedBotName || intl.formatMessage(commonMessages.botAuthorFallback)
+			: currentUserName || intl.formatMessage(commonMessages.userAuthorFallback))
 	const avatar = avatarFor(message, isSelf, (author || '?').slice(0, 1).toUpperCase())
 	const replyCount = message.reply_count || 0
 	const hasDetail = Boolean(message.details || message.url)
@@ -175,6 +198,11 @@ export default function MessageRow({
 	}
 
 	const previewText = threadLink && sheetOpen ? plainPreview(message) : ''
+	const openThreadLabel = intl.formatMessage(messages.openThread)
+	const parsedCreatedAt = new Date(message.created_at)
+	const timeTooltip = Number.isNaN(parsedCreatedAt.getTime())
+		? message.created_at
+		: intl.formatDate(parsedCreatedAt, { dateStyle: 'medium', timeStyle: 'medium' })
 
 	return (
 		<>
@@ -193,7 +221,7 @@ export default function MessageRow({
 				<div className="msg-gutter">
 					{compact ? (
 						<time className="msg-gutter-time" dateTime={message.created_at}>
-							{formatMessageTime(message.created_at, true)}
+							{formatMessageTime(message.created_at, true, undefined, intl.locale)}
 						</time>
 					) : (
 						<div className={`msg-avatar tone-${avatar.tone}`} aria-hidden="true">
@@ -206,14 +234,18 @@ export default function MessageRow({
 						<div className="msg-meta">
 							<span className="msg-author">{author}</span>
 							{message.bot_id && <span className="msg-app-badge">APP</span>}
-							<time className="msg-time" dateTime={message.created_at} title={message.created_at}>
-								{formatMessageTime(message.created_at)}
+							<time className="msg-time" dateTime={message.created_at} title={timeTooltip}>
+								{formatMessageTime(message.created_at, false, undefined, intl.locale)}
 							</time>
 						</div>
 					)}
 					{message.alert_status && (
 						<span className={`msg-status ${message.alert_status === 'firing' ? 'firing' : 'resolved'}`}>
-							{message.alert_status === 'firing' ? '発生中' : '解決済み'}
+							{intl.formatMessage(
+								message.alert_status === 'firing'
+									? commonMessages.alertFiring
+									: commonMessages.alertResolved
+							)}
 						</span>
 					)}
 					<div className="msg-body nui-selectable">
@@ -224,10 +256,13 @@ export default function MessageRow({
 							channelsById={channelsById}
 						/>
 					</div>
+					<MessageReactions reactions={message.reactions} />
 					{threadLink && (replyCount > 0 || hasDetail) && (
 						<Link to={threadLink} className="msg-thread-link">
 							<MessageSquare size={13} aria-hidden="true" />
-							{replyCount > 0 ? `${replyCount} 件の返信` : '詳細を見る'}
+							{replyCount > 0
+								? intl.formatMessage(commonMessages.repliesCount, { count: replyCount })
+								: intl.formatMessage(messages.viewDetails)}
 						</Link>
 					)}
 				</div>
@@ -236,8 +271,8 @@ export default function MessageRow({
 						<Link
 							to={threadLink}
 							className="nui-icon-button nui-pressable msg-action"
-							aria-label="スレッドを開く"
-							title="スレッドを開く"
+							aria-label={openThreadLabel}
+							title={openThreadLabel}
 						>
 							<MessageSquare size={16} aria-hidden="true" />
 						</Link>
@@ -245,18 +280,18 @@ export default function MessageRow({
 				)}
 			</article>
 			{threadLink && (
-				<Modal open={sheetOpen} onClose={closeSheet} title="メッセージの操作">
+				<Modal open={sheetOpen} onClose={closeSheet} title={intl.formatMessage(messages.actionsTitle)}>
 					<div className="msg-sheet-preview">
 						<div className="msg-sheet-meta">
 							<span className="msg-sheet-author">{author}</span>
 							<time className="msg-sheet-time" dateTime={message.created_at}>
-								{formatMessageTime(message.created_at)}
+								{formatMessageTime(message.created_at, false, undefined, intl.locale)}
 							</time>
 						</div>
 						{previewText && <div className="msg-sheet-text">{previewText}</div>}
 					</div>
 					<Button block icon={<MessageSquare size={16} aria-hidden="true" />} onClick={openThread}>
-						スレッドを開く
+						{openThreadLabel}
 					</Button>
 				</Modal>
 			)}

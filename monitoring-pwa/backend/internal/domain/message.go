@@ -9,7 +9,14 @@ import (
 var (
 	mentionAliasRe  = regexp.MustCompile(`(?i)@([a-z0-9][a-z0-9_-]*)\b`)
 	slackUserMentRe = regexp.MustCompile(`<@(U[A-Z0-9]+)(?:\|[^>]*)?>`)
+	// reactionNameRe は Slack の絵文字名 (小文字・数字・_ + - ' と、任意の ::skin-tone-N) である。
+	reactionNameRe = regexp.MustCompile(`^[a-z0-9_+'-]{1,100}(?:::skin-tone-[2-6])?$`)
 )
+
+// ValidReactionName はリアクションの名前が Slack の絵文字名として正しいかを返す。
+func ValidReactionName(name string) bool {
+	return reactionNameRe.MatchString(name)
+}
 
 // Message はチャンネルまたはスレッド内の 1 件のメッセージを表す。
 type Message struct {
@@ -31,8 +38,17 @@ type Message struct {
 	ResolvedAt  *time.Time
 	ReplyCount  int
 	LatestReply string
+	Reactions   []Reaction
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+}
+
+// Reaction はメッセージに付いた 1 種類のリアクションである (Slack の reactions 要素と同じ形)。
+// Users は付けた順に並ぶ。
+type Reaction struct {
+	Name  string
+	Users []string
+	Count int
 }
 
 // CreateMessageParams は新規メッセージ作成のパラメータである。

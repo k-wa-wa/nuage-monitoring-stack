@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import ChannelNav from '../src/components/ChannelNav'
+import { I18nProvider } from '../src/i18n/I18nProvider'
 import type { BotInfo, Channel } from '../src/types/chat'
 
 const BOTS: BotInfo[] = [
@@ -13,21 +14,25 @@ const BOTS: BotInfo[] = [
 function renderNav(props: Partial<Parameters<typeof ChannelNav>[0]>) {
 	return renderToStaticMarkup(
 		createElement(
-			MemoryRouter,
-			null,
-			createElement(ChannelNav, {
-				channels: [],
-				bots: BOTS,
-				channelsLoading: false,
-				query: '',
-				onQueryChange: () => {},
-				searchResults: null,
-				searching: false,
-				searchError: null,
-				channelLinkFor: (id) => `/tabs/home/channels/${id}`,
-				threadLinkFor: (cid, ts) => `/tabs/home/channels/${cid}/threads/${ts}`,
-				...props
-			})
+			I18nProvider,
+			{ locale: 'ja' },
+			createElement(
+				MemoryRouter,
+				null,
+				createElement(ChannelNav, {
+					channels: [],
+					bots: BOTS,
+					channelsLoading: false,
+					query: '',
+					onQueryChange: () => {},
+					searchResults: null,
+					searching: false,
+					searchError: null,
+					channelLinkFor: (id) => `/tabs/home/channels/${id}`,
+					threadLinkFor: (cid, ts) => `/tabs/home/channels/${cid}/threads/${ts}`,
+					...props
+				})
+			)
 		)
 	)
 }

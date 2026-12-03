@@ -3,13 +3,6 @@
  * 色・余白・文字の大きさ・角丸は @nuage/ui のトークン (Nuage UI 規約) を経由する。
  */
 
-/* @nuage/ui v0.1.0 の base.css は html :is(input, textarea, select) (詳細度 0,0,2) で .nui-input (0,1,0) に負けるため補完する */
-@media (max-width: 768px), (pointer: coarse) {
-  html :is(input, textarea, select).nui-input {
-    font-size: 16px;
-  }
-}
-
 .empty-action {
   margin-top: var(--space-3);
 }
@@ -284,6 +277,34 @@
   color: var(--accent);
 }
 
+/* メッセージの下に並べるリアクション (表示だけ) */
+.msg-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.msg-reaction {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  background: var(--muted-subtle);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.msg-reaction-count {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--muted);
+}
+
 /* Slack と同じく、メッセージの右上に出す操作の帯 (今はスレッドだけ) */
 .msg-actions {
   position: absolute;
@@ -515,6 +536,10 @@
 }
 
 .settings-link {
+  color: var(--accent);
+}
+
+.settings-check {
   color: var(--accent);
 }
 

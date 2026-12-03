@@ -1,6 +1,8 @@
 import { Fragment } from 'react'
+import { useIntl } from 'react-intl'
 import MessageRow from './MessageRow'
-import { dayKey, formatDayLabel } from '../utils/date'
+import { commonMessages } from '../i18n/messages'
+import { classifyDayLabel, dayKey } from '../utils/date'
 import type { ChatMessage } from '../types/chat'
 
 interface MessageTimelineProps {
@@ -28,6 +30,17 @@ export default function MessageTimeline({
 	channelsById,
 	threadLinkFor
 }: MessageTimelineProps) {
+	const intl = useIntl()
+	const renderDayLabel = (isoString: string) => {
+		const part = classifyDayLabel(isoString)
+		if (part.kind === 'today') return intl.formatMessage(commonMessages.today)
+		if (part.kind === 'yesterday') return intl.formatMessage(commonMessages.yesterday)
+		if (part.kind === 'same_year') {
+			return intl.formatDate(part.date, { month: 'long', day: 'numeric', weekday: 'short' })
+		}
+		return intl.formatDate(part.date, { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' })
+	}
+
 	return (
 		<div className="timeline">
 			{messages.map((msg, i) => {
@@ -45,7 +58,7 @@ export default function MessageTimeline({
 					<Fragment key={msg.ts}>
 						{newDay && (
 							<div className="day-divider" role="separator">
-								<span>{formatDayLabel(msg.created_at)}</span>
+								<span>{renderDayLabel(msg.created_at)}</span>
 							</div>
 						)}
 						<MessageRow

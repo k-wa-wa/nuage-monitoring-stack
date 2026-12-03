@@ -1,7 +1,13 @@
 /// <reference lib="webworker" />
+import { clientsClaim } from 'workbox-core'
 import { precacheAndRoute } from 'workbox-precaching'
 
 declare let self: ServiceWorkerGlobalScope
+
+// 新しい版が出たら待たずに有効になり、開いているページの制御も引き継ぐ。
+// 画面の読み直しは utils/swUpdate.ts が controllerchange を検知して行う。
+self.skipWaiting()
+clientsClaim()
 
 // ビルド時に VitePWA がキャッシュ対象アセットを注入する
 precacheAndRoute(self.__WB_MANIFEST)

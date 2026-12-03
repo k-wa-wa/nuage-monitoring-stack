@@ -31,7 +31,11 @@ dom.window.matchMedia = ((query: string) => ({
 	dispatchEvent: () => false
 })) as unknown as typeof window.matchMedia
 
-const { act, cleanup, fireEvent, render, screen } = await import('@testing-library/react')
+// screen は @testing-library/dom の初回読み込み時の document.body に固定される。
+// 他のテストファイルが先に別の JSDOM で読み込むと、ここで描画した要素を探せない。
+// そのため render() が返す、描画時の document.body に結び付いたクエリを使う。
+const { act, cleanup, fireEvent, render } = await import('@testing-library/react')
+const { I18nProvider } = await import('../src/i18n/I18nProvider')
 const { default: Composer } = await import('../src/components/Composer')
 
 afterAll(() => {
@@ -52,25 +56,29 @@ const TEST_BOTS: BotInfo[] = [
 describe('Composer @メンション補完', () => {
 	test('@ 入力で候補ポップアップを表示し、絞り込み・上下キー・Enter 確定・誤送信防止ができる', async () => {
 		const sent: string[] = []
-		render(
-			createElement(Composer, {
-				placeholder: 'メッセージ',
-				bots: TEST_BOTS,
-				onSend: async (text) => {
-					sent.push(text)
-					return true
-				}
-			})
+		const view = render(
+			createElement(
+				I18nProvider,
+				{ locale: 'ja' },
+				createElement(Composer, {
+					placeholder: 'メッセージ',
+					bots: TEST_BOTS,
+					onSend: async (text) => {
+						sent.push(text)
+						return true
+					}
+				})
+			)
 		)
 
-		const input = screen.getByPlaceholderText('メッセージ') as HTMLTextAreaElement
+		const input = view.getByPlaceholderText('メッセージ') as HTMLTextAreaElement
 		await act(async () => {
 			fireEvent.change(input, { target: { value: 'hello @', selectionStart: 7 } })
 		})
 
-		const listbox = screen.getByRole('listbox', { name: 'メンション候補' })
+		const listbox = view.getByRole('listbox', { name: 'メンション候補' })
 		expect(listbox).toBeTruthy()
-		const options = screen.getAllByRole('option')
+		const options = view.getAllByRole('option')
 		expect(options).toHaveLength(2)
 		expect(options[0].getAttribute('aria-selected')).toBe('true')
 		expect(options[0].textContent).toContain('オンライン')
@@ -80,14 +88,14 @@ describe('Composer @メンション補完', () => {
 		await act(async () => {
 			fireEvent.keyDown(input, { key: 'ArrowDown' })
 		})
-		expect(screen.getAllByRole('option')[1].getAttribute('aria-selected')).toBe('true')
+		expect(view.getAllByRole('option')[1].getAttribute('aria-selected')).toBe('true')
 
 		await act(async () => {
 			fireEvent.keyDown(input, { key: 'Enter' })
 		})
 		expect(input.value).toBe('hello @echo-bot ')
 		expect(sent).toEqual([])
-		expect(screen.queryByRole('listbox')).toBeNull()
+		expect(view.queryByRole('listbox')).toBeNull()
 
 		// ポップアップが閉じた状態で Enter を押すと送信される
 		await act(async () => {
@@ -97,32 +105,36 @@ describe('Composer @メンション補完', () => {
 	})
 
 	test('キーワード絞り込み・Tab 確定・Esc 閉じ・クリック確定が動作する', async () => {
-		render(
-			createElement(Composer, {
-				placeholder: 'スレッドに返信',
-				bots: TEST_BOTS,
-				onSend: async () => true
-			})
+		const view = render(
+			createElement(
+				I18nProvider,
+				{ locale: 'ja' },
+				createElement(Composer, {
+					placeholder: 'スレッドに返信',
+					bots: TEST_BOTS,
+					onSend: async () => true
+				})
+			)
 		)
 
-		const input = screen.getByPlaceholderText('スレッドに返信') as HTMLTextAreaElement
+		const input = view.getByPlaceholderText('スレッドに返信') as HTMLTextAreaElement
 		await act(async () => {
 			fireEvent.change(input, { target: { value: '@EC', selectionStart: 3 } })
 		})
-		expect(screen.getAllByRole('option')).toHaveLength(1)
-		expect(screen.getByRole('option').textContent).toContain('Echo Bot')
+		expect(view.getAllByRole('option')).toHaveLength(1)
+		expect(view.getByRole('option').textContent).toContain('Echo Bot')
 
 		// Esc で閉じる
 		await act(async () => {
 			fireEvent.keyDown(input, { key: 'Escape' })
 		})
-		expect(screen.queryByRole('listbox')).toBeNull()
+		expect(view.queryByRole('listbox')).toBeNull()
 
 		// 別の @ 入力で再度開き、Tab で確定する
 		await act(async () => {
 			fireEvent.change(input, { target: { value: '@ec @nua', selectionStart: 8 } })
 		})
-		expect(screen.getAllByRole('option')).toHaveLength(1)
+		expect(view.getAllByRole('option')).toHaveLength(1)
 		await act(async () => {
 			fireEvent.keyDown(input, { key: 'Tab' })
 		})
@@ -133,7 +145,7 @@ describe('Composer @メンション補完', () => {
 			fireEvent.change(input, { target: { value: '@', selectionStart: 1 } })
 		})
 		await act(async () => {
-			fireEvent.click(screen.getAllByRole('option')[1])
+			fireEvent.click(view.getAllByRole('option')[1])
 		})
 		expect(input.value).toBe('@echo-bot ')
 	})

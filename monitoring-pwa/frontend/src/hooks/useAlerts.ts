@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { fetchAlerts } from '../api/alerts'
+import { ApiError } from '../api/client'
 import { useChatState } from '../state/chatStore'
 import type { AlertFilter, FeedItem } from '../types/chat'
+import type { AppError } from '../types/i18n'
 
 /** アラート一覧の取得・絞り込み・エラー再試行を管理する。 */
 export function useAlerts() {
@@ -10,7 +12,7 @@ export function useAlerts() {
 	const [firingCount, setFiringCount] = useState(0)
 	const [filter, setFilter] = useState<AlertFilter>('all')
 	const [loading, setLoading] = useState(true)
-	const [error, setError] = useState<string | null>(null)
+	const [error, setError] = useState<AppError | null>(null)
 	const [reloadToken, setReloadToken] = useState(0)
 
 	const changeFilter = useCallback((next: AlertFilter) => {
@@ -39,7 +41,10 @@ export function useAlerts() {
 			.catch((err: unknown) => {
 				if (controller.signal.aborted) return
 				console.error('Failed to fetch alerts:', err)
-				setError('アラートを読み込めなかった。')
+				setError({
+					code: 'alerts.load_failed',
+					status: err instanceof ApiError ? err.status : undefined
+				})
 				setLoading(false)
 			})
 		return () => controller.abort()

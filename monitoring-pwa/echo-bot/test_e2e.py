@@ -1,13 +1,14 @@
 import http.cookiejar
 import json
 import os
-import socket
+import sys
 import subprocess
 import tempfile
 import threading
 import time
 import unittest
 import urllib.request
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from slack_sdk.errors import SlackApiError
@@ -15,206 +16,18 @@ from slack_sdk.errors import SlackApiError
 import bot as echo_bot
 
 
-def _free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
-_JWT_TOOL_GO = r'''package main
-
-import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
-	"math/big"
-	"os"
-	"time"
-)
-
-func b64url(b []byte) string {
-	return base64.RawURLEncoding.EncodeToString(b)
-}
-
-func signES256(priv *ecdsa.PrivateKey, kid, sub, aud string, exp time.Time) (string, error) {
-	hdr, _ := json.Marshal(map[string]string{
-		"alg": "ES256",
-		"typ": "JWT",
-		"kid": kid,
-	})
-	claims, _ := json.Marshal(map[string]interface{}{
-		"sub": sub,
-		"aud": []string{aud},
-		"exp": exp.Unix(),
-		"iat": time.Now().Unix(),
-	})
-	signingInput := b64url(hdr) + "." + b64url(claims)
-	sum := sha256.Sum256([]byte(signingInput))
-	r, s, err := ecdsa.Sign(rand.Reader, priv, sum[:])
-	if err != nil {
-		return "", err
-	}
-	sig := make([]byte, 64)
-	r.FillBytes(sig[:32])
-	s.FillBytes(sig[32:])
-	return signingInput + "." + b64url(sig), nil
-}
-
-func main() {
-	aud := os.Args[1]
-	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		panic(err)
-	}
-	xb := make([]byte, 32)
-	yb := make([]byte, 32)
-	priv.PublicKey.X.FillBytes(xb)
-	priv.PublicKey.Y.FillBytes(yb)
-	jwks := map[string]interface{}{
-		"keys": []map[string]interface{}{
-			{
-				"kty": "EC",
-				"kid": "e2e-key-1",
-				"use": "sig",
-				"alg": "ES256",
-				"crv": "P-256",
-				"x":   b64url(xb),
-				"y":   b64url(yb),
-			},
-		},
-	}
-	exp := time.Now().Add(10 * time.Minute)
-	echoJWT1, err := signES256(priv, "e2e-key-1", "spiffe://nuage/ns/preview-test/sa/echo-bot", aud, exp)
-	if err != nil {
-		panic(err)
-	}
-	echoJWT2, err := signES256(priv, "e2e-key-1", "spiffe://nuage/ns/preview-test/sa/echo-bot", aud, exp.Add(time.Minute))
-	if err != nil {
-		panic(err)
-	}
-	atelierJWT, err := signES256(priv, "e2e-key-1", "spiffe://nuage/host/atelier/bot", aud, exp)
-	if err != nil {
-		panic(err)
-	}
-	_ = big.NewInt(0)
-	out, _ := json.Marshal(map[string]interface{}{
-		"jwks":        jwks,
-		"echo_jwt_1":  echoJWT1,
-		"echo_jwt_2":  echoJWT2,
-		"atelier_jwt": atelierJWT,
-	})
-	fmt.Println(string(out))
-}
-'''
-
-
-_DB_TOOL_GO = r'''package main
-
-import (
-	"crypto/rand"
-	"database/sql"
-	"encoding/hex"
-	"encoding/json"
-	"fmt"
-	"net/url"
-	"os"
-
-	_ "github.com/jackc/pgx/v5/stdlib"
-)
-
-func main() {
-	action := os.Args[1]
-	baseDSN := os.Args[2]
-	u, err := url.Parse(baseDSN)
-	if err != nil {
-		panic(err)
-	}
-	conn, err := sql.Open("pgx", baseDSN)
-	if err != nil {
-		panic(err)
-	}
-	defer conn.Close()
-
-	switch action {
-	case "create":
-		buf := make([]byte, 8)
-		if _, err := rand.Read(buf); err != nil {
-			panic(err)
-		}
-		dbName := "e2e_" + hex.EncodeToString(buf)
-		if _, err := conn.Exec(fmt.Sprintf(`CREATE DATABASE %s`, dbName)); err != nil {
-			panic(err)
-		}
-		testURL := *u
-		testURL.Path = "/" + dbName
-		out, _ := json.Marshal(map[string]string{
-			"db_name": dbName,
-			"dsn":     testURL.String(),
-		})
-		fmt.Println(string(out))
-	case "drop":
-		dbName := os.Args[3]
-		if _, err := conn.Exec(fmt.Sprintf(`DROP DATABASE IF EXISTS %s WITH (FORCE)`, dbName)); err != nil {
-			panic(err)
-		}
-	default:
-		panic("unknown action: " + action)
-	}
-}
-'''
-
-
-def _create_e2e_postgres_db(tmpdir: str, backend_dir: str, base_dsn: str) -> tuple[str, str, str]:
-    src_path = os.path.join(tmpdir, "dbtool.go")
-    with open(src_path, "w", encoding="utf-8") as f:
-        f.write(_DB_TOOL_GO)
-    res = subprocess.run(
-        ["go", "run", src_path, "create", base_dsn],
-        cwd=backend_dir,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    data = json.loads(res.stdout)
-    return src_path, data["db_name"], data["dsn"]
-
-
-def _generate_test_spiffe_material(tmpdir: str, audience: str) -> dict:
-    src_path = os.path.join(tmpdir, "jwttool.go")
-    with open(src_path, "w", encoding="utf-8") as f:
-        f.write(_JWT_TOOL_GO)
-    res = subprocess.run(
-        ["go", "run", src_path, audience],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return json.loads(res.stdout)
+sys.path.append(str(Path(__file__).resolve().parents[1] / "e2e"))
+from bolt_fixture import PASSPHRASE, create_e2e_postgres_db, free_port, generate_test_spiffe_material, start_backend
 
 
 class BoltGoBackendE2ETest(unittest.TestCase):
     def test_bolt_socket_mode_and_web_api_against_go_backend(self):
         here = os.path.dirname(os.path.abspath(__file__))
         backend_dir = os.path.abspath(os.path.join(here, "..", "backend"))
-        port = _free_port()
+        port = free_port()
         base_url = f"http://127.0.0.1:{port}"
         audience = "monitoring-pwa.preview-test"
 
-        passphrase = "nuage-preview"
-        users_json = json.dumps(
-            [
-                {
-                    "id": "U01PREVIEW",
-                    "name": "preview",
-                    "display_name": "Preview User",
-                    "passphrase_hash": "$2a$10$RepBxy1AUCcxSMy1ji9PxueGMS.2UR5E8L.HtDpEzL9EvVGFl8Omu",
-                }
-            ]
-        )
         slack_apps_yaml = """apps:
   - id: A02ECHOBOT
     name: echo-bot
@@ -238,11 +51,11 @@ class BoltGoBackendE2ETest(unittest.TestCase):
             base_postgres_dsn = os.environ.get("TEST_POSTGRES_DSN", "").strip()
             if not base_postgres_dsn:
                 self.fail("TEST_POSTGRES_DSN is required for echo-bot E2E test")
-            db_tool_path, e2e_db_name, e2e_postgres_dsn = _create_e2e_postgres_db(
+            db_tool_path, e2e_db_name, e2e_postgres_dsn = create_e2e_postgres_db(
                 tmpdir, backend_dir, base_postgres_dsn
             )
 
-            material = _generate_test_spiffe_material(tmpdir, audience)
+            material = generate_test_spiffe_material(tmpdir, audience, "spiffe://nuage/ns/preview-test/sa/echo-bot")
             jwks_bytes = json.dumps(material["jwks"]).encode("utf-8")
 
             class _JWKSHandler(BaseHTTPRequestHandler):
@@ -297,44 +110,14 @@ class BoltGoBackendE2ETest(unittest.TestCase):
 
             token_file = os.path.join(tmpdir, "monitoring-pwa.jwt")
             with open(token_file, "w", encoding="utf-8") as f:
-                f.write(material["echo_jwt_1"])
-
-            server_bin = os.path.join(tmpdir, "server")
-            subprocess.run(
-                ["go", "build", "-o", server_bin, "./cmd/server"],
-                cwd=backend_dir,
-                check=True,
-            )
+                f.write(material["bot_jwt_1"])
 
             slack_apps_file = os.path.join(tmpdir, "slack-apps.yaml")
             with open(slack_apps_file, "w", encoding="utf-8") as f:
                 f.write(slack_apps_yaml)
 
-            env = os.environ.copy()
-            env.update(
-                {
-                    "PORT": str(port),
-                    "POSTGRES_DSN": e2e_postgres_dsn,
-                    "VAPID_PUBLIC_KEY": "test-vapid-public-key",
-                    "VAPID_PRIVATE_KEY": "test-vapid-private-key",
-                    "VAPID_SUBJECT": "mailto:test@example.com",
-                    "COOKIE_SIGNING_KEY": "e2e-test-cookie-signing-key-32bytes!",
-                    "USERS_JSON": users_json,
-                    "SPIFFE_JWKS_URL": f"http://127.0.0.1:{jwks_srv.server_port}/keys",
-                    "SPIFFE_JWT_AUDIENCE": audience,
-                    "SLACK_APPS_CONFIG_PATH": slack_apps_file,
-                }
-            )
-
-            subprocess.run(
-                [server_bin, "migrate", "up"],
-                env={"POSTGRES_DSN": env["POSTGRES_DSN"], "PATH": env.get("PATH", "")},
-                check=True,
-            )
-
-            srv = subprocess.Popen(
-                [server_bin], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE
-            )
+            srv = start_backend(tmpdir, backend_dir, port, e2e_postgres_dsn,
+                                f"http://127.0.0.1:{jwks_srv.server_port}/keys", audience, slack_apps_file)
             sm_handler = None
             try:
                 for _ in range(50):
@@ -378,7 +161,7 @@ class BoltGoBackendE2ETest(unittest.TestCase):
                     with opener.open(req, timeout=5) as resp:
                         return json.loads(resp.read().decode())
 
-                login_res = api_req("/api/auth/login", {"passphrase": passphrase})
+                login_res = api_req("/api/auth/login", {"passphrase": PASSPHRASE})
                 self.assertEqual(login_res["user"]["id"], "U01PREVIEW")
 
                 boot = None
@@ -401,17 +184,17 @@ class BoltGoBackendE2ETest(unittest.TestCase):
 
                 # トークンファイルを更新し、WebSocket を切断して SDK 自動再接続を起こす
                 with open(token_file, "w", encoding="utf-8") as f:
-                    f.write(material["echo_jwt_2"])
+                    f.write(material["bot_jwt_2"])
 
                 open_calls_before = [
                     authz for path, authz in recorded_slack_calls if path == "/slack/api/apps.connections.open"
                 ]
                 self.assertGreaterEqual(len(open_calls_before), 1)
-                self.assertEqual(open_calls_before[0], f"Bearer {material['echo_jwt_1']}")
+                self.assertEqual(open_calls_before[0], f"Bearer {material['bot_jwt_1']}")
 
                 sm_handler.client.current_session.close()
 
-                # 再接続で echo_jwt_2 を使った apps.connections.open が成功し、再びイベントを受信できること
+                # 再接続で bot_jwt_2 を使った apps.connections.open が成功し、再びイベントを受信できること
                 reconnected = False
                 deadline = time.time() + 5
                 while time.time() < deadline:
@@ -427,7 +210,7 @@ class BoltGoBackendE2ETest(unittest.TestCase):
                 open_calls_after = [
                     authz for path, authz in recorded_slack_calls if path == "/slack/api/apps.connections.open"
                 ]
-                self.assertEqual(open_calls_after[-1], f"Bearer {material['echo_jwt_2']}")
+                self.assertEqual(open_calls_after[-1], f"Bearer {material['bot_jwt_2']}")
 
                 # 1. DM オウム返し (再接続後に新しい JWT で受信・返信できること)
                 echo_dm_id = "D01PREVIEW-U02ECHOBOT"
@@ -470,12 +253,12 @@ class BoltGoBackendE2ETest(unittest.TestCase):
                     ["スレッドテスト", "スレッドテスト"],
                 )
 
-                # 再接続後の chat.postMessage も echo_jwt_2 で送られていること
+                # 再接続後の chat.postMessage も bot_jwt_2 で送られていること
                 post_calls = [
                     authz for path, authz in recorded_slack_calls if path == "/slack/api/chat.postMessage"
                 ]
                 self.assertGreaterEqual(len(post_calls), 3)
-                self.assertTrue(all(a == f"Bearer {material['echo_jwt_2']}" for a in post_calls))
+                self.assertTrue(all(a == f"Bearer {material['bot_jwt_2']}" for a in post_calls))
 
                 # 4. Slack Web API 各種検証と別 bot による chat.update / DM 投稿拒否
                 convs = client.conversations_list(types="public_channel,im")

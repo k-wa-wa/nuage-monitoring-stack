@@ -84,6 +84,8 @@ function sseMessage(ts: string, text: string) {
 }
 
 test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
+	test.use({ locale: 'ja-JP' })
+
 	test.beforeEach(async ({ page }) => {
 		await setupRoutes(page)
 	})
@@ -427,7 +429,7 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		await expect(page.locator('.nui-tabbar')).toHaveCount(0)
 
 		// 境界のセパレーターをドラッグしてスレッドペインの幅を広げ、リロード後も保持される
-		const resizer = page.getByRole('separator', { name: 'ペインの幅を調整' })
+		const resizer = page.getByRole('separator', { name: 'スレッドペインの幅を調整' })
 		await expect(resizer).toHaveAttribute('aria-valuenow', '420')
 		const box = (await resizer.boundingBox())!
 		const startX = box.x + box.width / 2
@@ -439,11 +441,11 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		await expect(resizer).toHaveAttribute('aria-valuenow', '520')
 
 		await page.reload()
-		await expect(page.getByRole('separator', { name: 'ペインの幅を調整' })).toHaveAttribute('aria-valuenow', '520')
+		await expect(page.getByRole('separator', { name: 'スレッドペインの幅を調整' })).toHaveAttribute('aria-valuenow', '520')
 
 		// ダブルクリックで初期幅 (420) に戻る
-		await page.getByRole('separator', { name: 'ペインの幅を調整' }).dblclick()
-		await expect(page.getByRole('separator', { name: 'ペインの幅を調整' })).toHaveAttribute('aria-valuenow', '420')
+		await page.getByRole('separator', { name: 'スレッドペインの幅を調整' }).dblclick()
+		await expect(page.getByRole('separator', { name: 'スレッドペインの幅を調整' })).toHaveAttribute('aria-valuenow', '420')
 
 		// スレッドを閉じるとチャンネルだけになる
 		await page.getByRole('button', { name: 'スレッドを閉じる' }).click()

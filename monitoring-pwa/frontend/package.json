@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "oxlint && bun test tests/layerBoundaries.test.ts",
+    "lint": "oxlint && bun test tests/layerBoundaries.test.ts && bun run i18n:verify",
+    "i18n:verify": "node scripts/i18n-verify.mjs",
     "test": "bun test tests",
     "test:e2e": "playwright test",
     "preview": "vite preview"
@@ -15,11 +16,12 @@
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@fontsource/ibm-plex-sans": "^5.3.0",
     "@fontsource/ibm-plex-sans-jp": "^5.3.1",
-    "@nuage/ui": "https://github.com/k-wa-wa/nuage-ui/releases/download/v0.1.0/nuage-ui-0.1.0.tgz",
+    "@nuage/ui": "https://github.com/k-wa-wa/nuage-ui/releases/download/v0.1.1/nuage-ui-0.1.1.tgz",
     "hast-util-sanitize": "^5.0.2",
     "lucide-react": "^1.81.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
+    "react-intl": "^12.2.3",
     "react-markdown": "^10.1.0",
     "react-router": "6.30.1",
     "react-router-dom": "6.30.1",
@@ -28,6 +30,8 @@
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
+    "@formatjs/cli": "^6.23.2",
+    "@formatjs/icu-messageformat-parser": "^3.5.23",
     "@playwright/test": "^1.65.1",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^24.13.2",
@@ -39,6 +43,7 @@
     "typescript": "~6.0.2",
     "vite": "^8.1.1",
     "vite-plugin-pwa": "^1.3.0",
+    "workbox-core": "7.4.1",
     "workbox-precaching": "7.4.1"
   }
 }

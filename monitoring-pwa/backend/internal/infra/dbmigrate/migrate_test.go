@@ -298,3 +298,54 @@ func TestMigration002RemovesGenericChannel(t *testing.T) {
 		t.Fatalf("expected C05GENERAL message preserved, got %d", generalMsgs)
 	}
 }
+
+func TestMigration003MessageReactions(t *testing.T) {
+	dsn := postgrestest.CreateTestDSN(t)
+	if err := Up(dsn); err != nil {
+		t.Fatalf("Up failed: %v", err)
+	}
+	admin, err := OpenConn(dsn)
+	if err != nil {
+		t.Fatalf("OpenConn failed: %v", err)
+	}
+	defer admin.Close()
+
+	var messageID int64
+	if err := admin.QueryRow(`
+		INSERT INTO messages (channel_id, ts, username, text, created_at, updated_at)
+		VALUES ('C05GENERAL', '1700000000.000001', 'alice', 'q', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+		RETURNING id`).Scan(&messageID); err != nil {
+		t.Fatalf("seed message failed: %v", err)
+	}
+	insert := `INSERT INTO message_reactions (message_id, user_id, name, created_at) VALUES ($1, $2, $3, CURRENT_TIMESTAMP)`
+	if _, err := admin.Exec(insert, messageID, "U01BOT", "eyes"); err != nil {
+		t.Fatalf("insert reaction failed: %v", err)
+	}
+	if _, err := admin.Exec(insert, messageID, "U01BOT", "eyes"); err == nil {
+		t.Fatal("expected unique violation for the same message, user and name")
+	}
+	if _, err := admin.Exec(insert, messageID, "U02BOT", "eyes"); err != nil {
+		t.Fatalf("another user's reaction must be allowed: %v", err)
+	}
+	if _, err := admin.Exec(`DELETE FROM messages WHERE id = $1`, messageID); err != nil {
+		t.Fatalf("delete message failed: %v", err)
+	}
+	var left int
+	_ = admin.QueryRow(`SELECT COUNT(*) FROM message_reactions`).Scan(&left)
+	if left != 0 {
+		t.Fatalf("reactions must be deleted with the message, got %d", left)
+	}
+
+	conn, err := OpenConn(dsn)
+	if err != nil {
+		t.Fatalf("OpenConn failed: %v", err)
+	}
+	if err := runMigration(conn, func(m *migrate.Migrate) error { return m.Migrate(2) }); err != nil {
+		t.Fatalf("migrate down to v2 failed: %v", err)
+	}
+	var exists bool
+	_ = admin.QueryRow(`SELECT to_regclass('message_reactions') IS NOT NULL`).Scan(&exists)
+	if exists {
+		t.Fatal("message_reactions must be dropped by the down migration")
+	}
+}

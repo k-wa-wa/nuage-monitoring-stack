@@ -5,7 +5,7 @@ import { getServiceWorkerRegistration } from '../src/api/push'
 import { useAlerts } from '../src/hooks/useAlerts'
 import { useChannelSearch } from '../src/hooks/useChannelSearch'
 import { useNotifications } from '../src/hooks/useNotifications'
-import { usePushSettings } from '../src/hooks/usePushSettings'
+import { usePushSettings, type PushToastEvent } from '../src/hooks/usePushSettings'
 import { ChatProvider } from '../src/state/ChatContext'
 import { ChatContext, ChatStore, useChatActions, useChatState, type ChatActions } from '../src/state/chatStore'
 import type { BotInfo } from '../src/types/chat'
@@ -175,7 +175,7 @@ describe('useChannelSearch', () => {
 		})
 
 		await waitFor(() => expect(result.current.searching).toBe(false))
-		expect(result.current.error).toBe('検索できなかった。')
+		expect(result.current.error).toEqual({ code: 'search.failed', status: 500 })
 	})
 })
 
@@ -218,7 +218,7 @@ describe('useAlerts と useNotifications', () => {
 		const { result } = renderHook(() => useAlerts(), { wrapper: makeWrapper(store) })
 
 		await waitFor(() => expect(result.current.loading).toBe(false))
-		expect(result.current.error).toBe('アラートを読み込めなかった。')
+		expect(result.current.error).toEqual({ code: 'alerts.load_failed', status: 500 })
 		expect(result.current.items).toBeNull()
 
 		act(() => {
@@ -277,7 +277,7 @@ describe('useAlerts と useNotifications', () => {
 		const { result } = renderHook(() => useNotifications(), { wrapper: makeWrapper(store) })
 
 		await waitFor(() => expect(result.current.loading).toBe(false))
-		expect(result.current.error).toBe('通知を読み込めなかった。')
+		expect(result.current.error).toEqual({ code: 'notifications.load_failed', status: 500 })
 		expect(result.current.items).toBeNull()
 
 		act(() => {
@@ -331,8 +331,8 @@ describe('getServiceWorkerRegistration と usePushSettings', () => {
 			})
 		}) as unknown as typeof fetch
 
-		const toasts: Array<{ msg: string; tone?: string }> = []
-		const { result } = renderHook(() => usePushSettings((msg, tone) => toasts.push({ msg, tone })))
+		const events: PushToastEvent[] = []
+		const { result } = renderHook(() => usePushSettings((ev) => events.push(ev)))
 
 		expect(result.current.checking).toBe(true)
 		await waitFor(() => expect(result.current.checking).toBe(false))
@@ -377,8 +377,8 @@ describe('getServiceWorkerRegistration と usePushSettings', () => {
 			})
 		}) as unknown as typeof fetch
 
-		const toasts: Array<{ msg: string; tone?: string }> = []
-		const { result } = renderHook(() => usePushSettings((msg, tone) => toasts.push({ msg, tone })))
+		const events: PushToastEvent[] = []
+		const { result } = renderHook(() => usePushSettings((ev) => events.push(ev)))
 		await waitFor(() => expect(result.current.checking).toBe(false))
 
 		let promise!: Promise<void>
@@ -393,7 +393,7 @@ describe('getServiceWorkerRegistration と usePushSettings', () => {
 		})
 		expect(result.current.busy).toBe(false)
 		expect(result.current.subscribed).toBe(false)
-		expect(toasts.some((t) => t.msg === '通知の登録を解除した。')).toBe(true)
+		expect(events).toContainEqual({ kind: 'unsubscribed' })
 	})
 })
 
@@ -500,8 +500,95 @@ describe('ChatContext のロード中 SSE 割り込み防止', () => {
 				await loadPromise
 			})
 			expect(result.current.chData?.loaded).toBe(false)
-			expect(result.current.chData?.error).toBe('メッセージを読み込めなかった。')
+			expect(result.current.chData?.error).toEqual({ code: 'chat.channel_load_failed', status: 500 })
 			expect(result.current.chData?.messages).toEqual([])
+		} finally {
+			if (savedES === undefined) delete (globalThis as Record<string, unknown>).EventSource
+			else (globalThis as Record<string, unknown>).EventSource = savedES
+		}
+	})
+})
+
+describe('ChatContext の SSE message_updated', () => {
+	test('リアクションが変わったスレッドの返信と親メッセージを即座に置き換える', async () => {
+		const sseListeners = new Map<string, Array<(e: MessageEvent) => void>>()
+		const savedES = (globalThis as Record<string, unknown>).EventSource
+		;(globalThis as Record<string, unknown>).EventSource = class MockES {
+			addEventListener(type: string, fn: (e: MessageEvent) => void) {
+				const list = sseListeners.get(type) ?? []
+				list.push(fn)
+				sseListeners.set(type, list)
+			}
+			close() {}
+		}
+		const message = (ts: string, extra: Record<string, unknown> = {}) => ({
+			channel_id: 'C1',
+			ts,
+			username: 'alice',
+			text: `msg ${ts}`,
+			created_at: '2026-12-01T00:00:00Z',
+			updated_at: '2026-12-01T00:00:00Z',
+			...extra
+		})
+		const eyes = [{ name: 'eyes', users: ['U03CHATBOT'], count: 1 }]
+		globalThis.fetch = (async (input: RequestInfo | URL) => {
+			const url = String(input)
+			if (url.endsWith('/api/bootstrap')) {
+				return new Response(
+					JSON.stringify({ user: { id: 'U1', name: 'admin', display_name: 'Admin' }, bots: TEST_BOTS, channels: [] }),
+					{ status: 200 }
+				)
+			}
+			if (url.includes('/threads/')) {
+				return new Response(
+					JSON.stringify({
+						channel: { id: 'C1' },
+						parent: message('10.0', { reply_count: 1 }),
+						replies: [message('11.0', { thread_ts: '10.0' })]
+					}),
+					{ status: 200 }
+				)
+			}
+			if (url.includes('/messages')) {
+				return new Response(JSON.stringify({ messages: [message('10.0', { reply_count: 1 })], has_more: false }), {
+					status: 200
+				})
+			}
+			return new Response('{}', { status: 200 })
+		}) as unknown as typeof fetch
+		const emit = (payload: unknown) => {
+			for (const fn of sseListeners.get('message_updated') ?? []) {
+				fn(new MessageEvent('message_updated', { data: JSON.stringify({ payload }) }))
+			}
+		}
+
+		try {
+			const { result } = renderHook(
+				() => ({
+					authState: useChatState((s) => s.authState),
+					chData: useChatState((s) => s.channelData.C1),
+					thread: useChatState((s) => s.threadData['C1:10.0']),
+					actions: useChatActions()
+				}),
+				{ wrapper: ({ children }: { children: ReactNode }) => createElement(ChatProvider, null, children) }
+			)
+			await waitFor(() => expect(result.current.authState).toBe('authenticated'))
+			await act(async () => {
+				await result.current.actions.loadChannel('C1')
+				await result.current.actions.loadThread('C1', '10.0')
+			})
+
+			act(() => emit(message('11.0', { thread_ts: '10.0', reactions: eyes })))
+			expect(result.current.thread?.replies[0].reactions).toEqual(eyes)
+			expect(result.current.thread?.parent?.reactions).toBeUndefined()
+			expect(result.current.chData?.messages[0].reactions).toBeUndefined()
+
+			act(() => emit(message('10.0', { reply_count: 1, reactions: eyes })))
+			expect(result.current.chData?.messages[0].reactions).toEqual(eyes)
+			expect(result.current.thread?.parent?.reactions).toEqual(eyes)
+
+			act(() => emit(message('11.0', { thread_ts: '10.0' })))
+			expect(result.current.thread?.replies[0].reactions).toBeUndefined()
 		} finally {
 			if (savedES === undefined) delete (globalThis as Record<string, unknown>).EventSource
 			else (globalThis as Record<string, unknown>).EventSource = savedES

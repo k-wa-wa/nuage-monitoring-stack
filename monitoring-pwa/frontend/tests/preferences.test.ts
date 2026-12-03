@@ -94,4 +94,35 @@ describe('PreferencesStore', () => {
 		store.set('threadPaneWidth', 480)
 		expect(store.get().threadPaneWidth).toBe(480)
 	})
+
+	test('locale を保存・復元でき、threadPaneWidth の設定と互いに干渉しない', () => {
+		const legacyStorage = createMemoryStorage({
+			[PREFERENCES_STORAGE_KEY]: JSON.stringify({
+				version: 1,
+				data: { threadPaneWidth: 500 }
+			})
+		})
+		const store = new PreferencesStore(legacyStorage)
+		expect(store.get()).toEqual({ threadPaneWidth: 500, locale: null })
+
+		store.set('locale', 'en')
+		expect(store.get()).toEqual({ threadPaneWidth: 500, locale: 'en' })
+
+		store.set('threadPaneWidth', 560)
+		expect(store.get()).toEqual({ threadPaneWidth: 560, locale: 'en' })
+
+		const reloaded = new PreferencesStore(legacyStorage)
+		expect(reloaded.get()).toEqual({ threadPaneWidth: 560, locale: 'en' })
+
+		const invalidLocaleStorage = createMemoryStorage({
+			[PREFERENCES_STORAGE_KEY]: JSON.stringify({
+				version: 1,
+				data: { threadPaneWidth: 460, locale: 'fr' }
+			})
+		})
+		expect(new PreferencesStore(invalidLocaleStorage).get()).toEqual({
+			threadPaneWidth: 460,
+			locale: null
+		})
+	})
 })

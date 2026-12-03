@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { fetchBootstrap, logoutSession } from '../api/auth'
+import { ApiError } from '../api/client'
 import {
 	createChatEventSource,
 	fetchChannelMessages,
@@ -143,7 +144,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 							loaded: cur?.loaded ?? false,
 							loading: false,
 							loadingOlder: false,
-							error: 'メッセージを読み込めなかった。'
+							error: {
+								code: 'chat.channel_load_failed',
+								status: err instanceof ApiError ? err.status : undefined
+							}
 						}
 					}
 				})
@@ -241,7 +245,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 							replies: cur?.replies ?? [],
 							loaded: cur?.loaded ?? false,
 							loading: false,
-							error: 'スレッドを読み込めなかった。'
+							error: {
+								code: 'chat.thread_load_failed',
+								status: err instanceof ApiError ? err.status : undefined
+							}
 						}
 					}
 				})
@@ -254,8 +261,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 		async (channelId: string, text: string, threadTs?: string): Promise<PostResult> => {
 			try {
 				const res = await postChatMessage(channelId, text, threadTs, handleUnauthorized)
-				if (!res) return { ok: false, error: 'ログインが切れた。もう一度ログインしてほしい。' }
-				if (!res.ok) return { ok: false, error: `送信に失敗した (HTTP ${res.status})。` }
+				if (!res) return { ok: false, error: { code: 'chat.session_expired' } }
+				if (!res.ok) return { ok: false, error: { code: 'chat.send_http_error', status: res.status } }
 				const data: PostMessageResponse = await res.json()
 				const targetChannel = store.get().channels.find((ch) => ch.id === channelId)
 				if (targetChannel?.is_im && targetChannel.dm_bot_user_id) {
@@ -287,7 +294,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 				}
 				return { ok: true }
 			} catch {
-				return { ok: false, error: 'ネットワークエラーで送信できなかった。接続を確かめて再送してほしい。' }
+				return { ok: false, error: { code: 'chat.send_network_error' } }
 			}
 		},
 		[handleUnauthorized, setBots, setChannelData, setThreadData, store]
@@ -453,6 +460,19 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 					[u.channel_id]: { ...cur, messages: cur.messages.map((m) => (m.ts === u.ts ? u : m)) }
 				}
 			})
+			// スレッドの返信 (リアクションが付いた質問など) は、開いているスレッドの返信を置き換える
+			if (u.thread_ts) {
+				const key = threadKey(u.channel_id, u.thread_ts)
+				setThreadData((prev) =>
+					prev[key]
+						? {
+								...prev,
+								[key]: { ...prev[key], replies: prev[key].replies.map((m) => (m.ts === u.ts ? u : m)) }
+							}
+						: prev
+				)
+				return
+			}
 			const key = threadKey(u.channel_id, u.ts)
 			setThreadData((prev) => (prev[key] ? { ...prev, [key]: { ...prev[key], parent: u } } : prev))
 		})

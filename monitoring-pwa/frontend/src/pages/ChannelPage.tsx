@@ -1,18 +1,57 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BackButton, Button, EmptyState, LoadingState, Page, Spinner } from '@nuage/ui'
 import { useIsTopPage } from '@nuage/ui/router'
+import { defineMessages, useIntl } from 'react-intl'
 import { useParams } from 'react-router-dom'
 import Composer from '../components/Composer'
 import MessageTimeline from '../components/MessageTimeline'
 import NewMessagesButton from '../components/NewMessagesButton'
 import { useChatScroll } from '../hooks/useChatScroll'
+import { formatAppError } from '../i18n/errors'
+import { commonMessages } from '../i18n/messages'
 import { threadPath, useTabBase } from '../routes/paths'
 import { botDisplayName, channelTitle, useChatActions, useChatState } from '../state/chatStore'
 import { useBotNamesByUserId, useChannelsById } from '../state/selectors'
+import type { AppError } from '../types/i18n'
 
 const EMPTY: never[] = []
 
+const messages = defineMessages<{
+	composerPlaceholder: { target: string }
+	dmOfflineNotice: { botName: string }
+	dmIntro: { botName: string }
+	channelIntro: { title: string }
+	dmEmpty: { botName: string }
+	channelEmpty: {}
+}>({
+	composerPlaceholder: {
+		id: 'channel.composerPlaceholder',
+		defaultMessage: '{target} へのメッセージ'
+	},
+	dmOfflineNotice: {
+		id: 'channel.dmOfflineNotice',
+		defaultMessage: '{botName} はオフライン。送ったメッセージは残るが、すぐには返事が来ない。'
+	},
+	dmIntro: {
+		id: 'channel.dmIntro',
+		defaultMessage: '{botName} とのダイレクトメッセージの始まり'
+	},
+	channelIntro: {
+		id: 'channel.channelIntro',
+		defaultMessage: '{title} チャンネルの始まり'
+	},
+	dmEmpty: {
+		id: 'channel.dmEmpty',
+		defaultMessage: 'まだメッセージはない。{botName} に話しかけてみよう。'
+	},
+	channelEmpty: {
+		id: 'channel.channelEmpty',
+		defaultMessage: 'まだメッセージはない。通知が届くとここに並ぶ。'
+	}
+})
+
 export default function ChannelPage() {
+	const intl = useIntl()
 	const { channelId = '' } = useParams<{ channelId: string }>()
 	const { loadChannel, loadOlder, postMessage, enterChannel } = useChatActions()
 	const user = useChatState((s) => s.user)
@@ -23,8 +62,8 @@ export default function ChannelPage() {
 	const botNamesByUserId = useBotNamesByUserId()
 	const base = useTabBase()
 	const isTop = useIsTopPage()
-	const messages = data?.messages ?? EMPTY
-	const [sendError, setSendError] = useState<string | null>(null)
+	const messageList = data?.messages ?? EMPTY
+	const [sendError, setSendError] = useState<AppError | null>(null)
 	const scrollRef = useRef<HTMLDivElement | null>(null)
 
 	useEffect(() => {
@@ -37,7 +76,7 @@ export default function ChannelPage() {
 		return enterChannel(channelId)
 	}, [isTop, channelId, enterChannel])
 
-	const itemIds = useMemo(() => messages.map((m) => m.ts), [messages])
+	const itemIds = useMemo(() => messageList.map((m) => m.ts), [messageList])
 	const { handleScroll, hasNewMessages, scrollToBottom, stickToBottomOnNext } = useChatScroll({
 		scrollRef,
 		itemIds,
@@ -46,17 +85,19 @@ export default function ChannelPage() {
 		onLoadOlder: () => void loadOlder(channelId)
 	})
 
-	const title = channelTitle(channel, bots) || '読み込み中'
+	const title = channelTitle(channel, bots) || intl.formatMessage(commonMessages.loading)
 	const isDm = Boolean(channel?.is_im)
 	const dmBot = isDm ? bots.find((b) => b.user_id === channel?.dm_bot_user_id) : undefined
-	const dmBotName = dmBot ? botDisplayName(dmBot) : channel?.name || 'bot'
-	const placeholder = isDm ? `${dmBotName} へのメッセージ` : `${title} へのメッセージ`
+	const dmBotName = dmBot ? botDisplayName(dmBot) : channel?.name || intl.formatMessage(commonMessages.botFallback)
+	const placeholder = intl.formatMessage(messages.composerPlaceholder, {
+		target: isDm ? dmBotName : title
+	})
 
 	const handleSend = async (text: string) => {
 		setSendError(null)
 		stickToBottomOnNext()
 		const res = await postMessage(channelId, text)
-		if (!res.ok) setSendError(res.error ?? '送信に失敗した。')
+		if (!res.ok) setSendError(res.error ?? { code: 'chat.send_network_error' })
 		return res.ok
 	}
 
@@ -64,7 +105,13 @@ export default function ChannelPage() {
 		<Page
 			className="chat-page"
 			title={title}
-			subtitle={isDm ? (dmBot ? (dmBot.online ? 'オンライン' : 'オフライン') : undefined) : channel?.topic}
+			subtitle={
+				isDm
+					? dmBot
+						? intl.formatMessage(dmBot.online ? commonMessages.online : commonMessages.offline)
+						: undefined
+					: channel?.topic
+			}
 			start={<BackButton />}
 			scrollRef={scrollRef}
 			onScroll={handleScroll}
@@ -73,8 +120,12 @@ export default function ChannelPage() {
 					placeholder={placeholder}
 					onSend={handleSend}
 					bots={bots}
-					error={sendError}
-					notice={isDm && dmBot && !dmBot.online ? `${dmBotName} はオフライン。送ったメッセージは残るが、すぐには返事が来ない。` : null}
+					error={formatAppError(intl, sendError)}
+					notice={
+						isDm && dmBot && !dmBot.online
+							? intl.formatMessage(messages.dmOfflineNotice, { botName: dmBotName })
+							: null
+					}
 				/>
 			}
 		>
@@ -85,7 +136,9 @@ export default function ChannelPage() {
 						<div className="channel-intro">
 							<div className="channel-intro-title">{title}</div>
 							<div className="channel-intro-text">
-								{isDm ? `${dmBotName} とのダイレクトメッセージの始まり` : `${title} チャンネルの始まり`}
+								{isDm
+									? intl.formatMessage(messages.dmIntro, { botName: dmBotName })
+									: intl.formatMessage(messages.channelIntro, { title })}
 							</div>
 						</div>
 					)}
@@ -93,23 +146,25 @@ export default function ChannelPage() {
 				{!data?.loaded ? (
 					data?.error ? (
 						<EmptyState>
-							<p>{data.error}</p>
+							<p>{formatAppError(intl, data.error)}</p>
 							<div className="empty-action">
-								<Button onClick={() => void loadChannel(channelId)}>再読み込み</Button>
+								<Button onClick={() => void loadChannel(channelId)}>
+									{intl.formatMessage(commonMessages.reload)}
+								</Button>
 							</div>
 						</EmptyState>
 					) : (
 						<LoadingState />
 					)
-				) : messages.length === 0 ? (
+				) : messageList.length === 0 ? (
 					<EmptyState>
 						{isDm
-							? `まだメッセージはない。${dmBotName} に話しかけてみよう。`
-							: 'まだメッセージはない。通知が届くとここに並ぶ。'}
+							? intl.formatMessage(messages.dmEmpty, { botName: dmBotName })
+							: intl.formatMessage(messages.channelEmpty)}
 					</EmptyState>
 				) : (
 					<MessageTimeline
-						messages={messages}
+						messages={messageList}
 						currentUserId={user?.id ?? ''}
 						currentUserName={user?.display_name ?? ''}
 						botNamesByUserId={botNamesByUserId}

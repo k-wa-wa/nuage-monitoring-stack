@@ -9,6 +9,7 @@ kind: Kustomization
 resources:
   - ../../base
   - ingress.yaml
+  - chat-bot.yaml
   - chaos-monitor-grafana.yaml
   - secrets/secrets.yaml
   - ../../trivy-operator
