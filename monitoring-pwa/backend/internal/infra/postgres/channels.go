@@ -72,7 +72,7 @@ func (db *DB) GetChannelByIDOrName(idOrName string) (*domain.Channel, error) {
 	return scanChannel(row)
 }
 
-// ListChannelsForUser は指定ユーザーがアクセス可能なチャンネル一覧と未読数を取得する。
+// ListChannelsForUser は指定ユーザーがアクセス可能なチャンネル一覧と未読数・通知設定を取得する。
 func (db *DB) ListChannelsForUser(userID string) ([]domain.Channel, error) {
 	rows, err := db.conn.Query(
 		`SELECT c.id, c.name, c.is_channel, c.is_im, c.dm_user_id, c.dm_bot_user_id, c.topic, c.purpose, c.created_at,
@@ -81,9 +81,11 @@ func (db *DB) ListChannelsForUser(userID string) ([]domain.Channel, error) {
 		        (SELECT COUNT(*) FROM messages m
 		         WHERE m.channel_id = c.id
 		           AND m.user_id != $1
-		           AND m.ts > COALESCE(r.last_read_ts, '')) AS unread_count
+		           AND m.ts > COALESCE(r.last_read_ts, '')) AS unread_count,
+		        COALESCE(s.mode, 'normal') AS notification_mode
 		 FROM channels c
 		 LEFT JOIN channel_reads r ON r.channel_id = c.id AND r.user_id = $1
+		 LEFT JOIN channel_notification_settings s ON s.channel_id = c.id AND s.user_id = $1
 		 WHERE c.is_channel = TRUE OR c.dm_user_id = $1
 		 ORDER BY c.is_im ASC, c.id ASC`,
 		userID,
@@ -98,7 +100,7 @@ func (db *DB) ListChannelsForUser(userID string) ([]domain.Channel, error) {
 		var ch domain.Channel
 		if err := rows.Scan(
 			&ch.ID, &ch.Name, &ch.IsChannel, &ch.IsIM, &ch.DMUserID, &ch.DMBotUserID, &ch.Topic, &ch.Purpose, &ch.CreatedAt,
-			&ch.LastReadTS, &ch.LatestTS, &ch.UnreadCount,
+			&ch.LastReadTS, &ch.LatestTS, &ch.UnreadCount, &ch.NotificationMode,
 		); err != nil {
 			return nil, err
 		}

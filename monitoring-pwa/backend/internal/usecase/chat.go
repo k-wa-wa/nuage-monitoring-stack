@@ -32,21 +32,23 @@ type PostHumanMessageResult struct {
 	DeliveredToBot bool
 }
 
-// ChatUsecase はチャンネル・メッセージ・スレッド・既読・検索・SSE 購読を扱う。
+// ChatUsecase はチャンネル・メッセージ・スレッド・既読・検索・通知設定・SSE 購読を扱う。
 type ChatUsecase struct {
-	channels  ChannelRepository
-	messages  MessageRepository
-	events    EventPublisher
-	browser   BrowserEventSubscriber
-	push      PushSender
-	bots      []domain.BotIdentity
-	botByUser map[string]domain.BotIdentity
+	channels      ChannelRepository
+	messages      MessageRepository
+	notifSettings ChannelNotificationRepository
+	events        EventPublisher
+	browser       BrowserEventSubscriber
+	push          PushSender
+	bots          []domain.BotIdentity
+	botByUser     map[string]domain.BotIdentity
 }
 
 // NewChatUsecase は新しい ChatUsecase を生成する。
 func NewChatUsecase(
 	channels ChannelRepository,
 	messages MessageRepository,
+	notifSettings ChannelNotificationRepository,
 	events EventPublisher,
 	browser BrowserEventSubscriber,
 	push PushSender,
@@ -61,13 +63,14 @@ func NewChatUsecase(
 		}
 	}
 	return &ChatUsecase{
-		channels:  channels,
-		messages:  messages,
-		events:    events,
-		browser:   browser,
-		push:      push,
-		bots:      copied,
-		botByUser: byUser,
+		channels:      channels,
+		messages:      messages,
+		notifSettings: notifSettings,
+		events:        events,
+		browser:       browser,
+		push:          push,
+		bots:          copied,
+		botByUser:     byUser,
 	}
 }
 
@@ -177,6 +180,10 @@ func (c *ChatUsecase) AuthorizeChannel(userID, channelID string) (*domain.Channe
 // ListMessages は人間向け UI 向けにチャンネルのメッセージ一覧（昇順）を返す。
 func (c *ChatUsecase) ListMessages(userID, channelID, beforeTS string, limit int) (*domain.Channel, []domain.Message, bool, error) {
 	ch, err := c.AuthorizeChannel(userID, channelID)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	ch.NotificationMode, err = c.notifSettings.GetChannelNotificationMode(userID, ch.ID)
 	if err != nil {
 		return nil, nil, false, err
 	}
@@ -391,6 +398,31 @@ func (c *ChatUsecase) MarkRead(userID, channelID, ts string) error {
 		return err
 	}
 	return c.channels.MarkChannelRead(userID, ch.ID, ts)
+}
+
+// GetChannelNotificationMode は指定ユーザーのチャンネル通知設定を返す。
+func (c *ChatUsecase) GetChannelNotificationMode(userID, channelID string) (domain.ChannelNotificationMode, error) {
+	ch, err := c.AuthorizeChannel(userID, channelID)
+	if err != nil {
+		return "", err
+	}
+	return c.notifSettings.GetChannelNotificationMode(userID, ch.ID)
+}
+
+// SetChannelNotificationMode は指定ユーザーのチャンネル通知設定を更新する。
+func (c *ChatUsecase) SetChannelNotificationMode(userID, channelID string, rawMode string) (string, domain.ChannelNotificationMode, error) {
+	ch, err := c.AuthorizeChannel(userID, channelID)
+	if err != nil {
+		return "", "", err
+	}
+	mode, ok := domain.ParseChannelNotificationMode(rawMode)
+	if !ok {
+		return "", "", ErrInvalidInput
+	}
+	if err := c.notifSettings.SetChannelNotificationMode(userID, ch.ID, mode); err != nil {
+		return "", "", err
+	}
+	return ch.ID, mode, nil
 }
 
 // Search はユーザーが閲覧可能なチャンネル内をキーワード検索する。

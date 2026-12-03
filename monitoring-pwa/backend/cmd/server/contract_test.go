@@ -39,9 +39,16 @@ import (
 
 var updateGolden = flag.Bool("update", false, "update golden files")
 
+type contractPushChannel struct {
+	ID       string `json:"id"`
+	IsIM     bool   `json:"is_im,omitempty"`
+	DMUserID string `json:"dm_user_id,omitempty"`
+}
+
 type contractPushRecord struct {
-	TargetUser string          `json:"target_user,omitempty"`
-	Payload    json.RawMessage `json:"payload"`
+	TargetUser string               `json:"target_user,omitempty"`
+	Channel    *contractPushChannel `json:"channel,omitempty"`
+	Payload    json.RawMessage      `json:"payload"`
 }
 
 type contractPushSpy struct {
@@ -65,6 +72,20 @@ func (s *contractPushSpy) BroadcastToUser(_ context.Context, userID string, n do
 	s.records = append(s.records, contractPushRecord{
 		TargetUser: userID,
 		Payload:    b,
+	})
+}
+
+func (s *contractPushSpy) BroadcastToChannel(_ context.Context, ch domain.Channel, n domain.PushNotification) {
+	b, _ := webpush.EncodePayload(n)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.records = append(s.records, contractPushRecord{
+		Channel: &contractPushChannel{
+			ID:       ch.ID,
+			IsIM:     ch.IsIM,
+			DMUserID: ch.DMUserID,
+		},
+		Payload: b,
 	})
 }
 

@@ -218,6 +218,10 @@ export const errorMessages = defineMessages<Record<AppErrorCode, { status?: numb
 		id: 'error.chat.sendNetwork',
 		defaultMessage: 'ネットワークエラーで送信できなかった。接続を確かめて再送してほしい。'
 	},
+	'chat.channel_notification_save_failed': {
+		id: 'error.chat.channelNotificationSaveFailed',
+		defaultMessage: 'チャンネルの通知設定を保存できなかった (HTTP {status})。'
+	},
 	'alerts.load_failed': {
 		id: 'error.alerts.loadFailed',
 		defaultMessage: 'アラートを読み込めなかった。'
@@ -265,5 +269,32 @@ export const errorMessages = defineMessages<Record<AppErrorCode, { status?: numb
 	'push.unknown_error': {
 		id: 'error.push.unknown',
 		defaultMessage: '{detail}'
+	}
+})
+
+export const channelNotificationMessages = defineMessages({
+	normalLabel: {
+		id: 'channel.notifications.mode.normal.label',
+		defaultMessage: '通常'
+	},
+	normalDescription: {
+		id: 'channel.notifications.mode.normal.description',
+		defaultMessage: '音と振動は端末の通知設定に従う'
+	},
+	silentLabel: {
+		id: 'channel.notifications.mode.silent.label',
+		defaultMessage: '無音'
+	},
+	silentDescription: {
+		id: 'channel.notifications.mode.silent.description',
+		defaultMessage: '通知を表示し、音と振動は鳴らさない'
+	},
+	offLabel: {
+		id: 'channel.notifications.mode.off.label',
+		defaultMessage: 'オフ'
+	},
+	offDescription: {
+		id: 'channel.notifications.mode.off.description',
+		defaultMessage: 'このチャンネルのプッシュ通知を送らない'
 	}
 })

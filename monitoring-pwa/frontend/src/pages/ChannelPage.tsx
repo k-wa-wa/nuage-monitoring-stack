@@ -1,17 +1,26 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { BackButton, Button, EmptyState, LoadingState, Page, Spinner } from '@nuage/ui'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { BackButton, Button, EmptyState, IconButton, LoadingState, Page, Spinner, useToast } from '@nuage/ui'
 import { useIsTopPage } from '@nuage/ui/router'
+import { ChevronRight } from 'lucide-react'
 import { defineMessages, useIntl } from 'react-intl'
 import { useParams } from 'react-router-dom'
+import ChannelDetailsModal, { ChannelNotificationIcon } from '../components/ChannelDetailsModal'
 import Composer from '../components/Composer'
 import MessageTimeline from '../components/MessageTimeline'
 import NewMessagesButton from '../components/NewMessagesButton'
 import { useChatScroll } from '../hooks/useChatScroll'
 import { formatAppError } from '../i18n/errors'
-import { commonMessages } from '../i18n/messages'
+import { channelNotificationMessages, commonMessages } from '../i18n/messages'
 import { threadPath, useTabBase } from '../routes/paths'
-import { botDisplayName, channelTitle, useChatActions, useChatState } from '../state/chatStore'
+import {
+	botDisplayName,
+	channelNotificationMode,
+	channelTitle,
+	useChatActions,
+	useChatState
+} from '../state/chatStore'
 import { useBotNamesByUserId, useChannelsById } from '../state/selectors'
+import type { ChannelNotificationMode } from '../types/chat'
 import type { AppError } from '../types/i18n'
 
 const EMPTY: never[] = []
@@ -23,6 +32,9 @@ const messages = defineMessages<{
 	channelIntro: { title: string }
 	dmEmpty: { botName: string }
 	channelEmpty: {}
+	openDetails: { title: string }
+	notificationButtonLabel: { title: string; mode: string }
+	notificationSavedToast: { title: string; mode: string }
 }>({
 	composerPlaceholder: {
 		id: 'channel.composerPlaceholder',
@@ -47,13 +59,26 @@ const messages = defineMessages<{
 	channelEmpty: {
 		id: 'channel.channelEmpty',
 		defaultMessage: 'まだメッセージはない。通知が届くとここに並ぶ。'
+	},
+	openDetails: {
+		id: 'channel.openDetails',
+		defaultMessage: '{title} の詳細を開く'
+	},
+	notificationButtonLabel: {
+		id: 'channel.notificationButtonLabel',
+		defaultMessage: '{title} の通知設定（現在: {mode}）'
+	},
+	notificationSavedToast: {
+		id: 'channel.notificationSavedToast',
+		defaultMessage: '{title} の通知を「{mode}」にした。'
 	}
 })
 
 export default function ChannelPage() {
 	const intl = useIntl()
+	const toast = useToast()
 	const { channelId = '' } = useParams<{ channelId: string }>()
-	const { loadChannel, loadOlder, postMessage, enterChannel } = useChatActions()
+	const { loadChannel, loadOlder, postMessage, updateChannelNotificationMode, enterChannel } = useChatActions()
 	const user = useChatState((s) => s.user)
 	const bots = useChatState((s) => s.bots)
 	const channel = useChatState((s) => s.channels.find((c) => c.id === channelId))
@@ -64,6 +89,12 @@ export default function ChannelPage() {
 	const isTop = useIsTopPage()
 	const messageList = data?.messages ?? EMPTY
 	const [sendError, setSendError] = useState<AppError | null>(null)
+	const [modalState, setModalState] = useState<{
+		channelId: string
+		view: 'details' | 'notifications'
+		fromDetails: boolean
+	} | null>(null)
+	const [saving, setSaving] = useState<{ channelId: string; mode: ChannelNotificationMode } | null>(null)
 	const scrollRef = useRef<HTMLDivElement | null>(null)
 
 	useEffect(() => {
@@ -92,6 +123,51 @@ export default function ChannelPage() {
 	const placeholder = intl.formatMessage(messages.composerPlaceholder, {
 		target: isDm ? dmBotName : title
 	})
+	const subtitle = isDm
+		? dmBot
+			? intl.formatMessage(dmBot.online ? commonMessages.online : commonMessages.offline)
+			: undefined
+		: channel?.topic
+	const notifMode = channelNotificationMode(channel)
+	const modeLabel = (m: ChannelNotificationMode) =>
+		intl.formatMessage(
+			channelNotificationMessages[m === 'silent' ? 'silentLabel' : m === 'off' ? 'offLabel' : 'normalLabel']
+		)
+
+	const modalOpen = modalState !== null && modalState.channelId === channelId
+	const modalView = modalState?.view ?? 'details'
+	const openedFromDetails = modalState?.fromDetails ?? false
+	const savingMode = saving?.channelId === channelId ? saving.mode : null
+
+	const closeModal = useCallback(() => setModalState(null), [])
+
+	const openDetailsModal = () => {
+		if (!channelId) return
+		setModalState({ channelId, view: 'details', fromDetails: true })
+	}
+
+	const openNotificationsDirect = () => {
+		if (!channelId) return
+		setModalState({ channelId, view: 'notifications', fromDetails: false })
+	}
+
+	const handleSelectNotificationMode = async (nextMode: ChannelNotificationMode) => {
+		if (!channelId || nextMode === notifMode || savingMode !== null) return
+		setSaving({ channelId, mode: nextMode })
+		const res = await updateChannelNotificationMode(channelId, nextMode)
+		setSaving((cur) => (cur?.channelId === channelId && cur.mode === nextMode ? null : cur))
+		if (res.ok) {
+			toast(
+				intl.formatMessage(messages.notificationSavedToast, {
+					title,
+					mode: modeLabel(nextMode)
+				}),
+				'success'
+			)
+		} else {
+			toast(formatAppError(intl, res.error) ?? '', 'warn')
+		}
+	}
 
 	const handleSend = async (text: string) => {
 		setSendError(null)
@@ -104,15 +180,38 @@ export default function ChannelPage() {
 	return (
 		<Page
 			className="chat-page"
-			title={title}
-			subtitle={
-				isDm
-					? dmBot
-						? intl.formatMessage(dmBot.online ? commonMessages.online : commonMessages.offline)
-						: undefined
-					: channel?.topic
+			title={
+				channel ? (
+					<button
+						type="button"
+						className="channel-title-button nui-pressable"
+						onClick={openDetailsModal}
+						aria-label={intl.formatMessage(messages.openDetails, { title })}
+						aria-haspopup="dialog"
+					>
+						<span className="channel-title-text">{title}</span>
+						<ChevronRight size={14} className="channel-title-chevron" aria-hidden="true" />
+					</button>
+				) : (
+					title
+				)
 			}
+			subtitle={subtitle}
 			start={<BackButton />}
+			end={
+				channel ? (
+					<IconButton
+						className="channel-notif-button"
+						data-mode={notifMode}
+						label={intl.formatMessage(messages.notificationButtonLabel, {
+							title,
+							mode: modeLabel(notifMode)
+						})}
+						icon={<ChannelNotificationIcon mode={notifMode} size={18} />}
+						onClick={openNotificationsDirect}
+					/>
+				) : undefined
+			}
 			scrollRef={scrollRef}
 			onScroll={handleScroll}
 			footer={
@@ -174,6 +273,24 @@ export default function ChannelPage() {
 				)}
 			</div>
 			<NewMessagesButton visible={hasNewMessages} onClick={() => scrollToBottom(true)} />
+			<ChannelDetailsModal
+				open={modalOpen && Boolean(channel)}
+				view={modalView}
+				canGoBackToDetails={openedFromDetails}
+				channel={channel}
+				title={title}
+				subtitle={subtitle}
+				mode={notifMode}
+				savingMode={savingMode}
+				onClose={closeModal}
+				onOpenNotifications={() =>
+					setModalState((cur) => (cur ? { ...cur, view: 'notifications' } : null))
+				}
+				onBackToDetails={() =>
+					setModalState((cur) => (cur ? { ...cur, view: 'details' } : null))
+				}
+				onSelectMode={(nextMode) => void handleSelectNotificationMode(nextMode)}
+			/>
 		</Page>
 	)
 }

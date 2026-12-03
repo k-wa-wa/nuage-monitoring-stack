@@ -48,34 +48,40 @@ func toAuthUserDTO(u *domain.User) AuthUserDTO {
 
 // ChannelDTO はチャットチャンネル・DM の API レスポンス表現である。
 type ChannelDTO struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	IsChannel   bool      `json:"is_channel"`
-	IsIM        bool      `json:"is_im"`
-	DMUserID    string    `json:"dm_user_id,omitempty"`
-	DMBotUserID string    `json:"dm_bot_user_id,omitempty"`
-	Topic       string    `json:"topic,omitempty"`
-	Purpose     string    `json:"purpose,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
-	UnreadCount int       `json:"unread_count"`
-	LastReadTS  string    `json:"last_read_ts,omitempty"`
-	LatestTS    string    `json:"latest_ts,omitempty"`
+	ID               string    `json:"id"`
+	Name             string    `json:"name"`
+	IsChannel        bool      `json:"is_channel"`
+	IsIM             bool      `json:"is_im"`
+	DMUserID         string    `json:"dm_user_id,omitempty"`
+	DMBotUserID      string    `json:"dm_bot_user_id,omitempty"`
+	Topic            string    `json:"topic,omitempty"`
+	Purpose          string    `json:"purpose,omitempty"`
+	CreatedAt        time.Time `json:"created_at"`
+	UnreadCount      int       `json:"unread_count"`
+	LastReadTS       string    `json:"last_read_ts,omitempty"`
+	LatestTS         string    `json:"latest_ts,omitempty"`
+	NotificationMode string    `json:"notification_mode,omitempty"`
 }
 
 func toChannelDTO(ch domain.Channel) ChannelDTO {
+	var notifMode string
+	if ch.NotificationMode != "" && ch.NotificationMode != domain.ChannelNotificationNormal {
+		notifMode = string(ch.NotificationMode)
+	}
 	return ChannelDTO{
-		ID:          ch.ID,
-		Name:        ch.Name,
-		IsChannel:   ch.IsChannel,
-		IsIM:        ch.IsIM,
-		DMUserID:    ch.DMUserID,
-		DMBotUserID: ch.DMBotUserID,
-		Topic:       ch.Topic,
-		Purpose:     ch.Purpose,
-		CreatedAt:   ch.CreatedAt,
-		UnreadCount: ch.UnreadCount,
-		LastReadTS:  ch.LastReadTS,
-		LatestTS:    ch.LatestTS,
+		ID:               ch.ID,
+		Name:             ch.Name,
+		IsChannel:        ch.IsChannel,
+		IsIM:             ch.IsIM,
+		DMUserID:         ch.DMUserID,
+		DMBotUserID:      ch.DMBotUserID,
+		Topic:            ch.Topic,
+		Purpose:          ch.Purpose,
+		CreatedAt:        ch.CreatedAt,
+		UnreadCount:      ch.UnreadCount,
+		LastReadTS:       ch.LastReadTS,
+		LatestTS:         ch.LatestTS,
+		NotificationMode: notifMode,
 	}
 }
 

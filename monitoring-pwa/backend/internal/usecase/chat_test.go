@@ -33,7 +33,8 @@ func TestChatUsecase_MultiBotPostUpdateBootstrapAndDMIsolation(t *testing.T) {
 	}
 
 	hub := realtime.NewHub()
-	chatUC := usecase.NewChatUsecase(db, db, hub, hub, &recordingSender{}, bots...)
+	sender := &recordingSender{}
+	chatUC := usecase.NewChatUsecase(db, db, db, hub, hub, sender, bots...)
 	ctx := context.Background()
 
 	// Bootstrap は登録された全 bot とそれぞれの DM チャンネルを返す
@@ -107,6 +108,17 @@ func TestChatUsecase_MultiBotPostUpdateBootstrapAndDMIsolation(t *testing.T) {
 	if _, err := chatUC.PostBotMessage(ctx, botEcho, echoDM, "", "", "for alice from echo", ""); err != nil {
 		t.Fatalf("expected own DM post to succeed, got %v", err)
 	}
+	if sender.count() != 3 || len(sender.broadcasts) != 0 || len(sender.userPayloads) != 0 {
+		t.Fatalf("expected 3 BroadcastToChannel pushes, got channel=%d broadcasts=%d user=%d", sender.count(), len(sender.broadcasts), len(sender.userPayloads))
+	}
+	for i := 0; i < 2; i++ {
+		if ch := sender.channelPushes[i].channel; ch.ID != domain.ChannelGeneral || ch.IsIM || ch.DMUserID != "" {
+			t.Fatalf("public bot post %d: unexpected channel %+v", i, ch)
+		}
+	}
+	if ch := sender.channelPushes[2].channel; ch.ID != echoDM || !ch.IsIM || ch.DMUserID != user.ID {
+		t.Fatalf("DM bot post: unexpected channel %+v", ch)
+	}
 	if _, err := chatUC.PostBotMessage(ctx, botEcho, nuageDM, "", "", "cross DM post", ""); !errors.Is(err, usecase.ErrForbidden) {
 		t.Fatalf("expected ErrForbidden posting to another bot's DM, got %v", err)
 	}
@@ -141,7 +153,7 @@ func TestChatUsecase_ZeroBots(t *testing.T) {
 	}
 
 	hub := realtime.NewHub()
-	chatUC := usecase.NewChatUsecase(db, db, hub, hub, &recordingSender{})
+	chatUC := usecase.NewChatUsecase(db, db, db, hub, hub, &recordingSender{})
 
 	boot, err := chatUC.Bootstrap(user)
 	if err != nil {
@@ -199,7 +211,7 @@ func TestChatUsecase_DMVisibilityAndSearchFilters(t *testing.T) {
 
 	// echo-bot を YAML から外して nuage-bot だけで起動した場合を模擬
 	hub := realtime.NewHub()
-	chatOnlyNuage := usecase.NewChatUsecase(db, db, hub, hub, &recordingSender{}, botNuage)
+	chatOnlyNuage := usecase.NewChatUsecase(db, db, db, hub, hub, &recordingSender{}, botNuage)
 
 	boot, err := chatOnlyNuage.Bootstrap(user)
 	if err != nil {
@@ -238,7 +250,7 @@ func TestChatUsecase_DMVisibilityAndSearchFilters(t *testing.T) {
 	}
 
 	// 0 件起動時は登録済み bot が 0 のため全 DM が検索・一覧から除外される
-	chatZero := usecase.NewChatUsecase(db, db, hub, hub, &recordingSender{})
+	chatZero := usecase.NewChatUsecase(db, db, db, hub, hub, &recordingSender{})
 	zeroSearch, err := chatZero.Search(user.ID, "filter-token", "", 20)
 	if err != nil {
 		t.Fatalf("Search(zero bots) failed: %v", err)
@@ -261,7 +273,7 @@ func TestChatUsecase_DMVisibilityAndSearchFilters(t *testing.T) {
 			Text:      "filter-token legacy-dm",
 		},
 	}
-	chatWithLegacy := usecase.NewChatUsecase(legacyRepo, legacyRepo, hub, hub, &recordingSender{}, botNuage)
+	chatWithLegacy := usecase.NewChatUsecase(legacyRepo, legacyRepo, db, hub, hub, &recordingSender{}, botNuage)
 
 	bootLegacy, err := chatWithLegacy.Bootstrap(user)
 	if err != nil {
