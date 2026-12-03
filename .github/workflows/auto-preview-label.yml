@@ -20,22 +20,32 @@ jobs:
         with:
           script: |
             const trustedUsers = ['k-wa-wa', 'bot-wa-wa'];
+            const renovateAllowedActors = [...trustedUsers, 'renovate[bot]'];
             const prAuthor = context.payload.pull_request.user.login;
             const eventActor = context.actor;
-
-            const isAuthorTrusted = trustedUsers.includes(prAuthor);
-            const isActorTrusted = trustedUsers.includes(eventActor);
 
             const { owner, repo } = context.repo;
             const issue_number = context.payload.pull_request.number;
 
-            if (isAuthorTrusted && isActorTrusted) {
-              const { data: pr } = await github.rest.pulls.get({
-                owner,
-                repo,
-                pull_number: issue_number,
-              });
+            const { data: pr } = await github.rest.pulls.get({
+              owner,
+              repo,
+              pull_number: issue_number,
+            });
 
+            const isTrustedUserPr = trustedUsers.includes(prAuthor) && trustedUsers.includes(eventActor);
+            // fork ではない同一リポジトリ内ブランチからの renovate[bot] PR のみ許可し、外部ユーザーによる reopened 等は除外する
+            const isSameRepo = Boolean(
+              pr.head.repo &&
+              pr.head.repo.full_name === `${owner}/${repo}` &&
+              !pr.head.repo.fork
+            );
+            const isTrustedRenovatePr =
+              isSameRepo &&
+              prAuthor === 'renovate[bot]' &&
+              renovateAllowedActors.includes(eventActor);
+
+            if (isTrustedUserPr || isTrustedRenovatePr) {
               if (pr.head.sha !== context.payload.pull_request.head.sha) {
                 console.log(`Skipping preview label addition: PR head has moved from ${context.payload.pull_request.head.sha} to ${pr.head.sha}.`);
                 return;
