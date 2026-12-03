@@ -13,20 +13,40 @@ const (
 	ChannelGeneral      = "C05GENERAL"
 )
 
+// ChannelNotificationMode はユーザーごとのチャンネルプッシュ通知設定を表す。
+type ChannelNotificationMode string
+
+const (
+	ChannelNotificationNormal ChannelNotificationMode = "normal"
+	ChannelNotificationSilent ChannelNotificationMode = "silent"
+	ChannelNotificationOff    ChannelNotificationMode = "off"
+)
+
+// ParseChannelNotificationMode は文字列を ChannelNotificationMode へ検証付きで変換する。
+func ParseChannelNotificationMode(raw string) (ChannelNotificationMode, bool) {
+	switch ChannelNotificationMode(raw) {
+	case ChannelNotificationNormal, ChannelNotificationSilent, ChannelNotificationOff:
+		return ChannelNotificationMode(raw), true
+	default:
+		return "", false
+	}
+}
+
 // Channel はチャットチャンネルまたは DM を表す。
 type Channel struct {
-	ID          string
-	Name        string
-	IsChannel   bool
-	IsIM        bool
-	DMUserID    string
-	DMBotUserID string
-	Topic       string
-	Purpose     string
-	CreatedAt   time.Time
-	UnreadCount int
-	LastReadTS  string
-	LatestTS    string
+	ID               string
+	Name             string
+	IsChannel        bool
+	IsIM             bool
+	DMUserID         string
+	DMBotUserID      string
+	Topic            string
+	Purpose          string
+	CreatedAt        time.Time
+	UnreadCount      int
+	LastReadTS       string
+	LatestTS         string
+	NotificationMode ChannelNotificationMode
 }
 
 // ChannelType は Slack 互換のチャンネル種別文字列を返す。

@@ -7,9 +7,10 @@ import {
 	fetchThread,
 	markChannelRead,
 	postChatMessage,
+	updateChannelNotification,
 	type PostMessageResponse
 } from '../api/chat'
-import type { ChatMessage } from '../types/chat'
+import type { ChannelNotificationMode, ChatMessage } from '../types/chat'
 import {
 	ChatContext,
 	ChatStore,
@@ -300,6 +301,28 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 		[handleUnauthorized, setBots, setChannelData, setThreadData, store]
 	)
 
+	const updateChannelNotificationMode = useCallback(
+		async (channelId: string, mode: ChannelNotificationMode): Promise<PostResult> => {
+			try {
+				const res = await updateChannelNotification(channelId, mode, handleUnauthorized)
+				if (!res) return { ok: false, error: { code: 'chat.session_expired' } }
+				setChannels((prev) =>
+					prev.map((ch) => (ch.id === channelId ? { ...ch, notification_mode: res.mode } : ch))
+				)
+				return { ok: true }
+			} catch (err) {
+				return {
+					ok: false,
+					error: {
+						code: 'chat.channel_notification_save_failed',
+						status: err instanceof ApiError ? err.status : undefined
+					}
+				}
+			}
+		},
+		[handleUnauthorized, setChannels]
+	)
+
 	const enterChannel = useCallback(
 		(channelId: string) => {
 			const map = viewingRef.current
@@ -494,9 +517,28 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 	const value = useMemo<ChatContextValue>(
 		() => ({
 			store,
-			actions: { reloadBootstrap, logout, loadChannel, loadOlder, loadThread, postMessage, enterChannel }
+			actions: {
+				reloadBootstrap,
+				logout,
+				loadChannel,
+				loadOlder,
+				loadThread,
+				postMessage,
+				updateChannelNotificationMode,
+				enterChannel
+			}
 		}),
-		[store, reloadBootstrap, logout, loadChannel, loadOlder, loadThread, postMessage, enterChannel]
+		[
+			store,
+			reloadBootstrap,
+			logout,
+			loadChannel,
+			loadOlder,
+			loadThread,
+			postMessage,
+			updateChannelNotificationMode,
+			enterChannel
+		]
 	)
 
 	return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>

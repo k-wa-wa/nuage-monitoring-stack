@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from 'react'
-import type { AuthUser, BotInfo, Channel, ChatMessage } from '../types/chat'
+import type { AuthUser, BotInfo, Channel, ChannelNotificationMode, ChatMessage } from '../types/chat'
 import type { AppError } from '../types/i18n'
 
 export type AuthState = 'loading' | 'unauthenticated' | 'authenticated'
@@ -46,6 +46,7 @@ export interface ChatActions {
 	loadOlder: (channelId: string) => Promise<void>
 	loadThread: (channelId: string, threadTs: string) => Promise<void>
 	postMessage: (channelId: string, text: string, threadTs?: string) => Promise<PostResult>
+	updateChannelNotificationMode: (channelId: string, mode: ChannelNotificationMode) => Promise<PostResult>
 	// 画面に表示中のチャンネルを登録する。表示中は未読を数えず、既読にする。
 	enterChannel: (channelId: string) => () => void
 }
@@ -120,4 +121,8 @@ export function channelTitle(channel: Channel | undefined, bots: BotInfo[]): str
 		return targetBot ? botDisplayName(targetBot) : channel.name
 	}
 	return `# ${channel.name}`
+}
+
+export function channelNotificationMode(channel: Channel | undefined): ChannelNotificationMode {
+	return channel?.notification_mode || 'normal'
 }

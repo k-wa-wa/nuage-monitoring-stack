@@ -6,6 +6,7 @@ import { commonMessages, navMessages, uiMessages } from '../i18n/messages'
 import { formatMessageTime } from '../utils/date'
 import type { BotInfo, Channel, SearchResult } from '../types/chat'
 import type { AppError } from '../types/i18n'
+import { ChannelNotificationIcon } from './ChannelDetailsModal'
 
 const messages = defineMessages({
 	searchPlaceholder: {
@@ -154,6 +155,7 @@ export default function ChannelNav({
 						) : (
 							publicChannels.map((ch) => {
 								const path = channelLinkFor(ch.id)
+								const mode = ch.notification_mode || 'normal'
 								return (
 									<ListItem
 										key={ch.id}
@@ -164,10 +166,17 @@ export default function ChannelNav({
 										start={<Hash size={16} />}
 										title={ch.name}
 										end={
-											<Badge
-												count={ch.unread_count}
-												label={intl.formatMessage(uiMessages.badgeCount, { count: ch.unread_count })}
-											/>
+											<span className="channel-nav-end">
+												{mode !== 'normal' && (
+													<span className="channel-nav-notif-icon" data-mode={mode}>
+														<ChannelNotificationIcon mode={mode} size={14} />
+													</span>
+												)}
+												<Badge
+													count={ch.unread_count}
+													label={intl.formatMessage(uiMessages.badgeCount, { count: ch.unread_count })}
+												/>
+											</span>
 										}
 									/>
 								)
@@ -186,6 +195,7 @@ export default function ChannelNav({
 									const path = channelLinkFor(ch.id)
 									const dmBot = ch.dm_bot_user_id ? botsByUserId.get(ch.dm_bot_user_id) : undefined
 									const online = Boolean(dmBot?.online)
+									const mode = ch.notification_mode || 'normal'
 									return (
 										<ListItem
 											key={ch.id}
@@ -206,10 +216,17 @@ export default function ChannelNav({
 													: undefined
 											}
 											end={
-												<Badge
-													count={ch.unread_count}
-													label={intl.formatMessage(uiMessages.badgeCount, { count: ch.unread_count })}
-												/>
+												<span className="channel-nav-end">
+													{mode !== 'normal' && (
+														<span className="channel-nav-notif-icon" data-mode={mode}>
+															<ChannelNotificationIcon mode={mode} size={14} />
+														</span>
+													)}
+													<Badge
+														count={ch.unread_count}
+														label={intl.formatMessage(uiMessages.badgeCount, { count: ch.unread_count })}
+													/>
+												</span>
 											}
 										/>
 									)

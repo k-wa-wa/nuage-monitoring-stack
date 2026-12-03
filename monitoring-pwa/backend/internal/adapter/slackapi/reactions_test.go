@@ -69,7 +69,7 @@ func TestSlackReactions(t *testing.T) {
 	reply := postHumanMessage(t, e, cookie, domain.ChannelGeneral, "スレッドの質問", root)
 	sse, cancel := hub.SubscribeBrowser("U01ALICE")
 	defer cancel()
-	pushes := len(sender.payloads)
+	pushes := len(sender.channelPushes)
 
 	call := func(method, tokenName string, body interface{}) map[string]interface{} {
 		t.Helper()
@@ -204,7 +204,7 @@ func TestSlackReactions(t *testing.T) {
 	}
 
 	// リアクションでは Web Push を送らない。
-	if len(sender.payloads) != pushes || len(sender.userPayloads) != 0 {
-		t.Fatalf("reactions must not send Web Push: %+v %+v", sender.payloads, sender.userPayloads)
+	if len(sender.channelPushes) != pushes || len(sender.broadcasts) != 0 || len(sender.userPayloads) != 0 {
+		t.Fatalf("reactions must not send Web Push: channel=%+v broadcasts=%+v user=%+v", sender.channelPushes, sender.broadcasts, sender.userPayloads)
 	}
 }

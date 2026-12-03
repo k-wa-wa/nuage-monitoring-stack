@@ -37,6 +37,7 @@ type PushNotification struct {
 	DirectOpen bool
 	Level      string
 	Tag        string
+	Silent     bool
 }
 
 // ThreadURL は Push 通知から開くスレッドの URL (画面側でタブの中のパスへ移す)。

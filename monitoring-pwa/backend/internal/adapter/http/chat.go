@@ -146,6 +146,44 @@ func (h *ChatHandler) MarkRead(c echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
+// GetChannelNotification は指定チャンネルにおけるログインユーザーのプッシュ通知設定を返す。
+func (h *ChatHandler) GetChannelNotification(c echo.Context) error {
+	user := GetUser(c)
+	channelID := c.Param("id")
+	mode, err := h.chatUC.GetChannelNotificationMode(user.ID, channelID)
+	if err != nil {
+		return mapChannelError(err, "failed to get channel notification setting")
+	}
+	return c.JSON(http.StatusOK, map[string]string{
+		"channel_id": channelID,
+		"mode":       string(mode),
+	})
+}
+
+// UpdateChannelNotification は指定チャンネルにおけるログインユーザーのプッシュ通知設定を更新する。
+func (h *ChatHandler) UpdateChannelNotification(c echo.Context) error {
+	user := GetUser(c)
+	channelID := c.Param("id")
+	var req struct {
+		Mode string `json:"mode"`
+	}
+	if err := c.Bind(&req); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid notification setting payload")
+	}
+
+	resolvedID, mode, err := h.chatUC.SetChannelNotificationMode(user.ID, channelID, req.Mode)
+	if err != nil {
+		if errors.Is(err, usecase.ErrInvalidInput) {
+			return echo.NewHTTPError(http.StatusBadRequest, "mode must be normal, silent, or off")
+		}
+		return mapChannelError(err, "failed to update channel notification setting")
+	}
+	return c.JSON(http.StatusOK, map[string]string{
+		"channel_id": resolvedID,
+		"mode":       string(mode),
+	})
+}
+
 // Search はキーワード検索を実行する。
 func (h *ChatHandler) Search(c echo.Context) error {
 	user := GetUser(c)

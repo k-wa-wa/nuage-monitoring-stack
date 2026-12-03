@@ -1,4 +1,4 @@
-import type { ChatMessage, SearchResult } from '../types/chat'
+import type { ChannelNotificationMode, ChatMessage, SearchResult } from '../types/chat'
 import { API_BASE, ApiError, apiFetch, type UnauthorizedHandler } from './client'
 
 export interface ChannelMessagesResponse {
@@ -96,6 +96,26 @@ export async function searchMessages(query: string, signal?: AbortSignal): Promi
 	if (!res) return []
 	if (!res.ok) throw new ApiError(res.status)
 	return (await res.json()) as SearchResult[]
+}
+
+/** チャンネルの通知設定を更新する。 */
+export async function updateChannelNotification(
+	channelId: string,
+	mode: ChannelNotificationMode,
+	onUnauthorized?: UnauthorizedHandler
+): Promise<{ channel_id: string; mode: ChannelNotificationMode } | null> {
+	const res = await apiFetch(
+		`/api/channels/${encodeURIComponent(channelId)}/notification`,
+		{
+			method: 'PUT',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ mode })
+		},
+		onUnauthorized
+	)
+	if (!res) return null
+	if (!res.ok) throw new ApiError(res.status)
+	return (await res.json()) as { channel_id: string; mode: ChannelNotificationMode }
 }
 
 /** リアルタイムイベントを受信する SSE 接続を作成する。 */

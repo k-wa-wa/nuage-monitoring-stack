@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import { clientsClaim } from 'workbox-core'
 import { precacheAndRoute } from 'workbox-precaching'
+import { buildNotificationFromPushData, type PushPayloadData } from './utils/pushPayload'
 
 declare let self: ServiceWorkerGlobalScope
 
@@ -19,20 +20,8 @@ self.addEventListener('push', (event) => {
 	}
 
 	try {
-		const data = event.data.json()
-		const title = data.title || 'Nuage Notify'
-		const options: NotificationOptions & { renotify?: boolean } = {
-			body: data.body || '',
-			icon: '/icons/icon-192.png',
-			badge: '/icons/icon-192.png',
-			data: {
-				url: data.url || '/',
-				target_url: data.target_url || '',
-				direct_open: Boolean(data.direct_open)
-			},
-			tag: data.tag || 'monitoring-alert',
-			renotify: true
-		}
+		const data = event.data.json() as PushPayloadData
+		const { title, options } = buildNotificationFromPushData(data)
 
 		event.waitUntil(
 			self.registration.showNotification(title, options)

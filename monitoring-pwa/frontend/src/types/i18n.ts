@@ -16,6 +16,7 @@ export type AppErrorCode =
 	| 'chat.thread_load_failed'
 	| 'chat.send_http_error'
 	| 'chat.send_network_error'
+	| 'chat.channel_notification_save_failed'
 	| 'alerts.load_failed'
 	| 'notifications.load_failed'
 	| 'search.failed'

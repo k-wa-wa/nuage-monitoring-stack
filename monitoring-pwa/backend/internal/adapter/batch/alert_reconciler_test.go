@@ -28,8 +28,9 @@ func (s *stubAlertLister) ListAlerts(context.Context) ([]domain.ActiveAlert, err
 
 type noopPush struct{}
 
-func (noopPush) Broadcast(context.Context, domain.PushNotification)               {}
-func (noopPush) BroadcastToUser(context.Context, string, domain.PushNotification) {}
+func (noopPush) Broadcast(context.Context, domain.PushNotification)                     {}
+func (noopPush) BroadcastToUser(context.Context, string, domain.PushNotification)       {}
+func (noopPush) BroadcastToChannel(context.Context, domain.Channel, domain.PushNotification) {}
 
 func newTestAlertUC(t *testing.T) (*usecase.AlertUsecase, *postgres.DB) {
 	t.Helper()

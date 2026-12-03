@@ -101,7 +101,7 @@ func main() {
 
 	hub := realtime.NewHub()
 	amClient := alertmanager.NewClient(cfg.AlertmanagerURL)
-	sender := webpush.NewSender(cfg.VAPIDPublicKey, cfg.VAPIDPrivateKey, cfg.VAPIDSubject, db)
+	sender := webpush.NewSender(cfg.VAPIDPublicKey, cfg.VAPIDPrivateKey, cfg.VAPIDSubject, db, db)
 	verifier := spiffe.NewVerifier(cfg.SPIFFEJWKSURL, cfg.SPIFFEJWTAudience)
 	e, alertUC := buildApp(cfg, users, bots, verifier, db, hub, sender)
 	reconciler := batch.NewAlertReconciler(alertUC, amClient, alertReconcileInterval)
@@ -245,7 +245,7 @@ func buildApp(
 	sender usecase.PushSender,
 ) (*echo.Echo, *usecase.AlertUsecase) {
 	authUC := usecase.NewAuthUsecase([]byte(cfg.CookieSigningKey), users)
-	chatUC := usecase.NewChatUsecase(db, db, hub, hub, sender, bots...)
+	chatUC := usecase.NewChatUsecase(db, db, db, hub, hub, sender, bots...)
 	alertUC := usecase.NewAlertUsecase(db, db, hub, sender, realtime.NewLocalLocker())
 	notifyUC := usecase.NewNotificationUsecase(db, db, hub, sender)
 	subUC := usecase.NewSubscriptionUsecase(cfg.VAPIDPublicKey, db, sender)

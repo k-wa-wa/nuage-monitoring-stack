@@ -19,13 +19,19 @@ import (
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/usecase"
 )
 
+type sentChannelPush struct {
+	channel domain.Channel
+	payload domain.PushNotification
+}
+
 type mockSender struct {
-	payloads     []domain.PushNotification
-	userPayloads map[string][]domain.PushNotification
+	broadcasts    []domain.PushNotification
+	userPayloads  map[string][]domain.PushNotification
+	channelPushes []sentChannelPush
 }
 
 func (m *mockSender) Broadcast(_ context.Context, n domain.PushNotification) {
-	m.payloads = append(m.payloads, n)
+	m.broadcasts = append(m.broadcasts, n)
 }
 
 func (m *mockSender) BroadcastToUser(_ context.Context, userID string, n domain.PushNotification) {
@@ -33,6 +39,10 @@ func (m *mockSender) BroadcastToUser(_ context.Context, userID string, n domain.
 		m.userPayloads = make(map[string][]domain.PushNotification)
 	}
 	m.userPayloads[userID] = append(m.userPayloads[userID], n)
+}
+
+func (m *mockSender) BroadcastToChannel(_ context.Context, ch domain.Channel, n domain.PushNotification) {
+	m.channelPushes = append(m.channelPushes, sentChannelPush{channel: ch, payload: n})
 }
 
 func setupTestDB(t *testing.T) *postgres.DB {
@@ -104,9 +114,16 @@ func TestWebhookHandlers(t *testing.T) {
 		if len(msgs) != 1 || msgs[0].AlertStatus != "firing" {
 			t.Fatalf("expected one firing thread, got %+v", msgs)
 		}
-		if len(sender.payloads) != 1 || sender.payloads[0].URL != domain.ThreadURL(domain.ChannelAlertmanager, msgs[0].TS) ||
-			sender.payloads[0].TargetURL != "http://vm-grafana.nuage-monitoring-stack.svc/explore" {
-			t.Fatalf("unexpected push: %+v", sender.payloads)
+		if len(sender.broadcasts) != 0 {
+			t.Fatalf("expected no Broadcast calls, got %+v", sender.broadcasts)
+		}
+		if len(sender.channelPushes) != 1 ||
+			sender.channelPushes[0].channel.ID != domain.ChannelAlertmanager ||
+			sender.channelPushes[0].channel.IsIM ||
+			sender.channelPushes[0].channel.DMUserID != "" ||
+			sender.channelPushes[0].payload.URL != domain.ThreadURL(domain.ChannelAlertmanager, msgs[0].TS) ||
+			sender.channelPushes[0].payload.TargetURL != "http://vm-grafana.nuage-monitoring-stack.svc/explore" {
+			t.Fatalf("unexpected push: %+v", sender.channelPushes)
 		}
 
 		if rec := postJSON(t, h.AlertmanagerWebhook, "/webhook/alertmanager", alert("resolved")); rec.Code != http.StatusOK {
@@ -116,8 +133,8 @@ func TestWebhookHandlers(t *testing.T) {
 		if parent.AlertStatus != "resolved" || len(replies) != 1 {
 			t.Fatalf("expected resolved thread with one reply, got %+v / %+v", parent, replies)
 		}
-		if len(sender.payloads) != 1 {
-			t.Fatalf("resolved should not push, got %d", len(sender.payloads))
+		if len(sender.channelPushes) != 1 {
+			t.Fatalf("resolved should not push, got %d", len(sender.channelPushes))
 		}
 	})
 
@@ -164,20 +181,30 @@ func TestWebhookHandlers(t *testing.T) {
 		if len(keel) != 1 || !strings.Contains(keel[0].Text, "updated to v1.2.3") {
 			t.Fatalf("unexpected keel messages: %+v", keel)
 		}
-		if len(sender.payloads) != 4 {
-			t.Fatalf("expected 4 pushes, got %d", len(sender.payloads))
+		if len(sender.broadcasts) != 0 {
+			t.Fatalf("expected no Broadcast calls, got %+v", sender.broadcasts)
 		}
-		if p := sender.payloads[0]; p.URL != domain.ThreadURL(domain.ChannelArgoCD, argo[0].TS) || !p.DirectOpen ||
+		if len(sender.channelPushes) != 4 {
+			t.Fatalf("expected 4 pushes, got %d", len(sender.channelPushes))
+		}
+		expectedChannels := []string{domain.ChannelArgoCD, domain.ChannelGeneral, domain.ChannelGeneral, domain.ChannelKeel}
+		for i, wantID := range expectedChannels {
+			ch := sender.channelPushes[i].channel
+			if ch.ID != wantID || ch.IsIM || ch.DMUserID != "" {
+				t.Fatalf("push %d: unexpected channel %+v (want id=%s, public)", i, ch, wantID)
+			}
+		}
+		if p := sender.channelPushes[0].payload; p.URL != domain.ThreadURL(domain.ChannelArgoCD, argo[0].TS) || !p.DirectOpen ||
 			p.Title != "Argo CD (#argocd)" || p.Body != "nuage-app synced (詳細)" {
 			t.Fatalf("unexpected channel webhook push: %+v", p)
 		}
-		if p := sender.payloads[1]; p.Title != "Nuage Notify (#general)" || p.Body != "Deploy done" {
+		if p := sender.channelPushes[1].payload; p.Title != "Nuage Notify (#general)" || p.Body != "Deploy done" {
 			t.Fatalf("unexpected blocks-only push: %+v", p)
 		}
-		if p := sender.payloads[2]; p.Title != "Legacy Notice" || p.Body != "still works" {
+		if p := sender.channelPushes[2].payload; p.Title != "Legacy Notice" || p.Body != "still works" {
 			t.Fatalf("unexpected deprecated push: %+v", p)
 		}
-		if p := sender.payloads[3]; p.URL != domain.ThreadURL(domain.ChannelKeel, keel[0].TS) || p.DirectOpen ||
+		if p := sender.channelPushes[3].payload; p.URL != domain.ThreadURL(domain.ChannelKeel, keel[0].TS) || p.DirectOpen ||
 			p.Title != "[Keel] monitoring-pwa 更新通知" || p.Body != "updated to v1.2.3" {
 			t.Fatalf("unexpected keel push: %+v", p)
 		}

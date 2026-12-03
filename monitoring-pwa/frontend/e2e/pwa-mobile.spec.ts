@@ -522,4 +522,106 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		await page.getByRole('button', { name: '送信' }).filter({ visible: true }).click()
 		await expect(page.getByText('@echo-bot')).toBeVisible()
 	})
+
+	test('iPhone 幅でチャンネル名→詳細→通知から3段階設定を切り替え、再読み込み後も保持される', async ({
+		page,
+		request
+	}) => {
+		await request.post('/__test/reset-notifications')
+		await login(page)
+
+		// 1. #keel を開いて、チャンネル名からチャンネル詳細を開き、「通知」から無音にする
+		await channelItem(page, 'keel').click()
+		await settle(page)
+		await page.getByRole('button', { name: '# keel の詳細を開く' }).filter({ visible: true }).click()
+		const dialog = page.getByRole('dialog')
+		await expect(dialog).toBeVisible()
+		await expect(dialog).toContainText('# keel')
+		await dialog.getByText('通知', { exact: true }).click()
+		await expect(dialog).toContainText('# keel の通知')
+		await expect(dialog).toContainText('現在: 通常')
+
+		// モバイル幅でもシートが画面からはみ出さない
+		const box = (await dialog.boundingBox())!
+		expect(box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+
+		await dialog.getByRole('radio', { name: /無音/ }).click()
+		await expect(dialog).toContainText('現在: 無音')
+		await dialog.getByRole('button', { name: '閉じる' }).click()
+		await expect(dialog).toHaveCount(0)
+
+		// 2. #argocd を開いてキーボード操作（矢印キー）でオフに設定する
+		await backButton(page).click()
+		await settle(page)
+		await expect(channelItem(page, 'keel').locator('.channel-nav-notif-icon[data-mode="silent"]')).toBeVisible()
+
+		await channelItem(page, 'argocd').click()
+		await settle(page)
+		await page.getByRole('button', { name: '# argocd の詳細を開く' }).filter({ visible: true }).click()
+		await expect(dialog).toBeVisible()
+		await dialog.getByText('通知', { exact: true }).click()
+		const normalRadio = dialog.getByRole('radio', { name: /通常/ })
+		await normalRadio.focus()
+		await page.keyboard.press('ArrowDown')
+		await expect(dialog).toContainText('現在: 無音')
+		await expect(dialog.getByRole('radio', { name: /無音/ })).toBeFocused()
+		await page.keyboard.press('ArrowDown')
+		await expect(dialog).toContainText('現在: オフ')
+		await dialog.getByRole('button', { name: '閉じる' }).click()
+		await backButton(page).click()
+		await settle(page)
+
+		// 3. 再読み込み後も #alertmanager=通常, #keel=無音, #argocd=オフ が復元される
+		await page.reload()
+		await expect(page.locator('.nui-tabbar')).toBeVisible()
+		await expect(channelItem(page, 'keel').locator('.channel-nav-notif-icon[data-mode="silent"]')).toBeVisible()
+		await expect(channelItem(page, 'argocd').locator('.channel-nav-notif-icon[data-mode="off"]')).toBeVisible()
+		await expect(channelItem(page, 'alertmanager').locator('.channel-nav-notif-icon')).toHaveCount(0)
+
+		await channelItem(page, 'keel').click()
+		await settle(page)
+		await expect(
+			page.getByRole('button', { name: '# keel の通知設定（現在: 無音）' }).filter({ visible: true })
+		).toBeVisible()
+	})
+
+	test('デスクトップ幅では会話上部の通知アイコンから直接通知設定を開いて切り替えできる', async ({
+		page,
+		request
+	}) => {
+		await request.post('/__test/reset-notifications')
+		await login(page)
+		await page.setViewportSize({ width: 1280, height: 800 })
+		await page.goto('/tabs/home/channels/C03KEEL')
+
+		const notifBtn = page.getByRole('button', { name: '# keel の通知設定（現在: 通常）' }).filter({ visible: true })
+		await expect(notifBtn).toBeVisible()
+		await notifBtn.click()
+
+		const dialog = page.getByRole('dialog')
+		await expect(dialog).toBeVisible()
+		await expect(dialog).toContainText('# keel の通知')
+		await dialog.getByRole('radio', { name: /無音/ }).click()
+		await expect(dialog).toContainText('現在: 無音')
+		await dialog.getByRole('button', { name: '閉じる' }).click()
+
+		await expect(
+			page.getByRole('button', { name: '# keel の通知設定（現在: 無音）' }).filter({ visible: true })
+		).toBeVisible()
+		await page.evaluate(() => localStorage.setItem('nuage-notify:preferences', JSON.stringify({ version: 1, data: { locale: 'en' } })))
+		await page.reload()
+		await page.getByRole('button', { name: 'Notification settings for # keel (currently Silent)' }).click()
+		await expect(dialog).toContainText('Current: Silent')
+		await page.route('**/api/channels/C03KEEL/notification', route => route.fulfill({ status: 503 }), { times: 1 })
+		await dialog.getByRole('radio', { name: /Off/ }).click()
+		await expect(page.getByText('Failed to save channel notification settings (HTTP 503).')).toBeVisible()
+		await expect(dialog.getByRole('radio', { name: /Silent/ })).toBeChecked()
+
+		await dialog.getByRole('radio', { name: /Normal/ }).click()
+		await expect(dialog).toContainText('Current: Normal')
+		await page.keyboard.press('Escape')
+		await expect(dialog).toHaveCount(0)
+		await page.reload()
+		await expect(page.getByRole('button', { name: 'Notification settings for # keel (currently Normal)' })).toBeVisible()
+	})
 })

@@ -14,27 +14,43 @@ import (
 	"github.com/k-wa-wa/nuage-monitoring-stack/monitoring-pwa/backend/internal/usecase"
 )
 
+type recordedChannelPush struct {
+	channel domain.Channel
+	payload domain.PushNotification
+}
+
 type recordingSender struct {
-	mu       sync.Mutex
-	payloads []domain.PushNotification
+	mu            sync.Mutex
+	broadcasts    []domain.PushNotification
+	userPayloads  map[string][]domain.PushNotification
+	channelPushes []recordedChannelPush
 }
 
 func (r *recordingSender) Broadcast(_ context.Context, n domain.PushNotification) {
 	r.mu.Lock()
-	r.payloads = append(r.payloads, n)
+	r.broadcasts = append(r.broadcasts, n)
 	r.mu.Unlock()
 }
 
-func (r *recordingSender) BroadcastToUser(_ context.Context, _ string, n domain.PushNotification) {
+func (r *recordingSender) BroadcastToUser(_ context.Context, userID string, n domain.PushNotification) {
 	r.mu.Lock()
-	r.payloads = append(r.payloads, n)
+	if r.userPayloads == nil {
+		r.userPayloads = make(map[string][]domain.PushNotification)
+	}
+	r.userPayloads[userID] = append(r.userPayloads[userID], n)
+	r.mu.Unlock()
+}
+
+func (r *recordingSender) BroadcastToChannel(_ context.Context, ch domain.Channel, n domain.PushNotification) {
+	r.mu.Lock()
+	r.channelPushes = append(r.channelPushes, recordedChannelPush{channel: ch, payload: n})
 	r.mu.Unlock()
 }
 
 func (r *recordingSender) count() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return len(r.payloads)
+	return len(r.channelPushes)
 }
 
 type fakeLister struct {
@@ -98,8 +114,12 @@ func TestAlertLifecycle(t *testing.T) {
 		t.Fatalf("expected one firing thread, got %+v", rs)
 	}
 	thread := rs[0].TS
-	if sender.count() != 1 || sender.payloads[0].URL != domain.ThreadURL(domain.ChannelAlertmanager, thread) {
-		t.Fatalf("push should point to the thread, got %+v", sender.payloads)
+	if sender.count() != 1 || len(sender.broadcasts) != 0 ||
+		sender.channelPushes[0].channel.ID != domain.ChannelAlertmanager ||
+		sender.channelPushes[0].channel.IsIM ||
+		sender.channelPushes[0].channel.DMUserID != "" ||
+		sender.channelPushes[0].payload.URL != domain.ThreadURL(domain.ChannelAlertmanager, thread) {
+		t.Fatalf("push should point to the thread on #alertmanager, got %+v", sender.channelPushes)
 	}
 
 	// 再通知 (repeat_interval): 同じスレッドのまま、返信は増やさない
@@ -108,6 +128,10 @@ func TestAlertLifecycle(t *testing.T) {
 	}
 	if rs := roots(t, db); len(rs) != 1 || rs[0].ReplyCount != 0 {
 		t.Fatalf("repeat firing should keep one thread without replies, got %+v", rs)
+	}
+	if sender.count() != 2 || sender.channelPushes[1].channel.ID != domain.ChannelAlertmanager ||
+		sender.channelPushes[1].channel.IsIM || sender.channelPushes[1].channel.DMUserID != "" {
+		t.Fatalf("repeat firing should push to #alertmanager, got %+v", sender.channelPushes)
 	}
 
 	// 解決: 返信が付き、親が解決済みになる。Push は送らない
@@ -141,9 +165,12 @@ func TestAlertLifecycle(t *testing.T) {
 	if len(rs) != 2 || rs[1].TS == thread || rs[1].AlertStatus != "firing" {
 		t.Fatalf("second occurrence should open a new thread, got %+v", rs)
 	}
-	last := sender.payloads[len(sender.payloads)-1]
-	if last.URL != domain.ThreadURL(domain.ChannelAlertmanager, rs[1].TS) {
-		t.Fatalf("push for second occurrence should point to its own thread, got %s", last.URL)
+	last := sender.channelPushes[len(sender.channelPushes)-1]
+	if last.channel.ID != domain.ChannelAlertmanager || last.channel.IsIM || last.channel.DMUserID != "" {
+		t.Fatalf("unexpected channel for second occurrence: %+v", last.channel)
+	}
+	if last.payload.URL != domain.ThreadURL(domain.ChannelAlertmanager, rs[1].TS) {
+		t.Fatalf("push for second occurrence should point to its own thread, got %s", last.payload.URL)
 	}
 }
 
@@ -184,8 +211,9 @@ func TestReconcile(t *testing.T) {
 		if len(rs) != 1 || rs[0].AlertStatus != "firing" || !strings.Contains(rs[0].Text, "取りこぼした") {
 			t.Fatalf("expected one missed thread, got %+v", rs)
 		}
-		if sender.count() != 1 {
-			t.Fatalf("expected one push, got %d", sender.count())
+		if sender.count() != 1 || sender.channelPushes[0].channel.ID != domain.ChannelAlertmanager ||
+			sender.channelPushes[0].channel.IsIM || sender.channelPushes[0].channel.DMUserID != "" {
+			t.Fatalf("expected one push on #alertmanager, got %+v", sender.channelPushes)
 		}
 		// もう一度突き合わせても増えない
 		if err := svc.Reconcile(ctx, lister); err != nil {
@@ -254,11 +282,15 @@ func TestPostNotification(t *testing.T) {
 	if msg.ChannelID != domain.ChannelArgoCD || msg.Username != "Argo CD" || msg.SourceKind != "notification" || msg.URL != "https://argocd.example/app" {
 		t.Fatalf("unexpected message: %+v", msg)
 	}
-	if sender.count() != 1 || sender.payloads[0].URL != domain.ThreadURL(domain.ChannelArgoCD, msg.TS) ||
-		sender.payloads[0].TargetURL != "https://argocd.example/app" ||
-		sender.payloads[0].Title != "Argo CD (#argocd)" ||
-		sender.payloads[0].Body != "Sync succeeded\nmonitoring-pwa" {
-		t.Fatalf("unexpected push: %+v", sender.payloads)
+	if sender.count() != 1 || len(sender.broadcasts) != 0 ||
+		sender.channelPushes[0].channel.ID != domain.ChannelArgoCD ||
+		sender.channelPushes[0].channel.IsIM ||
+		sender.channelPushes[0].channel.DMUserID != "" ||
+		sender.channelPushes[0].payload.URL != domain.ThreadURL(domain.ChannelArgoCD, msg.TS) ||
+		sender.channelPushes[0].payload.TargetURL != "https://argocd.example/app" ||
+		sender.channelPushes[0].payload.Title != "Argo CD (#argocd)" ||
+		sender.channelPushes[0].payload.Body != "Sync succeeded\nmonitoring-pwa" {
+		t.Fatalf("unexpected push: %+v", sender.channelPushes)
 	}
 
 	notifs, err := notifyUC.List("", 10)
