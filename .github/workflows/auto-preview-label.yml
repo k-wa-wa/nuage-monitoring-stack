@@ -21,24 +21,19 @@ jobs:
           script: |
             const trustedUsers = ['k-wa-wa', 'bot-wa-wa'];
             const renovateAllowedActors = [...trustedUsers, 'renovate[bot]'];
-            const prAuthor = context.payload.pull_request.user.login;
+            const payloadPr = context.payload.pull_request;
+            const prAuthor = payloadPr.user.login;
             const eventActor = context.actor;
 
             const { owner, repo } = context.repo;
-            const issue_number = context.payload.pull_request.number;
-
-            const { data: pr } = await github.rest.pulls.get({
-              owner,
-              repo,
-              pull_number: issue_number,
-            });
+            const issue_number = payloadPr.number;
 
             const isTrustedUserPr = trustedUsers.includes(prAuthor) && trustedUsers.includes(eventActor);
             // fork ではない同一リポジトリ内ブランチからの renovate[bot] PR のみ許可し、外部ユーザーによる reopened 等は除外する
             const isSameRepo = Boolean(
-              pr.head.repo &&
-              pr.head.repo.full_name === `${owner}/${repo}` &&
-              !pr.head.repo.fork
+              payloadPr.head.repo &&
+              payloadPr.head.repo.full_name === `${owner}/${repo}` &&
+              !payloadPr.head.repo.fork
             );
             const isTrustedRenovatePr =
               isSameRepo &&
@@ -46,8 +41,14 @@ jobs:
               renovateAllowedActors.includes(eventActor);
 
             if (isTrustedUserPr || isTrustedRenovatePr) {
-              if (pr.head.sha !== context.payload.pull_request.head.sha) {
-                console.log(`Skipping preview label addition: PR head has moved from ${context.payload.pull_request.head.sha} to ${pr.head.sha}.`);
+              const { data: pr } = await github.rest.pulls.get({
+                owner,
+                repo,
+                pull_number: issue_number,
+              });
+
+              if (pr.head.sha !== payloadPr.head.sha) {
+                console.log(`Skipping preview label addition: PR head has moved from ${payloadPr.head.sha} to ${pr.head.sha}.`);
                 return;
               }
 
