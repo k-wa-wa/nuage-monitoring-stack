@@ -1,0 +1,31 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>k-wa-wa/nuage-workspace"
+  ],
+  "ignorePaths": [
+    "**/charts/**"
+  ],
+  "addLabels": [
+    "preview"
+  ],
+  "kubernetes": {
+    "managerFilePatterns": [
+      "/^k8s\\/.+\\.ya?ml$/"
+    ]
+  },
+  "packageRules": [
+    {
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "postgres"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    }
+  ]
+}

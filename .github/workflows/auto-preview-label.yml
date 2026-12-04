@@ -1,7 +1,7 @@
 name: Auto Preview Label
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -13,6 +13,8 @@ concurrency:
 
 jobs:
   manage-preview-label:
+    # 外部フォークからの PR は GITHUB_TOKEN に書き込み権限が付かず label 操作不可のためスキップする
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Manage preview label based on actor trust
@@ -20,24 +22,35 @@ jobs:
         with:
           script: |
             const trustedUsers = ['k-wa-wa', 'bot-wa-wa'];
-            const prAuthor = context.payload.pull_request.user.login;
+            const renovateAllowedActors = [...trustedUsers, 'renovate[bot]'];
+            const payloadPr = context.payload.pull_request;
+            const prAuthor = payloadPr.user.login;
             const eventActor = context.actor;
 
-            const isAuthorTrusted = trustedUsers.includes(prAuthor);
-            const isActorTrusted = trustedUsers.includes(eventActor);
-
             const { owner, repo } = context.repo;
-            const issue_number = context.payload.pull_request.number;
+            const issue_number = payloadPr.number;
 
-            if (isAuthorTrusted && isActorTrusted) {
+            const isTrustedUserPr = trustedUsers.includes(prAuthor) && trustedUsers.includes(eventActor);
+            // fork ではない同一リポジトリ内ブランチからの renovate[bot] PR のみ許可し、外部ユーザーによる reopened 等は除外する
+            const isSameRepo = Boolean(
+              payloadPr.head.repo &&
+              payloadPr.head.repo.full_name === `${owner}/${repo}` &&
+              !payloadPr.head.repo.fork
+            );
+            const isTrustedRenovatePr =
+              isSameRepo &&
+              prAuthor === 'renovate[bot]' &&
+              renovateAllowedActors.includes(eventActor);
+
+            if (isTrustedUserPr || isTrustedRenovatePr) {
               const { data: pr } = await github.rest.pulls.get({
                 owner,
                 repo,
                 pull_number: issue_number,
               });
 
-              if (pr.head.sha !== context.payload.pull_request.head.sha) {
-                console.log(`Skipping preview label addition: PR head has moved from ${context.payload.pull_request.head.sha} to ${pr.head.sha}.`);
+              if (pr.head.sha !== payloadPr.head.sha) {
+                console.log(`Skipping preview label addition: PR head has moved from ${payloadPr.head.sha} to ${pr.head.sha}.`);
                 return;
               }
 
