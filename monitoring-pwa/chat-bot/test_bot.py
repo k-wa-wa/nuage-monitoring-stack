@@ -1,3 +1,5 @@
+import io
+import json
 import os
 import tempfile
 import threading
@@ -275,3 +277,98 @@ class TokenTest(unittest.TestCase):
     def test_accepts_token_from_environment(self):
         with patch.dict(os.environ, {"SLACK_BOT_TOKEN": "test-value"}, clear=True):
             self.assertEqual(token_loader("SLACK_BOT_TOKEN")(), "test-value")
+
+
+class LlmAuthTest(unittest.TestCase):
+    @staticmethod
+    def _mock_completion_response(content="ok"):
+        body = json.dumps({"choices": [{"message": {"role": "assistant", "content": content}}]}).encode()
+        resp = MagicMock()
+        resp.__enter__.return_value = io.BytesIO(body)
+        resp.__exit__.return_value = False
+        return resp
+
+    def test_reloads_jwt_from_file_on_each_complete_call(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            jwt_path = Path(tmp) / "litellm.jwt"
+            jwt_path.write_text("header1.payload1.sig1\n")
+            with patch.dict(os.environ, {"LLM_API_KEY_FILE": str(jwt_path), "LLM_API_KEY": "unused"}, clear=True):
+                model = ChatModel()
+                with patch("llm.urlopen", side_effect=[
+                    self._mock_completion_response("1"),
+                    self._mock_completion_response("2"),
+                ]) as mock_urlopen:
+                    self.assertEqual(model.complete([{"role": "user", "content": "hi"}])["content"], "1")
+                    self.assertEqual(
+                        mock_urlopen.call_args.args[0].get_header("Authorization"),
+                        "Bearer header1.payload1.sig1",
+                    )
+
+                    jwt_path.write_text("header2.payload2.sig2\n")
+                    self.assertEqual(model.complete([{"role": "user", "content": "hi2"}])["content"], "2")
+                    self.assertEqual(
+                        mock_urlopen.call_args.args[0].get_header("Authorization"),
+                        "Bearer header2.payload2.sig2",
+                    )
+
+    def test_retries_and_recovers_when_jwt_file_is_temporarily_empty_missing_or_invalid(self):
+        for initial in (None, "", "   \n", "not-a-jwt", "header.payload", "a..c", "a.b.c.d"):
+            with self.subTest(initial=initial), tempfile.TemporaryDirectory() as tmp:
+                jwt_path = Path(tmp) / "litellm.jwt"
+                if initial is not None:
+                    jwt_path.write_text(initial)
+                attempts = []
+
+                def on_sleep(delay):
+                    attempts.append(delay)
+                    if len(attempts) == 2:
+                        jwt_path.write_text("header.payload.sig")
+
+                with patch.dict(os.environ, {"LLM_API_KEY_FILE": str(jwt_path)}, clear=True):
+                    model = ChatModel()
+                    with patch("llm.time.sleep", side_effect=on_sleep), \
+                         patch("llm.urlopen", return_value=self._mock_completion_response("ok")) as mock_urlopen:
+                        result = model.complete([{"role": "user", "content": "hi"}])
+                        self.assertEqual(result["content"], "ok")
+                        self.assertEqual(len(attempts), 2)
+                        self.assertEqual(
+                            mock_urlopen.call_args.args[0].get_header("Authorization"),
+                            "Bearer header.payload.sig",
+                        )
+
+    def test_raises_when_jwt_file_remains_invalid_or_missing(self):
+        for initial, exc_type in (
+            (None, FileNotFoundError),
+            ("", ValueError),
+            ("not-a-jwt", ValueError),
+            ("header.payload", ValueError),
+            ("a..c", ValueError),
+            ("a.b.c.d", ValueError),
+            ("a.b c", ValueError),
+        ):
+            with self.subTest(initial=initial), tempfile.TemporaryDirectory() as tmp:
+                jwt_path = Path(tmp) / "litellm.jwt"
+                if initial is not None:
+                    jwt_path.write_text(initial)
+                with patch.dict(os.environ, {"LLM_API_KEY_FILE": str(jwt_path), "LLM_API_KEY": "fallback-unused"}, clear=True):
+                    model = ChatModel()
+                    with patch("llm.time.sleep") as mock_sleep, \
+                         patch("llm.urlopen") as mock_urlopen:
+                        with self.assertRaises(exc_type):
+                            model.complete([{"role": "user", "content": "hi"}])
+                        self.assertEqual(mock_sleep.call_count, 4)
+                        mock_urlopen.assert_not_called()
+
+    def test_uses_env_api_key_or_dummy_when_file_unset(self):
+        for env, expected in (
+            ({"LLM_API_KEY": "static-key"}, "Bearer static-key"),
+            ({}, "Bearer dummy"),
+        ):
+            with self.subTest(env=env), patch.dict(os.environ, env, clear=True):
+                model = ChatModel()
+                with patch("llm.urlopen", return_value=self._mock_completion_response("ok")) as mock_urlopen:
+                    model.complete([{"role": "user", "content": "hi"}])
+                    self.assertEqual(
+                        mock_urlopen.call_args.args[0].get_header("Authorization"),
+                        expected,
+                    )
