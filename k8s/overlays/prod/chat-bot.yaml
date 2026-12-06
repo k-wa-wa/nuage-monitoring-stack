@@ -60,6 +60,10 @@ spec:
                 {
                   jwt_audience = "monitoring-pwa"
                   jwt_svid_file_name = "monitoring-pwa.jwt"
+                },
+                {
+                  jwt_audience = "litellm"
+                  jwt_svid_file_name = "litellm.jwt"
                 }
               ]
               health_checks {
@@ -104,6 +108,8 @@ spec:
               value: "/var/run/spiffe-jwt/monitoring-pwa.jwt"
             - name: SLACK_APP_TOKEN_FILE
               value: "/var/run/spiffe-jwt/monitoring-pwa.jwt"
+            - name: LLM_API_KEY_FILE
+              value: "/var/run/spiffe-jwt/litellm.jwt"
           volumeMounts:
             - name: spiffe-jwt
               mountPath: /var/run/spiffe-jwt
