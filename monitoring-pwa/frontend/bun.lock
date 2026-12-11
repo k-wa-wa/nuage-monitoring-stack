@@ -8,7 +8,7 @@
         "@fontsource/ibm-plex-mono": "^5.3.0",
         "@fontsource/ibm-plex-sans": "^5.3.0",
         "@fontsource/ibm-plex-sans-jp": "^5.3.1",
-        "@nuage/ui": "https://github.com/k-wa-wa/nuage-ui/releases/download/v0.1.1/nuage-ui-0.1.1.tgz",
+        "@nuage/ui": "https://github.com/k-wa-wa/nuage-ui/releases/download/v0.1.2/nuage-ui-0.1.2.tgz",
         "hast-util-sanitize": "^5.0.2",
         "lucide-react": "^1.81.0",
         "react": "^19.2.7",
@@ -333,7 +333,7 @@
 
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
 
-    "@nuage/ui": ["@nuage/ui@https://github.com/k-wa-wa/nuage-ui/releases/download/v0.1.1/nuage-ui-0.1.1.tgz", { "peerDependencies": { "lucide-react": "^1.81.0", "react": "^19.0.0", "react-dom": "^19.0.0", "react-router-dom": "^6.30.1" }, "optionalPeers": ["react-router-dom"] }, "sha512-T5G6bmbuYhwvoWLuWfi5/qHgLfYJPmz5VFvJJXHbMjtmsueFDp28SjzXiJTEMCFAG/0qdqnmi9UeiqVgndqJUA=="],
+    "@nuage/ui": ["@nuage/ui@https://github.com/k-wa-wa/nuage-ui/releases/download/v0.1.2/nuage-ui-0.1.2.tgz", { "peerDependencies": { "lucide-react": "^1.81.0", "react": "^19.0.0", "react-dom": "^19.0.0", "react-router-dom": "^6.30.1" }, "optionalPeers": ["react-router-dom"] }, "sha512-OHwAlQR/XShgehiXelnjT49YUfw2RYIyin8DdyFj+EfRspenJ87674x8eK61xwhCokHbtCij4rL5v3/FaJbRtg=="],
 
     "@oxc-project/types": ["@oxc-project/types@0.160.0", "", {}, "sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA=="],
 
