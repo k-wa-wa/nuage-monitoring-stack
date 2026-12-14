@@ -255,6 +255,24 @@ describe('FormatJS 翻訳検証 (i18n-verify)', () => {
 			expect(() =>
 				verifyTranslations({ catalogFiles: [tmpEnFile], supportedLocales: ['ja', 'en'] })
 			).toThrow(/Missing translation catalog for supported locale "ja"/)
+
+			// 11. キーの辞書順違反 (集合・構造は一致しているが並び順が崩れている)
+			const reverseObject = (obj: Record<string, string>) => {
+				const entries = Object.entries(obj)
+				const [first, second, ...rest] = entries
+				return Object.fromEntries([second, first, ...rest])
+			}
+			fs.writeFileSync(tmpJaFile, JSON.stringify(reverseObject(jaCatalog)), 'utf8')
+			fs.writeFileSync(tmpEnFile, JSON.stringify(enCatalog), 'utf8')
+			expect(() =>
+				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] })
+			).toThrow(/\[ja\.json\] Keys must be sorted in lexicographical order/)
+
+			fs.writeFileSync(tmpJaFile, JSON.stringify(jaCatalog), 'utf8')
+			fs.writeFileSync(tmpEnFile, JSON.stringify(reverseObject(enCatalog)), 'utf8')
+			expect(() =>
+				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] })
+			).toThrow(/\[en\.json\] Keys must be sorted in lexicographical order/)
 		} finally {
 			fs.rmSync(tmpDir, { recursive: true, force: true })
 		}

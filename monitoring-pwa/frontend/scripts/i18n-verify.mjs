@@ -55,6 +55,18 @@ function validateIcuMessages(label, catalog) {
 	}
 }
 
+function validateKeyOrder(label, catalog) {
+	const keys = Object.keys(catalog)
+	const sorted = [...keys].sort()
+	for (let i = 0; i < keys.length; i++) {
+		if (keys[i] !== sorted[i]) {
+			throw new Error(
+				`[${label}] Keys must be sorted in lexicographical order (found "${keys[i]}" before "${sorted[i]}")`
+			)
+		}
+	}
+}
+
 export function extractCodeMessageIds() {
 	const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nuage-i18n-'))
 	try {
@@ -145,6 +157,10 @@ export function verifyTranslations({
 	} catch (err) {
 		const detail = [err?.stdout, err?.stderr].filter(Boolean).join('\n').trim()
 		throw new Error(detail || (err instanceof Error ? err.message : String(err)))
+	}
+
+	for (const [file, catalog] of parsedCatalogs) {
+		validateKeyOrder(path.basename(file), catalog)
 	}
 
 	return { count: Object.keys(sourceCatalog).length, catalogs: catalogFiles.length }
