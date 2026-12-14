@@ -7,16 +7,13 @@ import { threadPath } from '../routes/paths'
 
 const messages = defineMessages({
 	title: {
-		id: 'notifications.title',
-		defaultMessage: '通知'
+		id: 'notifications.title'
 	},
 	loading: {
-		id: 'notifications.loading',
-		defaultMessage: '通知を読み込んでいる…'
+		id: 'notifications.loading'
 	},
 	empty: {
-		id: 'notifications.empty',
-		defaultMessage: '通知はまだない。'
+		id: 'notifications.empty'
 	}
 })
 

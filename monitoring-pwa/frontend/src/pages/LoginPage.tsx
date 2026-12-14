@@ -6,20 +6,16 @@ import { formatAppError } from '../i18n/errors'
 
 const messages = defineMessages({
 	subtitle: {
-		id: 'login.subtitle',
-		defaultMessage: 'クラスタの通知と bot のチャット'
+		id: 'login.subtitle'
 	},
 	passphraseLabel: {
-		id: 'login.passphraseLabel',
-		defaultMessage: '合言葉'
+		id: 'login.passphraseLabel'
 	},
 	passphrasePlaceholder: {
-		id: 'login.passphrasePlaceholder',
-		defaultMessage: '合言葉を入力'
+		id: 'login.passphrasePlaceholder'
 	},
 	submit: {
-		id: 'login.submit',
-		defaultMessage: 'ログイン'
+		id: 'login.submit'
 	}
 })
 

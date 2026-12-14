@@ -37,40 +37,31 @@ const messages = defineMessages<{
 	notificationSavedToast: { title: string; mode: string }
 }>({
 	composerPlaceholder: {
-		id: 'channel.composerPlaceholder',
-		defaultMessage: '{target} へのメッセージ'
+		id: 'channel.composerPlaceholder'
 	},
 	dmOfflineNotice: {
-		id: 'channel.dmOfflineNotice',
-		defaultMessage: '{botName} はオフライン。送ったメッセージは残るが、すぐには返事が来ない。'
+		id: 'channel.dmOfflineNotice'
 	},
 	dmIntro: {
-		id: 'channel.dmIntro',
-		defaultMessage: '{botName} とのダイレクトメッセージの始まり'
+		id: 'channel.dmIntro'
 	},
 	channelIntro: {
-		id: 'channel.channelIntro',
-		defaultMessage: '{title} チャンネルの始まり'
+		id: 'channel.channelIntro'
 	},
 	dmEmpty: {
-		id: 'channel.dmEmpty',
-		defaultMessage: 'まだメッセージはない。{botName} に話しかけてみよう。'
+		id: 'channel.dmEmpty'
 	},
 	channelEmpty: {
-		id: 'channel.channelEmpty',
-		defaultMessage: 'まだメッセージはない。通知が届くとここに並ぶ。'
+		id: 'channel.channelEmpty'
 	},
 	openDetails: {
-		id: 'channel.openDetails',
-		defaultMessage: '{title} の詳細を開く'
+		id: 'channel.openDetails'
 	},
 	notificationButtonLabel: {
-		id: 'channel.notificationButtonLabel',
-		defaultMessage: '{title} の通知設定（現在: {mode}）'
+		id: 'channel.notificationButtonLabel'
 	},
 	notificationSavedToast: {
-		id: 'channel.notificationSavedToast',
-		defaultMessage: '{title} の通知を「{mode}」にした。'
+		id: 'channel.notificationSavedToast'
 	}
 })
 

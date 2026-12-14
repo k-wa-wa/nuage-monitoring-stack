@@ -18,48 +18,37 @@ const messages = defineMessages<{
 	footerNote: {}
 }>({
 	notificationsRow: {
-		id: 'channelDetails.notificationsRow',
-		defaultMessage: '通知'
+		id: 'channelDetails.notificationsRow'
 	},
 	notificationsTitle: {
-		id: 'channelDetails.notificationsTitle',
-		defaultMessage: '通知設定'
+		id: 'channelDetails.notificationsTitle'
 	},
 	aboutSection: {
-		id: 'channelDetails.aboutSection',
-		defaultMessage: 'このチャンネルについて'
+		id: 'channelDetails.aboutSection'
 	},
 	topicLabel: {
-		id: 'channelDetails.topicLabel',
-		defaultMessage: 'トピック'
+		id: 'channelDetails.topicLabel'
 	},
 	purposeLabel: {
-		id: 'channelDetails.purposeLabel',
-		defaultMessage: '説明'
+		id: 'channelDetails.purposeLabel'
 	},
 	settingsSection: {
-		id: 'channelDetails.settingsSection',
-		defaultMessage: '設定'
+		id: 'channelDetails.settingsSection'
 	},
 	backToDetails: {
-		id: 'channelDetails.backToDetails',
-		defaultMessage: 'チャンネル詳細に戻る'
+		id: 'channelDetails.backToDetails'
 	},
 	targetChannel: {
-		id: 'channelDetails.targetChannel',
-		defaultMessage: '{title} の通知'
+		id: 'channelDetails.targetChannel'
 	},
 	currentMode: {
-		id: 'channelDetails.currentMode',
-		defaultMessage: '現在: {mode}'
+		id: 'channelDetails.currentMode'
 	},
 	radioGroupLabel: {
-		id: 'channelDetails.radioGroupLabel',
-		defaultMessage: '{title} のプッシュ通知設定'
+		id: 'channelDetails.radioGroupLabel'
 	},
 	footerNote: {
-		id: 'channelDetails.footerNote',
-		defaultMessage: 'このアカウントの全端末に適用される。オフにしてもメッセージと履歴はアプリ内に残る。'
+		id: 'channelDetails.footerNote'
 	}
 })
 

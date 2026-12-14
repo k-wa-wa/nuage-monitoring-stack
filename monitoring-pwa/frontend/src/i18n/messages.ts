@@ -19,83 +19,64 @@ export const commonMessages = defineMessages<{
 	repliesCount: { count: number }
 }>({
 	reload: {
-		id: 'common.reload',
-		defaultMessage: '再読み込み'
+		id: 'common.reload'
 	},
 	cancel: {
-		id: 'common.cancel',
-		defaultMessage: 'キャンセル'
+		id: 'common.cancel'
 	},
 	copy: {
-		id: 'common.copy',
-		defaultMessage: 'コピー'
+		id: 'common.copy'
 	},
 	online: {
-		id: 'common.online',
-		defaultMessage: 'オンライン'
+		id: 'common.online'
 	},
 	offline: {
-		id: 'common.offline',
-		defaultMessage: 'オフライン'
+		id: 'common.offline'
 	},
 	loading: {
-		id: 'common.loading',
-		defaultMessage: '読み込み中'
+		id: 'common.loading'
 	},
 	alertFiring: {
-		id: 'common.alert.firing',
-		defaultMessage: '発生中'
+		id: 'common.alert.firing'
 	},
 	alertResolved: {
-		id: 'common.alert.resolved',
-		defaultMessage: '解決済み'
+		id: 'common.alert.resolved'
 	},
 	today: {
-		id: 'common.date.today',
-		defaultMessage: '今日'
+		id: 'common.date.today'
 	},
 	yesterday: {
-		id: 'common.date.yesterday',
-		defaultMessage: '昨日'
+		id: 'common.date.yesterday'
 	},
 	botFallback: {
-		id: 'common.botFallback',
-		defaultMessage: 'bot'
+		id: 'common.botFallback'
 	},
 	botAuthorFallback: {
-		id: 'common.botAuthorFallback',
-		defaultMessage: 'Bot'
+		id: 'common.botAuthorFallback'
 	},
 	userAuthorFallback: {
-		id: 'common.userAuthorFallback',
-		defaultMessage: 'User'
+		id: 'common.userAuthorFallback'
 	},
 	repliesCount: {
-		id: 'common.repliesCount',
-		defaultMessage: '{count, plural, other{{count, number} 件の返信}}'
+		id: 'common.repliesCount'
 	}
 })
 
 export const navMessages = defineMessages({
 	home: {
-		id: 'nav.home',
-		defaultMessage: 'ホーム'
+		id: 'nav.home'
 	},
 	alerts: {
-		id: 'nav.alerts',
-		defaultMessage: 'アラート'
+		id: 'nav.alerts'
 	},
 	notifications: {
-		id: 'nav.notifications',
-		defaultMessage: '通知'
+		id: 'nav.notifications'
 	},
 	settings: {
-		id: 'nav.settings',
-		defaultMessage: '設定'
+		id: 'nav.settings'
 	},
 	emptyChannelHint: {
-		id: 'nav.emptyChannelHint',
-		defaultMessage: '左の一覧からチャンネルを選んでほしい。'
+		id: 'nav.emptyChannelHint'
 	}
 })
 
@@ -110,191 +91,147 @@ export const uiMessages = defineMessages<{
 	badgeCount: { count: number }
 }>({
 	back: {
-		id: 'ui.back',
-		defaultMessage: '戻る'
+		id: 'ui.back'
 	},
 	close: {
-		id: 'ui.close',
-		defaultMessage: '閉じる'
+		id: 'ui.close'
 	},
 	loading: {
-		id: 'ui.loading',
-		defaultMessage: '読み込み中'
+		id: 'ui.loading'
 	},
 	search: {
-		id: 'ui.search',
-		defaultMessage: '検索'
+		id: 'ui.search'
 	},
 	clear: {
-		id: 'ui.clear',
-		defaultMessage: '消す'
+		id: 'ui.clear'
 	},
 	tabs: {
-		id: 'ui.tabs',
-		defaultMessage: 'タブ'
+		id: 'ui.tabs'
 	},
 	resizeAside: {
-		id: 'ui.resizeAside',
-		defaultMessage: 'スレッドペインの幅を調整'
+		id: 'ui.resizeAside'
 	},
 	badgeCount: {
-		id: 'ui.badgeCount',
-		defaultMessage: '{count, plural, other{{count, number} 件}}'
+		id: 'ui.badgeCount'
 	}
 })
 
 export const localeNameMessages = defineMessages<Record<Locale, {}>>({
 	ja: {
-		id: 'locale.name.ja',
-		defaultMessage: '日本語'
+		id: 'locale.name.ja'
 	},
 	en: {
-		id: 'locale.name.en',
-		defaultMessage: 'English'
+		id: 'locale.name.en'
 	}
 })
 
 export const externalLinkMessages = defineMessages<Record<ExternalLinkKind, {}>>({
 	logs: {
-		id: 'details.link.logs',
-		defaultMessage: 'ログを確認 (Grafana)'
+		id: 'details.link.logs'
 	},
 	grafana: {
-		id: 'details.link.grafana',
-		defaultMessage: 'Grafanaで確認'
+		id: 'details.link.grafana'
 	},
 	prometheus: {
-		id: 'details.link.prometheus',
-		defaultMessage: 'Prometheusで確認'
+		id: 'details.link.prometheus'
 	},
 	dashboard: {
-		id: 'details.link.dashboard',
-		defaultMessage: 'ダッシュボードを開く'
+		id: 'details.link.dashboard'
 	},
 	runbook: {
-		id: 'details.link.runbook',
-		defaultMessage: 'Runbookを開く'
+		id: 'details.link.runbook'
 	},
 	target_app: {
-		id: 'details.link.targetApp',
-		defaultMessage: '対象アプリを開く'
+		id: 'details.link.targetApp'
 	}
 })
 
 export const errorMessages = defineMessages<Record<AppErrorCode, { status?: number; detail?: string }>>({
 	'auth.rate_limited': {
-		id: 'error.auth.rateLimited',
-		defaultMessage: 'ログインの試行が多すぎる。少し待ってからもう一度試してほしい。'
+		id: 'error.auth.rateLimited'
 	},
 	'auth.invalid_passphrase': {
-		id: 'error.auth.invalidPassphrase',
-		defaultMessage: '合言葉が正しくない。'
+		id: 'error.auth.invalidPassphrase'
 	},
 	'auth.http_error': {
-		id: 'error.auth.http',
-		defaultMessage: 'ログインに失敗した (HTTP {status})。'
+		id: 'error.auth.http'
 	},
 	'auth.network_error': {
-		id: 'error.auth.network',
-		defaultMessage: 'サーバーにつながらなかった。'
+		id: 'error.auth.network'
 	},
 	'chat.session_expired': {
-		id: 'error.chat.sessionExpired',
-		defaultMessage: 'ログインが切れた。もう一度ログインしてほしい。'
+		id: 'error.chat.sessionExpired'
 	},
 	'chat.channel_load_failed': {
-		id: 'error.chat.channelLoadFailed',
-		defaultMessage: 'メッセージを読み込めなかった。'
+		id: 'error.chat.channelLoadFailed'
 	},
 	'chat.thread_load_failed': {
-		id: 'error.chat.threadLoadFailed',
-		defaultMessage: 'スレッドを読み込めなかった。'
+		id: 'error.chat.threadLoadFailed'
 	},
 	'chat.send_http_error': {
-		id: 'error.chat.sendHttp',
-		defaultMessage: '送信に失敗した (HTTP {status})。'
+		id: 'error.chat.sendHttp'
 	},
 	'chat.send_network_error': {
-		id: 'error.chat.sendNetwork',
-		defaultMessage: 'ネットワークエラーで送信できなかった。接続を確かめて再送してほしい。'
+		id: 'error.chat.sendNetwork'
 	},
 	'chat.channel_notification_save_failed': {
-		id: 'error.chat.channelNotificationSaveFailed',
-		defaultMessage: 'チャンネルの通知設定を保存できなかった (HTTP {status})。'
+		id: 'error.chat.channelNotificationSaveFailed'
 	},
 	'alerts.load_failed': {
-		id: 'error.alerts.loadFailed',
-		defaultMessage: 'アラートを読み込めなかった。'
+		id: 'error.alerts.loadFailed'
 	},
 	'notifications.load_failed': {
-		id: 'error.notifications.loadFailed',
-		defaultMessage: '通知を読み込めなかった。'
+		id: 'error.notifications.loadFailed'
 	},
 	'search.failed': {
-		id: 'error.search.failed',
-		defaultMessage: '検索できなかった。'
+		id: 'error.search.failed'
 	},
 	'push.unsupported': {
-		id: 'error.push.unsupported',
-		defaultMessage: 'このブラウザは Web Push に対応していない (iOS はホーム画面に追加して開く必要がある)。'
+		id: 'error.push.unsupported'
 	},
 	'push.permission_denied': {
-		id: 'error.push.permissionDenied',
-		defaultMessage: '通知が許可されなかった: {detail}'
+		id: 'error.push.permissionDenied'
 	},
 	'push.vapid_failed': {
-		id: 'error.push.vapidFailed',
-		defaultMessage: 'VAPID 公開鍵の取得に失敗した。'
+		id: 'error.push.vapidFailed'
 	},
 	'push.subscribe_failed': {
-		id: 'error.push.subscribeFailed',
-		defaultMessage: 'サーバーへの購読登録に失敗した。'
+		id: 'error.push.subscribeFailed'
 	},
 	'push.test_failed': {
-		id: 'error.push.testFailed',
-		defaultMessage: '送信要求に失敗した: HTTP {status}'
+		id: 'error.push.testFailed'
 	},
 	'push.sync_http_error': {
-		id: 'error.push.syncHttp',
-		defaultMessage: '購読情報の同期に失敗した: HTTP {status}'
+		id: 'error.push.syncHttp'
 	},
 	'push.sync_network_error': {
-		id: 'error.push.syncNetwork',
-		defaultMessage: '購読情報の同期に失敗した: {detail}'
+		id: 'error.push.syncNetwork'
 	},
 	'push.check_failed': {
-		id: 'error.push.checkFailed',
-		defaultMessage: '購読の確認に失敗した: {detail}'
+		id: 'error.push.checkFailed'
 	},
 	'push.unknown_error': {
-		id: 'error.push.unknown',
-		defaultMessage: '{detail}'
+		id: 'error.push.unknown'
 	}
 })
 
 export const channelNotificationMessages = defineMessages({
 	normalLabel: {
-		id: 'channel.notifications.mode.normal.label',
-		defaultMessage: '通常'
+		id: 'channel.notifications.mode.normal.label'
 	},
 	normalDescription: {
-		id: 'channel.notifications.mode.normal.description',
-		defaultMessage: '音と振動は端末の通知設定に従う'
+		id: 'channel.notifications.mode.normal.description'
 	},
 	silentLabel: {
-		id: 'channel.notifications.mode.silent.label',
-		defaultMessage: '無音'
+		id: 'channel.notifications.mode.silent.label'
 	},
 	silentDescription: {
-		id: 'channel.notifications.mode.silent.description',
-		defaultMessage: '通知を表示し、音と振動は鳴らさない'
+		id: 'channel.notifications.mode.silent.description'
 	},
 	offLabel: {
-		id: 'channel.notifications.mode.off.label',
-		defaultMessage: 'オフ'
+		id: 'channel.notifications.mode.off.label'
 	},
 	offDescription: {
-		id: 'channel.notifications.mode.off.description',
-		defaultMessage: 'このチャンネルのプッシュ通知を送らない'
+		id: 'channel.notifications.mode.off.description'
 	}
 })

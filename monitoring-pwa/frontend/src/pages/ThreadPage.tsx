@@ -23,24 +23,19 @@ const EMPTY: never[] = []
 
 const messages = defineMessages({
 	title: {
-		id: 'thread.title',
-		defaultMessage: 'スレッド'
+		id: 'thread.title'
 	},
 	close: {
-		id: 'thread.close',
-		defaultMessage: 'スレッドを閉じる'
+		id: 'thread.close'
 	},
 	composerPlaceholder: {
-		id: 'thread.composerPlaceholder',
-		defaultMessage: 'スレッドに返信'
+		id: 'thread.composerPlaceholder'
 	},
 	notFound: {
-		id: 'thread.notFound',
-		defaultMessage: 'このスレッドは見つからなかった。'
+		id: 'thread.notFound'
 	},
 	noReplies: {
-		id: 'thread.noReplies',
-		defaultMessage: '返信はまだない'
+		id: 'thread.noReplies'
 	}
 })
 
