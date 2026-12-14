@@ -6,13 +6,13 @@ import type { UnifiedNotification } from '../types/notification'
 
 const messages = defineMessages({
 	labels: {
-		id: 'details.labels'
+		id: 'notificationDetail.labels.title'
 	},
 	annotations: {
-		id: 'details.annotations'
+		id: 'notificationDetail.annotations.title'
 	},
 	description: {
-		id: 'details.description'
+		id: 'notificationDetail.description.title'
 	}
 })
 

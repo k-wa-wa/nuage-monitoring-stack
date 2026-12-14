@@ -8,10 +8,10 @@ import { applyMentionInsertion, filterMentionBots, findActiveMention } from '../
 
 const messages = defineMessages({
 	mentionSuggestions: {
-		id: 'composer.mentionSuggestions'
+		id: 'composer.mentionListAriaLabel'
 	},
 	send: {
-		id: 'composer.send'
+		id: 'composer.sendAriaLabel'
 	}
 })
 

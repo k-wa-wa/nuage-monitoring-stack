@@ -3,15 +3,10 @@ import { defineMessages, useIntl } from 'react-intl'
 import ThreadFeedList from '../components/ThreadFeedList'
 import { useNotifications } from '../hooks/useNotifications'
 import { formatAppError } from '../i18n/errors'
+import { commonMessages, navMessages } from '../i18n/messages'
 import { threadPath } from '../routes/paths'
 
 const messages = defineMessages({
-	title: {
-		id: 'notifications.title'
-	},
-	loading: {
-		id: 'notifications.loading'
-	},
 	empty: {
 		id: 'notifications.empty'
 	}
@@ -24,9 +19,9 @@ export default function NotificationsPage() {
 
 	return (
 		<Page
-			title={intl.formatMessage(messages.title)}
+			title={intl.formatMessage(navMessages.notifications)}
 			loading={initialLoading}
-			loadingMessage={intl.formatMessage(messages.loading)}
+			loadingMessage={intl.formatMessage(commonMessages.loading)}
 		>
 			<ThreadFeedList
 				items={items}

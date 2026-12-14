@@ -12,13 +12,13 @@ import type { ChatMessage } from '../types/chat'
 
 const messages = defineMessages({
 	viewDetails: {
-		id: 'message.viewDetails'
+		id: 'message.viewDetailsLabel'
 	},
 	openThread: {
-		id: 'message.openThread'
+		id: 'message.openThreadLabel'
 	},
 	actionsTitle: {
-		id: 'message.actionsTitle'
+		id: 'message.actions.title'
 	}
 })
 
@@ -108,7 +108,7 @@ export default function MessageRow({
 	const author =
 		message.username ||
 		(message.bot_id
-			? resolvedBotName || intl.formatMessage(commonMessages.botAuthorFallback)
+			? resolvedBotName || intl.formatMessage(commonMessages.botFallback)
 			: currentUserName || intl.formatMessage(commonMessages.userAuthorFallback))
 	const avatar = avatarFor(message, isSelf, (author || '?').slice(0, 1).toUpperCase())
 	const replyCount = message.reply_count || 0

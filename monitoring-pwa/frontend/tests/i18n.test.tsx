@@ -173,11 +173,11 @@ describe('FormatJS 翻訳検証 (i18n-verify)', () => {
 
 			// 1. en.json の翻訳キー欠落
 			const missingEn = { ...enCatalog }
-			delete missingEn['nav.home']
+			delete missingEn['app.nav.homeLabel']
 			fs.writeFileSync(tmpEnFile, JSON.stringify(missingEn), 'utf8')
 			expect(() =>
 				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] })
-			).toThrow(/Missing translation keys for locale en[\s\S]*nav\.home/)
+			).toThrow(/Missing translation keys for locale en[\s\S]*app\.nav\.homeLabel/)
 
 			// 2. en.json の余剰キー
 			const extraEn = { ...enCatalog, 'unknown.extra.key': 'extra' }
@@ -187,11 +187,11 @@ describe('FormatJS 翻訳検証 (i18n-verify)', () => {
 			).toThrow(/Extra translation keys for locale en[\s\S]*unknown\.extra\.key/)
 
 			// 3. en.json の変数欠落 ({botName})
-			const missingArgEn = { ...enCatalog, 'channel.dmIntro': 'Direct message history.' }
+			const missingArgEn = { ...enCatalog, 'channel.timeline.dm.introText': 'Direct message history.' }
 			fs.writeFileSync(tmpEnFile, JSON.stringify(missingArgEn), 'utf8')
 			expect(() =>
 				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] })
-			).toThrow(/structurally different[\s\S]*channel\.dmIntro/)
+			).toThrow(/structurally different[\s\S]*channel\.timeline\.dm\.introText/)
 
 			// 4. en.json の ICU 構文不備
 			const brokenIcuEn = { ...enCatalog, 'common.repliesCount': '{count, plural, broken' }
@@ -201,20 +201,20 @@ describe('FormatJS 翻訳検証 (i18n-verify)', () => {
 			).toThrow(/Invalid ICU syntax for key "common\.repliesCount"/)
 
 			// 5. en.json の空文字
-			const emptyEn = { ...enCatalog, 'nav.home': '   ' }
+			const emptyEn = { ...enCatalog, 'app.nav.homeLabel': '   ' }
 			fs.writeFileSync(tmpEnFile, JSON.stringify(emptyEn), 'utf8')
 			expect(() =>
 				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] })
-			).toThrow(/\[en\.json\] Empty or non-string message for key "nav\.home"/)
+			).toThrow(/\[en\.json\] Empty or non-string message for key "app\.nav\.homeLabel"/)
 
 			// 6. ja.json のキー欠落 (コードに id があるが ja.json に無い)
 			fs.writeFileSync(tmpEnFile, JSON.stringify(enCatalog), 'utf8')
 			const missingJa = { ...jaCatalog }
-			delete missingJa['nav.home']
+			delete missingJa['app.nav.homeLabel']
 			fs.writeFileSync(tmpJaFile, JSON.stringify(missingJa), 'utf8')
 			expect(() =>
 				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] })
-			).toThrow(/Missing keys in ja\.json \(used in code\): nav\.home/)
+			).toThrow(/Missing keys in ja\.json \(used in code\): app\.nav\.homeLabel/)
 
 			// 7. ja.json の余剰キー (コードに無い id が ja.json にある)
 			const extraJa = { ...jaCatalog, 'unknown.extra.key': '余分' }
@@ -240,11 +240,11 @@ describe('FormatJS 翻訳検証 (i18n-verify)', () => {
 				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] })
 			).toThrow(/\[ja\.json\] Invalid ICU syntax for key "common\.repliesCount"/)
 
-			const emptyJa = { ...jaCatalog, 'nav.home': '' }
+			const emptyJa = { ...jaCatalog, 'app.nav.homeLabel': '' }
 			fs.writeFileSync(tmpJaFile, JSON.stringify(emptyJa), 'utf8')
 			expect(() =>
 				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] })
-			).toThrow(/\[ja\.json\] Empty or non-string message for key "nav\.home"/)
+			).toThrow(/\[ja\.json\] Empty or non-string message for key "app\.nav\.homeLabel"/)
 
 			// 10. supportedLocales にある言語のカタログファイル欠落 (en / ja)
 			fs.writeFileSync(tmpJaFile, JSON.stringify(jaCatalog), 'utf8')
@@ -273,6 +273,61 @@ describe('FormatJS 翻訳検証 (i18n-verify)', () => {
 			expect(() =>
 				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] })
 			).toThrow(/\[en\.json\] Keys must be sorted in lexicographical order/)
+
+			// 12. キー命名規則の検査 (4 階層超、lowerCamel 違反、役割語彙違反をすべて列挙し、横断名前空間の特例を許す)
+			const sortObject = (obj: Record<string, string>) =>
+				Object.fromEntries(Object.entries(obj).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+
+			const validCustomCatalog = sortObject({
+				...jaCatalog,
+				'common.customThing': '共通',
+				'error.custom.code': 'エラー',
+				'locale.name.fr': 'フランス語',
+				'ui.customAction': '操作'
+			})
+			const validCustomEnCatalog = sortObject({
+				...enCatalog,
+				'common.customThing': 'Common',
+				'error.custom.code': 'Error',
+				'locale.name.fr': 'French',
+				'ui.customAction': 'Action'
+			})
+			fs.writeFileSync(tmpJaFile, JSON.stringify(validCustomCatalog), 'utf8')
+			fs.writeFileSync(tmpEnFile, JSON.stringify(validCustomEnCatalog), 'utf8')
+			expect(
+				verifyTranslations({
+					catalogFiles: [tmpJaFile, tmpEnFile],
+					supportedLocales: ['ja', 'en'],
+					codeMessageIds: Object.keys(validCustomCatalog)
+				}).count
+			).toBe(Object.keys(validCustomCatalog).length)
+
+			const invalidNameKeys: Record<string, string> = {
+				'common.a.b.c.d': '5階層',
+				'common.snake_case': 'スネーク',
+				'settings.Upper.title': 'アッパー',
+				'settings.a.b.c.title': '5階層',
+				'settings.account.name': '語彙無し',
+				'settings.context': '役割大文字無し'
+			}
+			const invalidJaCatalog = sortObject({ ...jaCatalog, ...invalidNameKeys })
+			const invalidEnCatalog = sortObject({ ...enCatalog, ...invalidNameKeys })
+			fs.writeFileSync(tmpJaFile, JSON.stringify(invalidJaCatalog), 'utf8')
+			fs.writeFileSync(tmpEnFile, JSON.stringify(invalidEnCatalog), 'utf8')
+			let thrownMessage = ''
+			try {
+				verifyTranslations({
+					catalogFiles: [tmpJaFile, tmpEnFile],
+					supportedLocales: ['ja', 'en'],
+					codeMessageIds: Object.keys(invalidJaCatalog)
+				})
+			} catch (err) {
+				thrownMessage = err instanceof Error ? err.message : String(err)
+			}
+			expect(thrownMessage).toMatch(/\[ja\.json\] Invalid i18n key name\(s\):/)
+			for (const badKey of Object.keys(invalidNameKeys)) {
+				expect(thrownMessage).toContain(badKey)
+			}
 		} finally {
 			fs.rmSync(tmpDir, { recursive: true, force: true })
 		}

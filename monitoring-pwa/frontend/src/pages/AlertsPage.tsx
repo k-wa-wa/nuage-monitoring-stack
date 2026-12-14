@@ -3,50 +3,35 @@ import { defineMessages, useIntl } from 'react-intl'
 import ThreadFeedList from '../components/ThreadFeedList'
 import { useAlerts } from '../hooks/useAlerts'
 import { formatAppError } from '../i18n/errors'
+import { commonMessages, navMessages } from '../i18n/messages'
 import { threadPath } from '../routes/paths'
 import type { AlertFilter } from '../types/chat'
 
 const messages = defineMessages<{
-	title: {}
-	loading: {}
 	filterLabel: {}
 	filterAll: {}
-	filterFiring: {}
 	filterFiringWithCount: { count: number }
-	filterResolved: {}
 }>({
-	title: {
-		id: 'alerts.title'
-	},
-	loading: {
-		id: 'alerts.loading'
-	},
 	filterLabel: {
-		id: 'alerts.filterLabel'
+		id: 'alerts.filter.ariaLabel'
 	},
 	filterAll: {
-		id: 'alerts.filter.all'
-	},
-	filterFiring: {
-		id: 'alerts.filter.firing'
+		id: 'alerts.filter.all.label'
 	},
 	filterFiringWithCount: {
-		id: 'alerts.filter.firingWithCount'
-	},
-	filterResolved: {
-		id: 'alerts.filter.resolved'
+		id: 'alerts.filter.firing.countLabel'
 	}
 })
 
 const emptyMessages = defineMessages<Record<AlertFilter, {}>>({
 	all: {
-		id: 'alerts.empty.all'
+		id: 'alerts.filter.all.empty'
 	},
 	firing: {
-		id: 'alerts.empty.firing'
+		id: 'alerts.filter.firing.empty'
 	},
 	resolved: {
-		id: 'alerts.empty.resolved'
+		id: 'alerts.filter.resolved.empty'
 	}
 })
 
@@ -57,9 +42,9 @@ export default function AlertsPage() {
 
 	return (
 		<Page
-			title={intl.formatMessage(messages.title)}
+			title={intl.formatMessage(navMessages.alerts)}
 			loading={initialLoading}
-			loadingMessage={intl.formatMessage(messages.loading)}
+			loadingMessage={intl.formatMessage(commonMessages.loading)}
 			headerExtra={
 				<Segmented
 					label={intl.formatMessage(messages.filterLabel)}
@@ -72,9 +57,9 @@ export default function AlertsPage() {
 							label:
 								firingCount > 0
 									? intl.formatMessage(messages.filterFiringWithCount, { count: firingCount })
-									: intl.formatMessage(messages.filterFiring)
+									: intl.formatMessage(commonMessages.alertFiring)
 						},
-						{ value: 'resolved', label: intl.formatMessage(messages.filterResolved) }
+						{ value: 'resolved', label: intl.formatMessage(commonMessages.alertResolved) }
 					]}
 				/>
 			}

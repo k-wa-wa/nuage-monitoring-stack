@@ -15,10 +15,10 @@ const messages = defineMessages<{
 	openImageFullscreen: { label: string }
 }>({
 	imageFallback: {
-		id: 'message.imageAltFallback'
+		id: 'message.image.alt'
 	},
 	openImageFullscreen: {
-		id: 'message.openImageFullscreen'
+		id: 'message.image.openAriaLabel'
 	}
 })
 

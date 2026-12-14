@@ -448,7 +448,7 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		await expect(page.getByRole('separator', { name: 'スレッドペインの幅を調整' })).toHaveAttribute('aria-valuenow', '420')
 
 		// スレッドを閉じるとチャンネルだけになる
-		await page.getByRole('button', { name: 'スレッドを閉じる' }).click()
+		await page.getByRole('button', { name: '閉じる' }).click()
 		await expect(page).toHaveURL(/\/tabs\/home\/channels\/C01ALERTS$/)
 		await expect(page.locator('.nui-split-aside')).toHaveCount(0)
 	})

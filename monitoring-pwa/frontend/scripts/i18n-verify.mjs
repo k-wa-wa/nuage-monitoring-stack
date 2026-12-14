@@ -55,6 +55,46 @@ function validateIcuMessages(label, catalog) {
 	}
 }
 
+const KEY_SEGMENT_RE = /^[a-z][a-zA-Z0-9]*$/
+const EXEMPT_KEY_SCOPES = new Set(['common', 'error', 'ui', 'locale'])
+const ITEM_ROLES = [
+	'title',
+	'subtitle',
+	'label',
+	'ariaLabel',
+	'placeholder',
+	'description',
+	'note',
+	'empty',
+	'toast',
+	'alt',
+	'text'
+]
+
+function hasValidRoleSuffix(segment) {
+	return ITEM_ROLES.some((role) => {
+		if (segment === role) return true
+		const capitalized = role[0].toUpperCase() + role.slice(1)
+		return segment.length > capitalized.length && segment.endsWith(capitalized)
+	})
+}
+
+function validateKeyNames(label, catalog) {
+	const invalid = []
+	for (const id of Object.keys(catalog)) {
+		const segments = id.split('.')
+		const validDepth = segments.length <= 4
+		const validCamel = segments.every((seg) => KEY_SEGMENT_RE.test(seg))
+		const validRole = EXEMPT_KEY_SCOPES.has(segments[0]) || hasValidRoleSuffix(segments[segments.length - 1])
+		if (!validDepth || !validCamel || !validRole) {
+			invalid.push(id)
+		}
+	}
+	if (invalid.length > 0) {
+		throw new Error(`[${label}] Invalid i18n key name(s): ${invalid.join(', ')}`)
+	}
+}
+
 function validateKeyOrder(label, catalog) {
 	const keys = Object.keys(catalog)
 	const sorted = [...keys].sort()
@@ -160,7 +200,9 @@ export function verifyTranslations({
 	}
 
 	for (const [file, catalog] of parsedCatalogs) {
-		validateKeyOrder(path.basename(file), catalog)
+		const label = path.basename(file)
+		validateKeyOrder(label, catalog)
+		validateKeyNames(label, catalog)
 	}
 
 	return { count: Object.keys(sourceCatalog).length, catalogs: catalogFiles.length }
