@@ -40,92 +40,70 @@ const messages = defineMessages<{
 	logoutConfirmNote: {}
 }>({
 	title: {
-		id: 'settings.title',
-		defaultMessage: '設定'
+		id: 'settings.title'
 	},
 	account: {
-		id: 'settings.account',
-		defaultMessage: 'アカウント'
+		id: 'settings.account'
 	},
 	accountName: {
-		id: 'settings.accountName',
-		defaultMessage: '名前'
+		id: 'settings.accountName'
 	},
 	languageSection: {
-		id: 'settings.language.section',
-		defaultMessage: '表示言語'
+		id: 'settings.language.section'
 	},
 	languageFooter: {
-		id: 'settings.language.footer',
-		defaultMessage: '表示言語を切り替えると画面にすぐ反映される。'
+		id: 'settings.language.footer'
 	},
 	notifications: {
-		id: 'settings.notifications',
-		defaultMessage: '通知'
+		id: 'settings.notifications'
 	},
 	notificationsUnsupported: {
-		id: 'settings.notificationsUnsupported',
-		defaultMessage: 'このブラウザは Web Push に対応していない。iPhone ではホーム画面に追加して開くと使える。'
+		id: 'settings.notificationsUnsupported'
 	},
 	pushToggle: {
-		id: 'settings.pushToggle',
-		defaultMessage: 'プッシュ通知を受け取る'
+		id: 'settings.pushToggle'
 	},
 	sendTest: {
-		id: 'settings.sendTest',
-		defaultMessage: 'テスト通知を送る'
+		id: 'settings.sendTest'
 	},
 	pushSubscribedToast: {
-		id: 'settings.pushSubscribedToast',
-		defaultMessage: '通知を受け取るように登録した。'
+		id: 'settings.pushSubscribedToast'
 	},
 	pushUnsubscribedToast: {
-		id: 'settings.pushUnsubscribedToast',
-		defaultMessage: '通知の登録を解除した。'
+		id: 'settings.pushUnsubscribedToast'
 	},
 	pushTestSentToast: {
-		id: 'settings.pushTestSentToast',
-		defaultMessage: 'テスト通知の送信を頼んだ。'
+		id: 'settings.pushTestSentToast'
 	},
 	webhook: {
-		id: 'settings.webhook',
-		defaultMessage: 'Webhook で通知を送る'
+		id: 'settings.webhook'
 	},
 	copiedToast: {
-		id: 'settings.copiedToast',
-		defaultMessage: 'コピーした'
+		id: 'settings.copiedToast'
 	},
 	copyFailedToast: {
-		id: 'settings.copyFailedToast',
-		defaultMessage: 'コピーできなかった。'
+		id: 'settings.copyFailedToast'
 	},
 	developer: {
-		id: 'settings.developer',
-		defaultMessage: '開発'
+		id: 'settings.developer'
 	},
 	viewportDebug: {
-		id: 'settings.viewportDebug',
-		defaultMessage: '画面の計測表示'
+		id: 'settings.viewportDebug'
 	},
 	logs: {
-		id: 'settings.logs',
-		defaultMessage: 'ログ'
+		id: 'settings.logs'
 	},
 	logErrorPrefix: {
-		id: 'settings.logErrorPrefix',
-		defaultMessage: 'エラー: {message}'
+		id: 'settings.logErrorPrefix'
 	},
 	logout: {
-		id: 'settings.logout',
-		defaultMessage: 'ログアウト'
+		id: 'settings.logout'
 	},
 	logoutConfirmTitle: {
-		id: 'settings.logoutConfirmTitle',
-		defaultMessage: 'ログアウトする？'
+		id: 'settings.logoutConfirmTitle'
 	},
 	logoutConfirmNote: {
-		id: 'settings.logoutConfirmNote',
-		defaultMessage: 'もう一度使うには合言葉が要る。'
+		id: 'settings.logoutConfirmNote'
 	}
 })
 

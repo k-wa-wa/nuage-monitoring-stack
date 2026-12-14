@@ -4,20 +4,16 @@ import { defineMessages, useIntl } from 'react-intl'
 
 const messages = defineMessages({
 	ariaLabel: {
-		id: 'message.lightbox.ariaLabel',
-		defaultMessage: '画像プレビュー'
+		id: 'message.lightbox.ariaLabel'
 	},
 	resetZoom: {
-		id: 'message.lightbox.resetZoom',
-		defaultMessage: '元のサイズに戻す'
+		id: 'message.lightbox.resetZoom'
 	},
 	zoomIn: {
-		id: 'message.lightbox.zoomIn',
-		defaultMessage: '画像を拡大する'
+		id: 'message.lightbox.zoomIn'
 	},
 	close: {
-		id: 'message.lightbox.close',
-		defaultMessage: '画像を閉じる'
+		id: 'message.lightbox.close'
 	}
 })
 

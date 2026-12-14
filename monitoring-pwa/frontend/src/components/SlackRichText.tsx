@@ -15,12 +15,10 @@ const messages = defineMessages<{
 	openImageFullscreen: { label: string }
 }>({
 	imageFallback: {
-		id: 'message.imageAltFallback',
-		defaultMessage: '画像'
+		id: 'message.imageAltFallback'
 	},
 	openImageFullscreen: {
-		id: 'message.openImageFullscreen',
-		defaultMessage: '{label} を全画面で表示'
+		id: 'message.openImageFullscreen'
 	}
 })
 

@@ -12,16 +12,13 @@ import type { ChatMessage } from '../types/chat'
 
 const messages = defineMessages({
 	viewDetails: {
-		id: 'message.viewDetails',
-		defaultMessage: '詳細を見る'
+		id: 'message.viewDetails'
 	},
 	openThread: {
-		id: 'message.openThread',
-		defaultMessage: 'スレッドを開く'
+		id: 'message.openThread'
 	},
 	actionsTitle: {
-		id: 'message.actionsTitle',
-		defaultMessage: 'メッセージの操作'
+		id: 'message.actionsTitle'
 	}
 })
 

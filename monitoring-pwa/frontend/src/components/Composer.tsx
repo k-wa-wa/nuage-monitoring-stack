@@ -8,12 +8,10 @@ import { applyMentionInsertion, filterMentionBots, findActiveMention } from '../
 
 const messages = defineMessages({
 	mentionSuggestions: {
-		id: 'composer.mentionSuggestions',
-		defaultMessage: 'メンション候補'
+		id: 'composer.mentionSuggestions'
 	},
 	send: {
-		id: 'composer.send',
-		defaultMessage: '送信'
+		id: 'composer.send'
 	}
 })
 

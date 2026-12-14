@@ -3,8 +3,7 @@ import { defineMessages, useIntl } from 'react-intl'
 
 const messages = defineMessages({
 	newMessages: {
-		id: 'message.newMessages',
-		defaultMessage: '新着あり'
+		id: 'message.newMessages'
 	}
 })
 

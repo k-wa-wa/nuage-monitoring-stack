@@ -29,7 +29,19 @@ function readSupportedLocaleCodes() {
 	return codes
 }
 
+function readDefaultLocaleCode() {
+	const src = fs.readFileSync(typesI18nPath, 'utf8')
+	const match = src.match(/DEFAULT_LOCALE(?:\s*:\s*Locale)?\s*=\s*'([^']+)'/)
+	if (!match) {
+		throw new Error('Could not locate DEFAULT_LOCALE in src/types/i18n.ts')
+	}
+	return match[1]
+}
+
 function validateIcuMessages(label, catalog) {
+	if (!catalog || typeof catalog !== 'object' || Array.isArray(catalog)) {
+		throw new Error(`[${label}] Translation catalog must be a JSON object`)
+	}
 	for (const [id, msg] of Object.entries(catalog)) {
 		if (typeof msg !== 'string' || msg.trim() === '') {
 			throw new Error(`[${label}] Empty or non-string message for key "${id}"`)
@@ -43,75 +55,99 @@ function validateIcuMessages(label, catalog) {
 	}
 }
 
+export function extractCodeMessageIds() {
+	const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nuage-i18n-'))
+	try {
+		const extractedPath = path.join(tmpDir, 'extracted.json')
+		execFileSync(
+			formatjsBin,
+			['extract', 'src/**/*.{ts,tsx}', '--throws', '--out-file', extractedPath],
+			{ cwd: frontendDir, stdio: 'pipe' }
+		)
+		const extracted = JSON.parse(fs.readFileSync(extractedPath, 'utf8'))
+		return Object.keys(extracted).sort()
+	} finally {
+		fs.rmSync(tmpDir, { recursive: true, force: true })
+	}
+}
+
 export function verifyTranslations({
 	catalogFiles = fs
 		.readdirSync(localesDir)
 		.filter((name) => name.endsWith('.json'))
 		.sort()
 		.map((name) => path.join(localesDir, name)),
-	supportedLocales = readSupportedLocaleCodes()
+	supportedLocales = readSupportedLocaleCodes(),
+	sourceLocale = readDefaultLocaleCode(),
+	codeMessageIds
 } = {}) {
+	const catalogByLocale = new Map()
+	for (const file of catalogFiles) {
+		const localeCode = path.basename(file, '.json')
+		if (catalogByLocale.has(localeCode)) {
+			throw new Error(`Duplicate translation catalog for locale "${localeCode}": ${file}`)
+		}
+		catalogByLocale.set(localeCode, file)
+	}
+
 	for (const code of supportedLocales) {
-		if (code === 'ja') continue
-		const expectedPath = path.join(localesDir, `${code}.json`)
-		if (!catalogFiles.some((f) => path.resolve(f) === path.resolve(expectedPath))) {
+		if (!catalogByLocale.has(code)) {
+			const expectedPath = path.join(localesDir, `${code}.json`)
 			throw new Error(`Missing translation catalog for supported locale "${code}": ${expectedPath}`)
 		}
 	}
 
-	const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nuage-i18n-'))
-	try {
-		const extractedPath = path.join(tmpDir, 'extracted.json')
-		const jaSourcePath = path.join(tmpDir, 'ja.json')
+	const sourceFile = catalogByLocale.get(sourceLocale)
+	if (!sourceFile) {
+		const expectedPath = path.join(localesDir, `${sourceLocale}.json`)
+		throw new Error(`Missing source locale catalog "${sourceLocale}": ${expectedPath}`)
+	}
 
+	const parsedCatalogs = new Map()
+	for (const file of catalogFiles) {
+		const catalog = JSON.parse(fs.readFileSync(file, 'utf8'))
+		validateIcuMessages(path.basename(file), catalog)
+		parsedCatalogs.set(file, catalog)
+	}
+
+	const sourceCatalog = parsedCatalogs.get(sourceFile)
+	const expectedIds = new Set(codeMessageIds ?? extractCodeMessageIds())
+	const sourceIds = new Set(Object.keys(sourceCatalog))
+
+	const missingInSource = [...expectedIds].filter((id) => !sourceIds.has(id)).sort()
+	if (missingInSource.length > 0) {
+		throw new Error(
+			`Missing keys in ${path.basename(sourceFile)} (used in code): ${missingInSource.join(', ')}`
+		)
+	}
+
+	const extraInSource = [...sourceIds].filter((id) => !expectedIds.has(id)).sort()
+	if (extraInSource.length > 0) {
+		throw new Error(
+			`Extra keys in ${path.basename(sourceFile)} (unused in code): ${extraInSource.join(', ')}`
+		)
+	}
+
+	try {
 		execFileSync(
 			formatjsBin,
-			['extract', 'src/**/*.{ts,tsx}', '--throws', '--out-file', extractedPath],
-			{ cwd: frontendDir, stdio: 'pipe' }
+			[
+				'verify',
+				'--source-locale',
+				sourceLocale,
+				'--missing-keys',
+				'--extra-keys',
+				'--structural-equality',
+				...catalogFiles
+			],
+			{ cwd: frontendDir, encoding: 'utf8', stdio: 'pipe' }
 		)
-
-		const extracted = JSON.parse(fs.readFileSync(extractedPath, 'utf8'))
-		const jaCatalog = {}
-		for (const id of Object.keys(extracted).sort()) {
-			const entry = extracted[id]
-			if (!entry || typeof entry.defaultMessage !== 'string') {
-				throw new Error(`Extracted message "${id}" is missing defaultMessage`)
-			}
-			jaCatalog[id] = entry.defaultMessage
-		}
-		fs.writeFileSync(jaSourcePath, JSON.stringify(jaCatalog, null, 2) + '\n', 'utf8')
-
-		validateIcuMessages('ja (extracted)', jaCatalog)
-
-		for (const file of catalogFiles) {
-			const catalog = JSON.parse(fs.readFileSync(file, 'utf8'))
-			validateIcuMessages(path.basename(file), catalog)
-		}
-
-		try {
-			execFileSync(
-				formatjsBin,
-				[
-					'verify',
-					'--source-locale',
-					'ja',
-					'--missing-keys',
-					'--extra-keys',
-					'--structural-equality',
-					jaSourcePath,
-					...catalogFiles
-				],
-				{ cwd: frontendDir, encoding: 'utf8', stdio: 'pipe' }
-			)
-		} catch (err) {
-			const detail = [err?.stdout, err?.stderr].filter(Boolean).join('\n').trim()
-			throw new Error(detail || (err instanceof Error ? err.message : String(err)))
-		}
-
-		return { count: Object.keys(jaCatalog).length, catalogs: catalogFiles.length }
-	} finally {
-		fs.rmSync(tmpDir, { recursive: true, force: true })
+	} catch (err) {
+		const detail = [err?.stdout, err?.stderr].filter(Boolean).join('\n').trim()
+		throw new Error(detail || (err instanceof Error ? err.message : String(err)))
 	}
+
+	return { count: Object.keys(sourceCatalog).length, catalogs: catalogFiles.length }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {

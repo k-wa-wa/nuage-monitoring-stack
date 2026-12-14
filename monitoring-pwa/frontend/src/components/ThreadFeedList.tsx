@@ -12,16 +12,13 @@ const messages = defineMessages<{
 	resolvedInHoursMinutes: { hours: number; minutes: number }
 }>({
 	resolvedInSeconds: {
-		id: 'feed.resolvedInSeconds',
-		defaultMessage: '{seconds, plural, other{{seconds, number}秒で解決}}'
+		id: 'feed.resolvedInSeconds'
 	},
 	resolvedInMinutes: {
-		id: 'feed.resolvedInMinutes',
-		defaultMessage: '{minutes, plural, other{{minutes, number}分で解決}}'
+		id: 'feed.resolvedInMinutes'
 	},
 	resolvedInHoursMinutes: {
-		id: 'feed.resolvedInHoursMinutes',
-		defaultMessage: '{hours, number}時間{minutes, number}分で解決'
+		id: 'feed.resolvedInHoursMinutes'
 	}
 })
 

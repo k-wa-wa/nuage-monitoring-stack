@@ -10,32 +10,25 @@ import { ChannelNotificationIcon } from './ChannelDetailsModal'
 
 const messages = defineMessages({
 	searchPlaceholder: {
-		id: 'channelNav.searchPlaceholder',
-		defaultMessage: '検索'
+		id: 'channelNav.searchPlaceholder'
 	},
 	searchResults: {
-		id: 'channelNav.searchResults',
-		defaultMessage: '検索結果'
+		id: 'channelNav.searchResults'
 	},
 	searchNoResults: {
-		id: 'channelNav.searchNoResults',
-		defaultMessage: '見つからなかった'
+		id: 'channelNav.searchNoResults'
 	},
 	channels: {
-		id: 'channelNav.channels',
-		defaultMessage: 'チャンネル'
+		id: 'channelNav.channels'
 	},
 	channelsEmpty: {
-		id: 'channelNav.channelsEmpty',
-		defaultMessage: 'チャンネルはまだない'
+		id: 'channelNav.channelsEmpty'
 	},
 	dms: {
-		id: 'channelNav.dms',
-		defaultMessage: 'ダイレクトメッセージ'
+		id: 'channelNav.dms'
 	},
 	dmsEmpty: {
-		id: 'channelNav.dmsEmpty',
-		defaultMessage: 'DM はまだない'
+		id: 'channelNav.dmsEmpty'
 	}
 })
 

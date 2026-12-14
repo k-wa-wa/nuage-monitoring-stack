@@ -16,47 +16,37 @@ const messages = defineMessages<{
 	filterResolved: {}
 }>({
 	title: {
-		id: 'alerts.title',
-		defaultMessage: 'アラート'
+		id: 'alerts.title'
 	},
 	loading: {
-		id: 'alerts.loading',
-		defaultMessage: 'アラートを読み込んでいる…'
+		id: 'alerts.loading'
 	},
 	filterLabel: {
-		id: 'alerts.filterLabel',
-		defaultMessage: 'アラートの絞り込み'
+		id: 'alerts.filterLabel'
 	},
 	filterAll: {
-		id: 'alerts.filter.all',
-		defaultMessage: 'すべて'
+		id: 'alerts.filter.all'
 	},
 	filterFiring: {
-		id: 'alerts.filter.firing',
-		defaultMessage: '発生中'
+		id: 'alerts.filter.firing'
 	},
 	filterFiringWithCount: {
-		id: 'alerts.filter.firingWithCount',
-		defaultMessage: '発生中 {count, number}'
+		id: 'alerts.filter.firingWithCount'
 	},
 	filterResolved: {
-		id: 'alerts.filter.resolved',
-		defaultMessage: '解決済み'
+		id: 'alerts.filter.resolved'
 	}
 })
 
 const emptyMessages = defineMessages<Record<AlertFilter, {}>>({
 	all: {
-		id: 'alerts.empty.all',
-		defaultMessage: 'アラートはまだない。'
+		id: 'alerts.empty.all'
 	},
 	firing: {
-		id: 'alerts.empty.firing',
-		defaultMessage: '発生中のアラートはない。'
+		id: 'alerts.empty.firing'
 	},
 	resolved: {
-		id: 'alerts.empty.resolved',
-		defaultMessage: '解決済みのアラートはない。'
+		id: 'alerts.empty.resolved'
 	}
 })
 

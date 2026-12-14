@@ -141,56 +141,120 @@ describe('FormatJS 翻訳検証 (i18n-verify)', () => {
 	test('現在の翻訳カタログは欠落・余剰キー・ICU 不備がなく通る', () => {
 		const result = verifyTranslations()
 		expect(result.count).toBeGreaterThan(50)
-		expect(result.catalogs).toBeGreaterThanOrEqual(1)
+		expect(result.catalogs).toBe(2)
+
+		const jaCatalog = JSON.parse(
+			fs.readFileSync(path.resolve(import.meta.dir, '../src/i18n/locales/ja.json'), 'utf8')
+		) as Record<string, string>
+		const enCatalog = JSON.parse(
+			fs.readFileSync(path.resolve(import.meta.dir, '../src/i18n/locales/en.json'), 'utf8')
+		) as Record<string, string>
+		expect(Object.keys(jaCatalog)).toEqual(Object.keys(enCatalog))
 	})
 
-	test('翻訳キー欠落・余剰キー・変数欠落・ICU 構文不備を検出して失敗し、正常なコピーは通る', () => {
+	test('ja.json / en.json のキー欠落・余剰・構造不一致・空文字・ICU 不備・カタログ欠落を検出し、正常なコピーは通る', () => {
+		const jaCatalog = JSON.parse(
+			fs.readFileSync(path.resolve(import.meta.dir, '../src/i18n/locales/ja.json'), 'utf8')
+		) as Record<string, string>
 		const enCatalog = JSON.parse(
 			fs.readFileSync(path.resolve(import.meta.dir, '../src/i18n/locales/en.json'), 'utf8')
 		) as Record<string, string>
 		const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nuage-i18n-test-'))
 		try {
-			const testCatalogFile = path.join(tmpDir, 'en.json')
+			const tmpJaFile = path.join(tmpDir, 'ja.json')
+			const tmpEnFile = path.join(tmpDir, 'en.json')
 
-			// 一時ディレクトリの有効なコピーは supportedLocales: ['ja'] で正しく通る
-			fs.writeFileSync(testCatalogFile, JSON.stringify(enCatalog), 'utf8')
+			// 0. 一時ディレクトリの有効なコピーは supportedLocales: ['ja', 'en'] で正しく通る
+			fs.writeFileSync(tmpJaFile, JSON.stringify(jaCatalog), 'utf8')
+			fs.writeFileSync(tmpEnFile, JSON.stringify(enCatalog), 'utf8')
 			expect(
-				verifyTranslations({ catalogFiles: [testCatalogFile], supportedLocales: ['ja'] }).count
+				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] }).count
 			).toBeGreaterThan(50)
 
-			// 1. 翻訳キー欠落
-			const missing = { ...enCatalog }
-			delete missing['nav.home']
-			fs.writeFileSync(testCatalogFile, JSON.stringify(missing), 'utf8')
+			// 1. en.json の翻訳キー欠落
+			const missingEn = { ...enCatalog }
+			delete missingEn['nav.home']
+			fs.writeFileSync(tmpEnFile, JSON.stringify(missingEn), 'utf8')
 			expect(() =>
-				verifyTranslations({ catalogFiles: [testCatalogFile], supportedLocales: ['ja'] })
+				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] })
 			).toThrow(/Missing translation keys for locale en[\s\S]*nav\.home/)
 
-			// 2. 余剰キー
-			const extra = { ...enCatalog, 'unknown.extra.key': 'extra' }
-			fs.writeFileSync(testCatalogFile, JSON.stringify(extra), 'utf8')
+			// 2. en.json の余剰キー
+			const extraEn = { ...enCatalog, 'unknown.extra.key': 'extra' }
+			fs.writeFileSync(tmpEnFile, JSON.stringify(extraEn), 'utf8')
 			expect(() =>
-				verifyTranslations({ catalogFiles: [testCatalogFile], supportedLocales: ['ja'] })
+				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] })
 			).toThrow(/Extra translation keys for locale en[\s\S]*unknown\.extra\.key/)
 
-			// 3. 変数欠落 ({botName})
-			const missingArg = { ...enCatalog, 'channel.dmIntro': 'Direct message history.' }
-			fs.writeFileSync(testCatalogFile, JSON.stringify(missingArg), 'utf8')
+			// 3. en.json の変数欠落 ({botName})
+			const missingArgEn = { ...enCatalog, 'channel.dmIntro': 'Direct message history.' }
+			fs.writeFileSync(tmpEnFile, JSON.stringify(missingArgEn), 'utf8')
 			expect(() =>
-				verifyTranslations({ catalogFiles: [testCatalogFile], supportedLocales: ['ja'] })
+				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] })
 			).toThrow(/structurally different[\s\S]*channel\.dmIntro/)
 
-			// 4. ICU 構文不備
-			const brokenIcu = { ...enCatalog, 'common.repliesCount': '{count, plural, broken' }
-			fs.writeFileSync(testCatalogFile, JSON.stringify(brokenIcu), 'utf8')
+			// 4. en.json の ICU 構文不備
+			const brokenIcuEn = { ...enCatalog, 'common.repliesCount': '{count, plural, broken' }
+			fs.writeFileSync(tmpEnFile, JSON.stringify(brokenIcuEn), 'utf8')
 			expect(() =>
-				verifyTranslations({ catalogFiles: [testCatalogFile], supportedLocales: ['ja'] })
+				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] })
 			).toThrow(/Invalid ICU syntax for key "common\.repliesCount"/)
 
-			// 5. supportedLocales にある言語のカタログファイル欠落
+			// 5. en.json の空文字
+			const emptyEn = { ...enCatalog, 'nav.home': '   ' }
+			fs.writeFileSync(tmpEnFile, JSON.stringify(emptyEn), 'utf8')
 			expect(() =>
-				verifyTranslations({ catalogFiles: [testCatalogFile], supportedLocales: ['ja', 'en'] })
+				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] })
+			).toThrow(/\[en\.json\] Empty or non-string message for key "nav\.home"/)
+
+			// 6. ja.json のキー欠落 (コードに id があるが ja.json に無い)
+			fs.writeFileSync(tmpEnFile, JSON.stringify(enCatalog), 'utf8')
+			const missingJa = { ...jaCatalog }
+			delete missingJa['nav.home']
+			fs.writeFileSync(tmpJaFile, JSON.stringify(missingJa), 'utf8')
+			expect(() =>
+				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] })
+			).toThrow(/Missing keys in ja\.json \(used in code\): nav\.home/)
+
+			// 7. ja.json の余剰キー (コードに無い id が ja.json にある)
+			const extraJa = { ...jaCatalog, 'unknown.extra.key': '余分' }
+			fs.writeFileSync(tmpJaFile, JSON.stringify(extraJa), 'utf8')
+			expect(() =>
+				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] })
+			).toThrow(/Extra keys in ja\.json \(unused in code\): unknown\.extra\.key/)
+
+			// 8. コードに新規 id を足したが ja.json に足し忘れた
+			fs.writeFileSync(tmpJaFile, JSON.stringify(jaCatalog), 'utf8')
+			expect(() =>
+				verifyTranslations({
+					catalogFiles: [tmpJaFile, tmpEnFile],
+					supportedLocales: ['ja', 'en'],
+					codeMessageIds: [...Object.keys(jaCatalog), 'new.added.key']
+				})
+			).toThrow(/Missing keys in ja\.json \(used in code\): new\.added\.key/)
+
+			// 9. ja.json の ICU 構文不備・空文字
+			const brokenIcuJa = { ...jaCatalog, 'common.repliesCount': '{count, plural, broken' }
+			fs.writeFileSync(tmpJaFile, JSON.stringify(brokenIcuJa), 'utf8')
+			expect(() =>
+				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] })
+			).toThrow(/\[ja\.json\] Invalid ICU syntax for key "common\.repliesCount"/)
+
+			const emptyJa = { ...jaCatalog, 'nav.home': '' }
+			fs.writeFileSync(tmpJaFile, JSON.stringify(emptyJa), 'utf8')
+			expect(() =>
+				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] })
+			).toThrow(/\[ja\.json\] Empty or non-string message for key "nav\.home"/)
+
+			// 10. supportedLocales にある言語のカタログファイル欠落 (en / ja)
+			fs.writeFileSync(tmpJaFile, JSON.stringify(jaCatalog), 'utf8')
+			expect(() =>
+				verifyTranslations({ catalogFiles: [tmpJaFile], supportedLocales: ['ja', 'en'] })
 			).toThrow(/Missing translation catalog for supported locale "en"/)
+
+			expect(() =>
+				verifyTranslations({ catalogFiles: [tmpEnFile], supportedLocales: ['ja', 'en'] })
+			).toThrow(/Missing translation catalog for supported locale "ja"/)
 		} finally {
 			fs.rmSync(tmpDir, { recursive: true, force: true })
 		}
