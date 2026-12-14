@@ -274,7 +274,7 @@ describe('FormatJS 翻訳検証 (i18n-verify)', () => {
 				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] })
 			).toThrow(/\[en\.json\] Keys must be sorted in lexicographical order/)
 
-			// 12. キー命名規則の検査 (4 階層超、lowerCamel 違反、役割語彙違反をすべて列挙し、横断名前空間の特例を許す)
+			// 12. キー命名規則の検査 (2〜4 階層外、lowerCamel 違反、役割語彙違反をすべて列挙し、横断名前空間の特例を許す)
 			const sortObject = (obj: Record<string, string>) =>
 				Object.fromEntries(Object.entries(obj).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
 
@@ -303,12 +303,14 @@ describe('FormatJS 翻訳検証 (i18n-verify)', () => {
 			).toBe(Object.keys(validCustomCatalog).length)
 
 			const invalidNameKeys: Record<string, string> = {
+				common: '1階層',
 				'common.a.b.c.d': '5階層',
 				'common.snake_case': 'スネーク',
 				'settings.Upper.title': 'アッパー',
 				'settings.a.b.c.title': '5階層',
 				'settings.account.name': '語彙無し',
-				'settings.context': '役割大文字無し'
+				'settings.context': '役割大文字無し',
+				title: '1階層'
 			}
 			const invalidJaCatalog = sortObject({ ...jaCatalog, ...invalidNameKeys })
 			const invalidEnCatalog = sortObject({ ...enCatalog, ...invalidNameKeys })
@@ -325,9 +327,8 @@ describe('FormatJS 翻訳検証 (i18n-verify)', () => {
 				thrownMessage = err instanceof Error ? err.message : String(err)
 			}
 			expect(thrownMessage).toMatch(/\[ja\.json\] Invalid i18n key name\(s\):/)
-			for (const badKey of Object.keys(invalidNameKeys)) {
-				expect(thrownMessage).toContain(badKey)
-			}
+			const reportedKeys = thrownMessage.replace(/^.*Invalid i18n key name\(s\):\s*/, '').split(', ')
+			expect(reportedKeys.sort()).toEqual(Object.keys(invalidNameKeys).sort())
 		} finally {
 			fs.rmSync(tmpDir, { recursive: true, force: true })
 		}

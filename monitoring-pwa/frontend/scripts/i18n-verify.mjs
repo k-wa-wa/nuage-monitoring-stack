@@ -83,7 +83,7 @@ function validateKeyNames(label, catalog) {
 	const invalid = []
 	for (const id of Object.keys(catalog)) {
 		const segments = id.split('.')
-		const validDepth = segments.length <= 4
+		const validDepth = segments.length >= 2 && segments.length <= 4
 		const validCamel = segments.every((seg) => KEY_SEGMENT_RE.test(seg))
 		const validRole = EXEMPT_KEY_SCOPES.has(segments[0]) || hasValidRoleSuffix(segments[segments.length - 1])
 		if (!validDepth || !validCamel || !validRole) {
