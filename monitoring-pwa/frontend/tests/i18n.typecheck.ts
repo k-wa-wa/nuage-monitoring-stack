@@ -51,7 +51,8 @@ export function verifyAppMessageTypeContracts(t: TFunction, flag: boolean, part:
 	// @ts-expect-error 引数が必要な候補が含まれるため引数なしは型エラー
 	t(mixedId)
 
-	// 10. 文字列を組み立てた ID
+	// 10. 文字列（string 型）を組み立てた ID
+	// 注: 狭いリテラル和集合の組み立ては型としては和集合に展開されるため通り、i18n:verify の未使用キー検査で落ちる
 	const dynamicId = `alerts.${part}`
 	// @ts-expect-error 動的に組み立てた string 型 ID は型エラー
 	t(dynamicId)

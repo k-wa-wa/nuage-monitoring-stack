@@ -4,25 +4,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse } from '@formatjs/icu-messageformat-parser'
 import ts from 'typescript'
-import { defaultFrontendDir, readDefaultLocaleCode, readSupportedLocaleCodes } from './config.mjs'
+import { getDefaultI18nConfig } from './config.mjs'
 import { generateMessageArgsSource } from './generate-types.mjs'
 
-const KEY_SEGMENT_RE = /^[a-z][a-zA-Z0-9]*$/
-const EXEMPT_KEY_SCOPES = new Set(['common', 'error', 'ui', 'locale'])
-const ITEM_ROLES = [
-	'title',
-	'subtitle',
-	'label',
-	'ariaLabel',
-	'placeholder',
-	'description',
-	'note',
-	'empty',
-	'toast',
-	'alt',
-	'text'
-]
-const FORBIDDEN_IDENTIFIERS = new Set(['formatMessage', 'defineMessages', 'defineMessage', 'FormattedMessage'])
+const DEFAULT_FORBIDDEN_IDENTIFIERS = new Set(['formatMessage', 'defineMessages', 'defineMessage', 'FormattedMessage'])
 
 function validateIcuMessages(label, catalog) {
 	if (!catalog || typeof catalog !== 'object' || Array.isArray(catalog)) {
@@ -41,21 +26,23 @@ function validateIcuMessages(label, catalog) {
 	}
 }
 
-function hasValidRoleSuffix(segment) {
-	return ITEM_ROLES.some((role) => {
+function hasValidRoleSuffix(segment, itemRoles) {
+	return itemRoles.some((role) => {
 		if (segment === role) return true
 		const capitalized = role[0].toUpperCase() + role.slice(1)
 		return segment.length > capitalized.length && segment.endsWith(capitalized)
 	})
 }
 
-function validateKeyNames(label, catalog) {
+function validateKeyNames(label, catalog, keyNamingRules) {
+	if (!keyNamingRules) return
+	const { segmentPattern, minDepth, maxDepth, exemptScopes, itemRoles } = keyNamingRules
 	const invalid = []
 	for (const id of Object.keys(catalog)) {
 		const segments = id.split('.')
-		const validDepth = segments.length >= 2 && segments.length <= 4
-		const validCamel = segments.every((seg) => KEY_SEGMENT_RE.test(seg))
-		const validRole = EXEMPT_KEY_SCOPES.has(segments[0]) || hasValidRoleSuffix(segments[segments.length - 1])
+		const validDepth = segments.length >= minDepth && segments.length <= maxDepth
+		const validCamel = segments.every((seg) => segmentPattern.test(seg))
+		const validRole = exemptScopes.has(segments[0]) || hasValidRoleSuffix(segments[segments.length - 1], itemRoles)
 		if (!validDepth || !validCamel || !validRole) {
 			invalid.push(id)
 		}
@@ -119,13 +106,17 @@ export function collectUsedStringLiterals({ srcDir, excludedDirs }) {
 	return literals
 }
 
-export function findForbiddenI18nUsages({ srcDir, i18nDir }) {
+export function findForbiddenI18nUsages({
+	srcDir,
+	i18nDir,
+	forbiddenIdentifiers = DEFAULT_FORBIDDEN_IDENTIFIERS
+}) {
 	const violations = []
 	const files = collectSourceFiles(srcDir, [i18nDir])
 	for (const file of files) {
 		const sf = parseSourceFile(file)
 		const visit = (node) => {
-			if (ts.isIdentifier(node) && FORBIDDEN_IDENTIFIERS.has(node.text)) {
+			if (ts.isIdentifier(node) && forbiddenIdentifiers.has(node.text)) {
 				const { line, character } = sf.getLineAndCharacterOfPosition(node.getStart(sf))
 				const relPath = path.relative(srcDir, file).replace(/\\/g, '/')
 				violations.push(`${relPath}:${line + 1}:${character + 1} (${node.text})`)
@@ -153,30 +144,37 @@ function verifyGeneratedTypesFreshness({ sourceCatalog, generatedTypesFile }) {
 }
 
 export function verifyTranslations(options = {}) {
-	const frontendDir = options.frontendDir ?? defaultFrontendDir
-	const srcDir = options.srcDir ?? path.join(frontendDir, 'src')
-	const i18nDir = options.i18nDir ?? path.join(srcDir, 'i18n')
-	const localesDir = options.localesDir ?? path.join(i18nDir, 'locales')
-	const generatedDir = options.generatedDir ?? path.join(i18nDir, 'generated')
-	const typesI18nPath = options.typesI18nPath ?? path.join(frontendDir, 'src/types/i18n.ts')
+	const config = getDefaultI18nConfig({
+		frontendDir: options.frontendDir,
+		srcDir: options.srcDir,
+		i18nDir: options.i18nDir,
+		localesDir: options.localesDir,
+		generatedDir: options.generatedDir,
+		generatedTypesFile: options.generatedTypesFile,
+		typesI18nPath: options.typesI18nPath,
+		supportedLocales: options.supportedLocales,
+		defaultLocale: options.sourceLocale,
+		keyNamingRules: options.keyNamingRules
+	})
 	const hasCustomCatalogFiles = options.catalogFiles !== undefined
 	const catalogFiles =
 		options.catalogFiles ??
 		fs
-			.readdirSync(localesDir)
+			.readdirSync(config.localesDir)
 			.filter((name) => name.endsWith('.json'))
 			.sort()
-			.map((name) => path.join(localesDir, name))
-	const supportedLocales = options.supportedLocales ?? readSupportedLocaleCodes(typesI18nPath)
-	const sourceLocale = options.sourceLocale ?? readDefaultLocaleCode(typesI18nPath)
+			.map((name) => path.join(config.localesDir, name))
 	const generatedTypesFile =
 		options.generatedTypesFile !== undefined
 			? options.generatedTypesFile
 			: hasCustomCatalogFiles
 				? null
-				: path.join(generatedDir, 'messageArgs.ts')
-	const formatjsBin = options.formatjsBin ?? path.join(frontendDir, 'node_modules/.bin/formatjs')
+				: config.generatedTypesFile
+	const formatjsBin = options.formatjsBin ?? path.join(config.frontendDir, 'node_modules/.bin/formatjs')
 	const checkForbiddenApis = options.checkForbiddenApis ?? !hasCustomCatalogFiles
+	const forbiddenIdentifiers = options.forbiddenIdentifiers
+		? new Set(options.forbiddenIdentifiers)
+		: DEFAULT_FORBIDDEN_IDENTIFIERS
 
 	const catalogByLocale = new Map()
 	for (const file of catalogFiles) {
@@ -187,17 +185,17 @@ export function verifyTranslations(options = {}) {
 		catalogByLocale.set(localeCode, file)
 	}
 
-	for (const code of supportedLocales) {
+	for (const code of config.supportedLocales) {
 		if (!catalogByLocale.has(code)) {
-			const expectedPath = path.join(localesDir, `${code}.json`)
+			const expectedPath = path.join(config.localesDir, `${code}.json`)
 			throw new Error(`Missing translation catalog for supported locale "${code}": ${expectedPath}`)
 		}
 	}
 
-	const sourceFile = catalogByLocale.get(sourceLocale)
+	const sourceFile = catalogByLocale.get(config.defaultLocale)
 	if (!sourceFile) {
-		const expectedPath = path.join(localesDir, `${sourceLocale}.json`)
-		throw new Error(`Missing source locale catalog "${sourceLocale}": ${expectedPath}`)
+		const expectedPath = path.join(config.localesDir, `${config.defaultLocale}.json`)
+		throw new Error(`Missing source locale catalog "${config.defaultLocale}": ${expectedPath}`)
 	}
 
 	const parsedCatalogs = new Map()
@@ -209,7 +207,8 @@ export function verifyTranslations(options = {}) {
 
 	const sourceCatalog = parsedCatalogs.get(sourceFile)
 	const usedLiterals =
-		options.usedStringLiterals ?? collectUsedStringLiterals({ srcDir, excludedDirs: [localesDir, generatedDir] })
+		options.usedStringLiterals ??
+		collectUsedStringLiterals({ srcDir: config.srcDir, excludedDirs: [config.localesDir, config.generatedDir] })
 	const unusedKeys = Object.keys(sourceCatalog)
 		.filter((id) => !usedLiterals.has(id))
 		.sort()
@@ -223,13 +222,13 @@ export function verifyTranslations(options = {}) {
 			[
 				'verify',
 				'--source-locale',
-				sourceLocale,
+				config.defaultLocale,
 				'--missing-keys',
 				'--extra-keys',
 				'--structural-equality',
 				...catalogFiles
 			],
-			{ cwd: frontendDir, encoding: 'utf8', stdio: 'pipe' }
+			{ cwd: config.frontendDir, encoding: 'utf8', stdio: 'pipe' }
 		)
 	} catch (err) {
 		const detail = [err?.stdout, err?.stderr].filter(Boolean).join('\n').trim()
@@ -239,7 +238,7 @@ export function verifyTranslations(options = {}) {
 	for (const [file, catalog] of parsedCatalogs) {
 		const label = path.basename(file)
 		validateKeyOrder(label, catalog)
-		validateKeyNames(label, catalog)
+		validateKeyNames(label, catalog, config.keyNamingRules)
 	}
 
 	if (generatedTypesFile) {
@@ -247,7 +246,11 @@ export function verifyTranslations(options = {}) {
 	}
 
 	if (checkForbiddenApis) {
-		const forbidden = findForbiddenI18nUsages({ srcDir, i18nDir })
+		const forbidden = findForbiddenI18nUsages({
+			srcDir: config.srcDir,
+			i18nDir: config.i18nDir,
+			forbiddenIdentifiers
+		})
 		if (forbidden.length > 0) {
 			throw new Error(
 				`Forbidden direct react-intl message API usage outside src/i18n (use t() instead): ${forbidden.join(', ')}`

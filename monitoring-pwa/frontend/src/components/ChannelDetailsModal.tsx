@@ -1,6 +1,6 @@
 import { Button, ListItem, ListRadioGroup, ListRadioItem, ListSection, Modal, Spinner } from '@nuage/ui'
 import { Bell, BellOff, Check, ChevronLeft, VolumeX } from 'lucide-react'
-import { NOTIFICATION_MODE_LABEL_IDS } from '../i18n/channelNotifications'
+import { NOTIFICATION_MODE_LABEL_IDS, notificationModeLabelId } from '../i18n/channelNotifications'
 import type { MessageId } from '../i18n/t'
 import { useT } from '../i18n/useT'
 import type { Channel, ChannelNotificationMode } from '../types/chat'
@@ -63,7 +63,7 @@ export default function ChannelDetailsModal({
 	onSelectMode
 }: ChannelDetailsModalProps) {
 	const t = useT()
-	const currentModeLabel = t(NOTIFICATION_MODE_LABEL_IDS[mode])
+	const currentModeLabel = t(notificationModeLabelId(mode))
 
 	const topic = channel?.topic?.trim() || ''
 	const purpose = channel?.purpose?.trim() || ''

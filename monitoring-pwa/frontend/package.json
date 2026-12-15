@@ -34,6 +34,7 @@
   "devDependencies": {
     "@formatjs/cli": "^6.23.2",
     "@formatjs/icu-messageformat-parser": "^3.5.23",
+    "@formatjs/intl": "^6.2.1",
     "@playwright/test": "^1.65.1",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^24.13.2",

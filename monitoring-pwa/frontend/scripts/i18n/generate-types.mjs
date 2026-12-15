@@ -54,11 +54,11 @@ function mergeArgTypes(id, argName, existing, incoming) {
 		return { kind: 'number' }
 	}
 
-	// {x} (string) と {x, select, ...} の組み合わせは select 側に絞れる
-	if (existing.kind === 'string' && incoming.kind === 'select') {
+	// {x} (無指定の string) は他の具体的な引数型と矛盾しないため、より強い型に絞る
+	if (existing.kind === 'string' && (incoming.kind === 'select' || incoming.kind === 'number' || incoming.kind === 'date')) {
 		return incoming
 	}
-	if (existing.kind === 'select' && incoming.kind === 'string') {
+	if ((existing.kind === 'select' || existing.kind === 'number' || existing.kind === 'date') && incoming.kind === 'string') {
 		return existing
 	}
 

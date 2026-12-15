@@ -8,10 +8,12 @@ import { createElement } from 'react'
 import { generateMessageArgsSource } from '../scripts/i18n/generate-types.mjs'
 import { verifyTranslations } from '../scripts/i18n/i18n-verify.mjs'
 import jaCatalogData from '../src/i18n/locales/ja.json'
+import { notificationModeLabelId } from '../src/i18n/channelNotifications'
 import { formatAppError } from '../src/i18n/errors'
 import { I18nProvider } from '../src/i18n/I18nProvider'
 import { createT } from '../src/i18n/t'
 import { useT } from '../src/i18n/useT'
+import type { ChannelNotificationMode } from '../src/types/chat'
 import { classifyDayLabel, formatMessageTime } from '../src/utils/date'
 import { detectBrowserLocale, matchSupportedLocale, resolveLocale } from '../src/utils/locale'
 
@@ -88,12 +90,15 @@ describe('I18nProvider と t()・複数形・エラー・日時フォーマッ�
 		)
 	}
 
-	test('React 非依存の createT でも @formatjs/intl 経由で文言を解決できる', () => {
+	test('React 非依存の createT でも @formatjs/intl 経由で文言を解決でき、未知の通知モードは normal にフォールバックする', () => {
 		const coreIntl = createCoreIntl({ locale: 'ja', messages: jaCatalogData }, createIntlCache())
 		const t = createT(coreIntl)
 		expect(t('alerts.title')).toBe('アラート')
 		expect(t('common.repliesCount', { count: 2 })).toBe('2 件の返信')
 		expect(formatAppError(t, { code: 'auth.http_error', status: 503 })).toBe('ログインに失敗した (HTTP 503)。')
+		expect(notificationModeLabelId('unexpected' as unknown as ChannelNotificationMode)).toBe(
+			'channelDetails.notifications.normal.label'
+		)
 	})
 
 	test('ロケールに応じて html の lang 属性を同期し、複数形とエラーを整形する', () => {
@@ -155,8 +160,11 @@ describe('ICU 引数型生成 (generate-types)', () => {
 				'common.none': '固定文言',
 				'common.plain': '{name} さん',
 				'common.count': '{count, plural, other{{count, number} 件}}',
+				'common.pluralPlain': '{n, plural, other{{n} 件}}',
 				'common.ordinal': '{rank, selectordinal, one{#位} other{#位}}',
 				'common.when': '{d, date} {t, time}',
+				'common.stringWithNumber': '{x} {x, number}',
+				'common.stringWithDate': '{x} {x, date}',
 				'common.selectWithOther': '{kind, select, alert{警告} dm{DM} other{その他}}'
 			}
 		})
@@ -164,8 +172,11 @@ describe('ICU 引数型生成 (generate-types)', () => {
 		expect(source).toContain("'common.none': {}")
 		expect(source).toContain("'common.plain': { name: string }")
 		expect(source).toContain("'common.count': { count: number }")
+		expect(source).toContain("'common.pluralPlain': { n: number }")
 		expect(source).toContain("'common.ordinal': { rank: number }")
 		expect(source).toContain("'common.when': { d: Date | number; t: Date | number }")
+		expect(source).toContain("'common.stringWithNumber': { x: number }")
+		expect(source).toContain("'common.stringWithDate': { x: Date | number }")
 		expect(source).toContain("'common.selectWithOther': { kind: 'alert' | 'dm' | string }")
 
 		expect(() =>
@@ -176,7 +187,7 @@ describe('ICU 引数型生成 (generate-types)', () => {
 
 		expect(() =>
 			generateMessageArgsSource({
-				catalog: { 'common.conflict': '{x} {x, number}' }
+				catalog: { 'common.conflict': '{x, number} {x, select, a{1} other{2}}' }
 			})
 		).toThrow(/Incompatible ICU argument types for "x"/)
 	})
@@ -300,6 +311,7 @@ describe('FormatJS 翻訳検証 (i18n-verify)', () => {
 					generatedDir: tmpGeneratedDir,
 					generatedTypesFile: tmpGeneratedFile,
 					supportedLocales: ['ja', 'en'],
+					sourceLocale: 'ja',
 					checkForbiddenApis: true
 				})
 			).toThrow(/Unused keys in ja\.json \(not found in code\): common\.unused/)
@@ -315,6 +327,7 @@ describe('FormatJS 翻訳検証 (i18n-verify)', () => {
 					generatedDir: tmpGeneratedDir,
 					generatedTypesFile: tmpGeneratedFile,
 					supportedLocales: ['ja', 'en'],
+					sourceLocale: 'ja',
 					checkForbiddenApis: true
 				})
 			).toThrow(/bun run i18n:types/)
@@ -329,6 +342,7 @@ describe('FormatJS 翻訳検証 (i18n-verify)', () => {
 					generatedDir: tmpGeneratedDir,
 					generatedTypesFile: tmpGeneratedFile,
 					supportedLocales: ['ja', 'en'],
+					sourceLocale: 'ja',
 					checkForbiddenApis: true
 				})
 			).toThrow(/bun run i18n:types/)
@@ -347,10 +361,43 @@ describe('FormatJS 翻訳検証 (i18n-verify)', () => {
 					generatedDir: tmpGeneratedDir,
 					generatedTypesFile: tmpGeneratedFile,
 					supportedLocales: ['ja', 'en'],
+					sourceLocale: 'ja',
 					checkForbiddenApis: true
 				}).count
 			).toBe(1)
 
+			// カスタム命名規則 (keyNamingRules: null) を渡せば単一アプリ用の任意キー形式も検証できる
+			const tmpSingleDir = path.join(tmpDir, 'single')
+			const tmpSingleSrcDir = path.join(tmpSingleDir, 'src')
+			const tmpSingleI18nDir = path.join(tmpSingleSrcDir, 'i18n')
+			const tmpSingleLocalesDir = path.join(tmpSingleI18nDir, 'locales')
+			const tmpSingleGeneratedDir = path.join(tmpSingleI18nDir, 'generated')
+			const tmpSingleGeneratedFile = path.join(tmpSingleGeneratedDir, 'messageArgs.ts')
+			fs.mkdirSync(path.join(tmpSingleSrcDir, 'pages'), { recursive: true })
+			fs.mkdirSync(tmpSingleLocalesDir, { recursive: true })
+			fs.mkdirSync(tmpSingleGeneratedDir, { recursive: true })
+			fs.writeFileSync(path.join(tmpSingleLocalesDir, 'ja.json'), JSON.stringify({ single_key: '単一' }), 'utf8')
+			fs.writeFileSync(path.join(tmpSingleSrcDir, 'pages/App.tsx'), "export const x = 'single_key'\n", 'utf8')
+			fs.writeFileSync(
+				tmpSingleGeneratedFile,
+				generateMessageArgsSource({ catalog: { single_key: '単一' } }),
+				'utf8'
+			)
+			expect(
+				verifyTranslations({
+					localesDir: tmpSingleLocalesDir,
+					srcDir: tmpSingleSrcDir,
+					i18nDir: tmpSingleI18nDir,
+					generatedDir: tmpSingleGeneratedDir,
+					generatedTypesFile: tmpSingleGeneratedFile,
+					supportedLocales: ['ja'],
+					sourceLocale: 'ja',
+					keyNamingRules: null,
+					checkForbiddenApis: true
+				}).count
+			).toBe(1)
+
+			// 禁止 API チェックの確認
 			fs.writeFileSync(
 				path.join(tmpSrcDir, 'pages/AlertsPage.tsx'),
 				"import { defineMessages } from 'react-intl'\nexport const x = 'alerts.title'\nconst m = defineMessages({})\n",
@@ -364,6 +411,7 @@ describe('FormatJS 翻訳検証 (i18n-verify)', () => {
 					generatedDir: tmpGeneratedDir,
 					generatedTypesFile: tmpGeneratedFile,
 					supportedLocales: ['ja', 'en'],
+					sourceLocale: 'ja',
 					checkForbiddenApis: true
 				})
 			).toThrow(/Forbidden direct react-intl message API usage outside src\/i18n[\s\S]*defineMessages/)

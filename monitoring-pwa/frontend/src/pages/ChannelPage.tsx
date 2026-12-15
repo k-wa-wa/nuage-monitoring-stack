@@ -8,7 +8,7 @@ import Composer from '../components/Composer'
 import MessageTimeline from '../components/MessageTimeline'
 import NewMessagesButton from '../components/NewMessagesButton'
 import { useChatScroll } from '../hooks/useChatScroll'
-import { NOTIFICATION_MODE_LABEL_IDS } from '../i18n/channelNotifications'
+import { notificationModeLabelId } from '../i18n/channelNotifications'
 import { formatAppError } from '../i18n/errors'
 import { useT } from '../i18n/useT'
 import { threadPath, useTabBase } from '../routes/paths'
@@ -80,7 +80,7 @@ export default function ChannelPage() {
 			: undefined
 		: channel?.topic
 	const notifMode = channelNotificationMode(channel)
-	const modeLabel = (m: ChannelNotificationMode) => t(NOTIFICATION_MODE_LABEL_IDS[m])
+	const modeLabel = (m: ChannelNotificationMode) => t(notificationModeLabelId(m))
 
 	const modalOpen = modalState !== null && modalState.channelId === channelId
 	const modalView = modalState?.view ?? 'details'

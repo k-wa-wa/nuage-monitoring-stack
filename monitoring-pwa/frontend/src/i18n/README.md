@@ -20,7 +20,7 @@ t('alerts.filter.firing.countLabel', { count: firingCount })
 
 ### 値で ID を選ぶとき（対応表の書き方）
 
-動的なキーの文字列組み立て（例: ``t(`alerts.${filter}`)``）は型エラーになり、書けない。状態や種別ごとに文言を切り替えるときは、`satisfies Record<X, MessageId>` で網羅性を検査した対応表を置き、引いてから `t()` に渡す。
+`string` 型を含む動的なキーの文字列組み立て（例: ``t(`alerts.${part}`)``）は型エラーになる。狭いリテラル和集合で組み立てた ID（例: `f: 'all' | 'firing' | 'resolved'` に対する ``t(`alerts.filter.${f}.empty`)``）は TypeScript 上でリテラル和集合に展開されるため型検査は通るが、コード上に完全なキーの文字列リテラルが現れないため `bun run i18n:verify` の未使用キー検査で落ちる。状態や種別ごとに文言を切り替えるときは、いずれの場合も `satisfies Record<X, MessageId>` で網羅性を検査した対応表を置き、引いてから `t()` に渡す。
 
 ```ts
 const ALERT_EMPTY_MESSAGE_IDS = {
@@ -49,10 +49,16 @@ t(ALERT_EMPTY_MESSAGE_IDS[filter])
 
 ### 将来の共通化の見込み
 
-今後、他アプリ（Next.js や React の単一言語アプリ等）にも文言検査の仕組みを横展開する際、`@nuage/ui/intl` のような共通パッケージへ切り出す見込みである。そのため、次の 2 層を分けて実装している。
+今後、他アプリ（Next.js や React の単一言語アプリ、非 React アプリ等）にも文言検査の仕組みを横展開する際、別リポジトリや別パッケージは増やさず `@nuage/ui` の下に切り出す見込みである。切り出し先は React 依存の有無で 2 つに分ける。
+
+- **React を使わない核（例: `@nuage/ui/intl`）**: `createT`・型・生成と検査の道具を置く。React を一切 import しないため、React 以外のアプリも核だけを取り出して使える。
+- **React 用（例: `@nuage/ui/intl/react`）**: `useT` を置く。
+
+今回の実装は `monitoring-pwa` の中に置きつつ、その切り出しに備えて次のように分離している。
 
 - `src/i18n/core.ts`: React やアプリ固有の型に依存しない `createT` と型定義の核。`@formatjs/intl` の `IntlShape` でも動作する。
-- `scripts/i18n/generate-types.mjs`・`scripts/i18n/i18n-verify.mjs`: カタログやソースのパス・ロケール設定を引数で受け取る汎用実装（アプリ固有の既定値は `scripts/i18n/config.mjs` に閉じている）。
+- `src/i18n/useT.ts`: React 用の `useT()`。
+- `scripts/i18n/generate-types.mjs`・`scripts/i18n/i18n-verify.mjs`: カタログやソースのパス・ロケール設定・命名規則（`keyNamingRules`）を引数で受け取る汎用実装（アプリ固有の既定パスと既定命名規則は `scripts/i18n/config.mjs` に閉じている）。
 
 ---
 
