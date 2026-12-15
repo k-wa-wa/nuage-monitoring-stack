@@ -36,29 +36,25 @@ t(ALERT_EMPTY_MESSAGE_IDS[filter])
 
 ### 型生成と検査（`i18n:types` / `i18n:verify`）
 
-1. 翻訳キーの追加・変更時は `ja.json` と `en.json` を更新し、`bun run i18n:types`（`scripts/i18n/generate-types.mjs`）を実行して `src/i18n/generated/messageArgs.ts` を再生成し、コミットする。
+1. 翻訳キーの追加・変更時は `ja.json` と `en.json` を更新し、`bun run i18n:types`（`@nuage/ui` が提供する CLI `nuage-i18n-types`）を実行して `src/i18n/generated/messageArgs.ts` を再生成し、コミットする。
    - 元のロケール（`ja.json`）の ICU 構文を `@formatjs/icu-messageformat-parser` で解析し、ID ごとの引数型を生成する（`plural`/`selectordinal`/`number` は `number`、`select` はリテラルユニオン（`other` があれば `string` を追加）、`date`/`time` は `Date | number`、その他 `{x}` は `string`、引数なしは `{}`、rich text タグはエラー）。
-2. `bun run i18n:verify`（`scripts/i18n/i18n-verify.mjs`）は次の項目を検査する。
+2. `bun run i18n:verify`（`@nuage/ui` が提供する CLI `nuage-i18n-verify`）は次の項目を検査する。
    - 全対応ロケールのカタログ存在・空文字禁止・ICU 構文
-   - `formatjs verify` によるロケール間のキー一致と ICU 構造一致
-   - `src/**/*.{ts,tsx}`（カタログ・生成物を除く）の文字列リテラル走査による未使用キーの不在
-   - キーの辞書順および命名規則
-   - `src/i18n/generated/messageArgs.ts` が最新であること（不一致なら `bun run i18n:types` を促す）
+   - ロケール間のキー一致と ICU 引数構造一致
+   - `src/**/*.{ts,tsx}`（カタログ・生成物を除く）の AST 文字列リテラル走査による未使用キーの不在
+   - キーの辞書順および命名規則（`DEFAULT_KEY_NAMING_RULES`）
+   - `src/i18n/generated/messageArgs.ts` が最新であること（不一致なら `nuage-i18n-types` を促す）
    - `src/i18n/` 外での `formatMessage`・`defineMessages`・`defineMessage`・`FormattedMessage` 未使用
 3. `bun run typecheck`（`tsc -b`）は `tests/i18n.typecheck.ts` を含めて型検査し、`t()` の ID・引数契約を検証する。
 
-### 将来の共通化の見込み
+### `@nuage/ui/intl` への共通化
 
-今後、他アプリ（Next.js や React の単一言語アプリ、非 React アプリ等）にも文言検査の仕組みを横展開する際、別リポジトリや別パッケージは増やさず `@nuage/ui` の下に切り出す見込みである。切り出し先は React 依存の有無で 2 つに分ける。
+汎用部分（`createT`・`useT`・型定義・`DEFAULT_KEY_NAMING_RULES`・`NuageI18nConfig`・型生成/検証 CLI）は `@nuage/ui`（v0.2.0）へ切り出し、`@nuage/ui/intl` の 1 つの入口と CLI（`nuage-i18n-types` / `nuage-i18n-verify`）に共通化した。
 
-- **React を使わない核（例: `@nuage/ui/intl`）**: `createT`・型・生成と検査の道具を置く。React を一切 import しないため、React 以外のアプリも核だけを取り出して使える。
-- **React 用（例: `@nuage/ui/intl/react`）**: `useT` を置く。
-
-今回の実装は `monitoring-pwa` の中に置きつつ、その切り出しに備えて次のように分離している。
-
-- `src/i18n/core.ts`: React やアプリ固有の型に依存しない `createT` と型定義の核。`@formatjs/intl` の `IntlShape` でも動作する。
-- `src/i18n/useT.ts`: React 用の `useT()`。
-- `scripts/i18n/generate-types.mjs`・`scripts/i18n/i18n-verify.mjs`: カタログやソースのパス・ロケール設定・命名規則（`keyNamingRules`）を引数で受け取る汎用実装（アプリ固有の既定パスと既定命名規則は `scripts/i18n/config.mjs` に閉じている）。
+- `@nuage/ui/intl`: `createT`・`useT`・型定義・既定命名規則を提供する入口。`createT` は `@formatjs/intl` の `IntlShape` でも動作する。
+- `nuage-i18n.config.mjs`: アプリ固有の設定ファイル。`src/types/i18n.ts` の `SUPPORTED_LOCALES` / `DEFAULT_LOCALE` を読み、カタログや生成先のパスを CLI へ渡す。
+- `src/i18n/t.ts`・`src/i18n/useT.ts`: 生成された `MessageArgs` に `@nuage/ui/intl` の `createT`・`useT` を束縛して公開するアプリ側ラッパー。
+- `src/i18n/locales/*.json`・`src/i18n/catalogs.ts`・`src/i18n/I18nProvider.tsx`・`src/i18n/errors.ts`・`src/i18n/uiLabels.ts`・`src/i18n/channelNotifications.ts`: アプリ固有のカタログと解決ロジック。
 
 ---
 
@@ -133,7 +129,7 @@ t(ALERT_EMPTY_MESSAGE_IDS[filter])
 ## 運用原則
 
 - **同じ意味の文言は 1 つのキーにまとめる**: 画面や部品ごとに複製しない。逆に、字面が同じでも文脈や意味が異なるものは分ける。
-- **辞書順の維持と機械検査**: カタログのキーは辞書順で並べる。規則への適合は `bun run i18n:verify`（`scripts/i18n/i18n-verify.mjs`）で自動検査する。
+- **辞書順の維持と機械検査**: カタログのキーは辞書順で並べる。規則への適合は `bun run i18n:verify`（`nuage-i18n-verify`）で自動検査する。
 - **全ロケール同一構成**: `ja.json` と `en.json` は同じキー集合・構造を持つ。
 
 ## 例

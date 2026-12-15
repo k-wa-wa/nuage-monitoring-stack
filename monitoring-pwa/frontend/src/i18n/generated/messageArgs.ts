@@ -1,4 +1,4 @@
-// このファイルは bun run i18n:types で自動生成される。手編集しないこと。
+// このファイルは nuage-i18n-types で自動生成される。手編集しないこと。
 
 export type MessageArgs = {
 	'alerts.filter.all.empty': {}
