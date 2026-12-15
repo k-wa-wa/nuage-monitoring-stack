@@ -1,19 +1,17 @@
 import { useEffect, useRef, useState, type TouchEvent as ReactTouchEvent } from 'react'
 import { Minimize2, Maximize2, X } from 'lucide-react'
 import { defineMessages, useIntl } from 'react-intl'
+import { uiMessages } from '../i18n/messages'
 
 const messages = defineMessages({
 	ariaLabel: {
 		id: 'message.lightbox.ariaLabel'
 	},
 	resetZoom: {
-		id: 'message.lightbox.resetZoom'
+		id: 'message.lightbox.resetZoomAriaLabel'
 	},
 	zoomIn: {
-		id: 'message.lightbox.zoomIn'
-	},
-	close: {
-		id: 'message.lightbox.close'
+		id: 'message.lightbox.zoomInAriaLabel'
 	}
 })
 
@@ -142,7 +140,7 @@ export default function ImageLightbox({ src, alt, onClose }: ImageLightboxProps)
 					type="button"
 					onClick={onClose}
 					className="image-lightbox-btn"
-					aria-label={intl.formatMessage(messages.close)}
+					aria-label={intl.formatMessage(uiMessages.close)}
 				>
 					<X size={20} aria-hidden="true" />
 				</button>

@@ -4,7 +4,7 @@ import { Check } from 'lucide-react'
 import { defineMessages, useIntl } from 'react-intl'
 import { usePushSettings, type PushToastEvent } from '../hooks/usePushSettings'
 import { formatAppError } from '../i18n/errors'
-import { commonMessages, localeNameMessages } from '../i18n/messages'
+import { commonMessages, errorMessages, localeNameMessages, navMessages } from '../i18n/messages'
 import { botDisplayName, useChatActions, useChatState } from '../state/chatStore'
 import { setPreference, usePreference } from '../state/preferences'
 import { SUPPORTED_LOCALES } from '../types/i18n'
@@ -16,13 +16,11 @@ const WEBHOOK_CURL_EXAMPLE = `curl -X POST http://monitoring-pwa-backend.nuage-m
   -d '{"username": "Deploy Bot", "text": "**デプロイ完了**\\nアプリを更新した。", "level": "info", "url": "https://argocd.wpcapp.net", "details": "revision: abc1234"}'`
 
 const messages = defineMessages<{
-	title: {}
 	account: {}
 	accountName: {}
 	languageSection: {}
 	languageFooter: {}
 	notifications: {}
-	notificationsUnsupported: {}
 	pushToggle: {}
 	sendTest: {}
 	pushSubscribedToast: {}
@@ -39,71 +37,65 @@ const messages = defineMessages<{
 	logoutConfirmTitle: {}
 	logoutConfirmNote: {}
 }>({
-	title: {
-		id: 'settings.title'
-	},
 	account: {
-		id: 'settings.account'
+		id: 'settings.account.title'
 	},
 	accountName: {
-		id: 'settings.accountName'
+		id: 'settings.account.nameLabel'
 	},
 	languageSection: {
-		id: 'settings.language.section'
+		id: 'settings.language.title'
 	},
 	languageFooter: {
-		id: 'settings.language.footer'
+		id: 'settings.language.note'
 	},
 	notifications: {
-		id: 'settings.notifications'
-	},
-	notificationsUnsupported: {
-		id: 'settings.notificationsUnsupported'
+		id: 'settings.notifications.title'
 	},
 	pushToggle: {
-		id: 'settings.pushToggle'
+		id: 'settings.notifications.pushToggleLabel'
 	},
 	sendTest: {
-		id: 'settings.sendTest'
+		id: 'settings.notifications.sendTestLabel'
 	},
 	pushSubscribedToast: {
-		id: 'settings.pushSubscribedToast'
+		id: 'settings.notifications.subscribedToast'
 	},
 	pushUnsubscribedToast: {
-		id: 'settings.pushUnsubscribedToast'
+		id: 'settings.notifications.unsubscribedToast'
 	},
 	pushTestSentToast: {
-		id: 'settings.pushTestSentToast'
+		id: 'settings.notifications.testSentToast'
 	},
 	webhook: {
-		id: 'settings.webhook'
+		id: 'settings.webhook.title'
 	},
 	copiedToast: {
-		id: 'settings.copiedToast'
+		id: 'settings.webhook.copiedToast'
 	},
 	copyFailedToast: {
-		id: 'settings.copyFailedToast'
+		id: 'settings.webhook.copyFailedToast'
 	},
 	developer: {
-		id: 'settings.developer'
+		id: 'settings.developer.title'
 	},
 	viewportDebug: {
-		id: 'settings.viewportDebug'
+		id: 'settings.developer.viewportDebugLabel'
 	},
 	logs: {
-		id: 'settings.logs'
+		id: 'settings.logs.title'
 	},
 	logErrorPrefix: {
-		id: 'settings.logErrorPrefix'
+		id: 'settings.logs.errorText'
 	},
 	logout: {
-		id: 'settings.logout'
+		id: 'settings.logout.label'
 	},
 	logoutConfirmTitle: {
-		id: 'settings.logoutConfirmTitle'
+		id: 'settings.logout.confirm.title'
 	},
 	logoutConfirmNote: {
-		id: 'settings.logoutConfirmNote'
+		id: 'settings.logout.confirm.note'
 	}
 })
 
@@ -166,7 +158,7 @@ export default function SettingsPage() {
 	const viewportDebugLabel = intl.formatMessage(messages.viewportDebug)
 
 	return (
-		<Page title={intl.formatMessage(messages.title)}>
+		<Page title={intl.formatMessage(navMessages.settings)}>
 			<ListSection title={intl.formatMessage(messages.account)}>
 				<ListItem
 					title={intl.formatMessage(messages.accountName)}
@@ -207,7 +199,7 @@ export default function SettingsPage() {
 
 			<ListSection
 				title={intl.formatMessage(messages.notifications)}
-				footer={pushSupported ? undefined : intl.formatMessage(messages.notificationsUnsupported)}
+				footer={pushSupported ? undefined : intl.formatMessage(errorMessages['push.unsupported'])}
 			>
 				<ListItem
 					title={pushToggleLabel}

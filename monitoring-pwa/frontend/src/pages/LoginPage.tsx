@@ -9,13 +9,13 @@ const messages = defineMessages({
 		id: 'login.subtitle'
 	},
 	passphraseLabel: {
-		id: 'login.passphraseLabel'
+		id: 'login.passphrase.label'
 	},
 	passphrasePlaceholder: {
-		id: 'login.passphrasePlaceholder'
+		id: 'login.passphrase.placeholder'
 	},
 	submit: {
-		id: 'login.submit'
+		id: 'login.submitLabel'
 	}
 })
 

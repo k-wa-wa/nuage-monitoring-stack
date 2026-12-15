@@ -3,7 +3,7 @@ import { defineMessages, useIntl } from 'react-intl'
 
 const messages = defineMessages({
 	newMessages: {
-		id: 'message.newMessages'
+		id: 'message.newMessagesLabel'
 	}
 })
 

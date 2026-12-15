@@ -152,7 +152,7 @@ test.describe('Nuage Notify 多言語対応 (i18n) E2E', () => {
 			await expect(page.locator('html')).toHaveAttribute('lang', 'en')
 			await page.goto('/tabs/home/channels/C01ALERTS/threads/1700002000.000100')
 			await expect(page.getByRole('separator', { name: 'Resize thread pane' })).toHaveAttribute('aria-valuenow', '500')
-			await expect(page.getByRole('button', { name: 'Close thread' })).toBeVisible()
+			await expect(page.getByRole('button', { name: 'Close' })).toBeVisible()
 			await expect(page.getByPlaceholder('Search')).toBeVisible()
 		})
 	})

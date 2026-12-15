@@ -12,13 +12,13 @@ const messages = defineMessages<{
 	resolvedInHoursMinutes: { hours: number; minutes: number }
 }>({
 	resolvedInSeconds: {
-		id: 'feed.resolvedInSeconds'
+		id: 'feed.resolvedIn.secondsText'
 	},
 	resolvedInMinutes: {
-		id: 'feed.resolvedInMinutes'
+		id: 'feed.resolvedIn.minutesText'
 	},
 	resolvedInHoursMinutes: {
-		id: 'feed.resolvedInHoursMinutes'
+		id: 'feed.resolvedIn.hoursMinutesText'
 	}
 })
 

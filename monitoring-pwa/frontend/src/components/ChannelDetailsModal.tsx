@@ -18,37 +18,37 @@ const messages = defineMessages<{
 	footerNote: {}
 }>({
 	notificationsRow: {
-		id: 'channelDetails.notificationsRow'
+		id: 'channelDetails.settings.notificationsLabel'
 	},
 	notificationsTitle: {
-		id: 'channelDetails.notificationsTitle'
+		id: 'channelDetails.notifications.title'
 	},
 	aboutSection: {
-		id: 'channelDetails.aboutSection'
+		id: 'channelDetails.about.title'
 	},
 	topicLabel: {
-		id: 'channelDetails.topicLabel'
+		id: 'channelDetails.about.topicLabel'
 	},
 	purposeLabel: {
-		id: 'channelDetails.purposeLabel'
+		id: 'channelDetails.about.purposeLabel'
 	},
 	settingsSection: {
-		id: 'channelDetails.settingsSection'
+		id: 'channelDetails.settings.title'
 	},
 	backToDetails: {
-		id: 'channelDetails.backToDetails'
+		id: 'channelDetails.notifications.backLabel'
 	},
 	targetChannel: {
-		id: 'channelDetails.targetChannel'
+		id: 'channelDetails.notifications.targetText'
 	},
 	currentMode: {
-		id: 'channelDetails.currentMode'
+		id: 'channelDetails.notifications.currentModeText'
 	},
 	radioGroupLabel: {
-		id: 'channelDetails.radioGroupLabel'
+		id: 'channelDetails.notifications.modeTitle'
 	},
 	footerNote: {
-		id: 'channelDetails.footerNote'
+		id: 'channelDetails.notifications.note'
 	}
 })
 

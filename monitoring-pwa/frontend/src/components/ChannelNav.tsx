@@ -10,25 +10,25 @@ import { ChannelNotificationIcon } from './ChannelDetailsModal'
 
 const messages = defineMessages({
 	searchPlaceholder: {
-		id: 'channelNav.searchPlaceholder'
+		id: 'channelNav.search.placeholder'
 	},
 	searchResults: {
-		id: 'channelNav.searchResults'
+		id: 'channelNav.search.title'
 	},
 	searchNoResults: {
-		id: 'channelNav.searchNoResults'
+		id: 'channelNav.search.empty'
 	},
 	channels: {
-		id: 'channelNav.channels'
+		id: 'channelNav.channels.title'
 	},
 	channelsEmpty: {
-		id: 'channelNav.channelsEmpty'
+		id: 'channelNav.channels.empty'
 	},
 	dms: {
-		id: 'channelNav.dms'
+		id: 'channelNav.dms.title'
 	},
 	dmsEmpty: {
-		id: 'channelNav.dmsEmpty'
+		id: 'channelNav.dms.empty'
 	}
 })
 

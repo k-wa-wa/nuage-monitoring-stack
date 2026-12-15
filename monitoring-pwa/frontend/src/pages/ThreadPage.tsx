@@ -11,7 +11,7 @@ import NewMessagesButton from '../components/NewMessagesButton'
 import NotificationDetailPanel from '../components/NotificationDetailPanel'
 import { useChatScroll } from '../hooks/useChatScroll'
 import { formatAppError } from '../i18n/errors'
-import { commonMessages } from '../i18n/messages'
+import { commonMessages, uiMessages } from '../i18n/messages'
 import { channelPath, useTabBase } from '../routes/paths'
 import { channelTitle, threadKey, useChatActions, useChatState } from '../state/chatStore'
 import { useBotNamesByUserId, useChannelsById } from '../state/selectors'
@@ -25,17 +25,14 @@ const messages = defineMessages({
 	title: {
 		id: 'thread.title'
 	},
-	close: {
-		id: 'thread.close'
-	},
 	composerPlaceholder: {
-		id: 'thread.composerPlaceholder'
+		id: 'thread.composer.placeholder'
 	},
 	notFound: {
-		id: 'thread.notFound'
+		id: 'thread.notFound.empty'
 	},
 	noReplies: {
-		id: 'thread.noReplies'
+		id: 'thread.replies.empty'
 	}
 })
 
@@ -98,7 +95,7 @@ export default function ThreadPage() {
 			end={
 				isWide ? (
 					<IconButton
-						label={intl.formatMessage(messages.close)}
+						label={intl.formatMessage(uiMessages.close)}
 						icon={<X size={18} aria-hidden="true" />}
 						onClick={close}
 					/>

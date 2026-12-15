@@ -14,7 +14,6 @@ export const commonMessages = defineMessages<{
 	today: {}
 	yesterday: {}
 	botFallback: {}
-	botAuthorFallback: {}
 	userAuthorFallback: {}
 	repliesCount: { count: number }
 }>({
@@ -37,10 +36,10 @@ export const commonMessages = defineMessages<{
 		id: 'common.loading'
 	},
 	alertFiring: {
-		id: 'common.alert.firing'
+		id: 'common.alertStatus.firing'
 	},
 	alertResolved: {
-		id: 'common.alert.resolved'
+		id: 'common.alertStatus.resolved'
 	},
 	today: {
 		id: 'common.date.today'
@@ -49,13 +48,10 @@ export const commonMessages = defineMessages<{
 		id: 'common.date.yesterday'
 	},
 	botFallback: {
-		id: 'common.botFallback'
-	},
-	botAuthorFallback: {
-		id: 'common.botAuthorFallback'
+		id: 'common.fallbackName.bot'
 	},
 	userAuthorFallback: {
-		id: 'common.userAuthorFallback'
+		id: 'common.fallbackName.user'
 	},
 	repliesCount: {
 		id: 'common.repliesCount'
@@ -64,26 +60,25 @@ export const commonMessages = defineMessages<{
 
 export const navMessages = defineMessages({
 	home: {
-		id: 'nav.home'
+		id: 'app.nav.homeLabel'
 	},
 	alerts: {
-		id: 'nav.alerts'
+		id: 'alerts.title'
 	},
 	notifications: {
-		id: 'nav.notifications'
+		id: 'notifications.title'
 	},
 	settings: {
-		id: 'nav.settings'
+		id: 'settings.title'
 	},
 	emptyChannelHint: {
-		id: 'nav.emptyChannelHint'
+		id: 'app.detail.empty'
 	}
 })
 
 export const uiMessages = defineMessages<{
 	back: {}
 	close: {}
-	loading: {}
 	search: {}
 	clear: {}
 	tabs: {}
@@ -95,9 +90,6 @@ export const uiMessages = defineMessages<{
 	},
 	close: {
 		id: 'ui.close'
-	},
-	loading: {
-		id: 'ui.loading'
 	},
 	search: {
 		id: 'ui.search'
@@ -127,22 +119,22 @@ export const localeNameMessages = defineMessages<Record<Locale, {}>>({
 
 export const externalLinkMessages = defineMessages<Record<ExternalLinkKind, {}>>({
 	logs: {
-		id: 'details.link.logs'
+		id: 'notificationDetail.links.logs.label'
 	},
 	grafana: {
-		id: 'details.link.grafana'
+		id: 'notificationDetail.links.grafana.label'
 	},
 	prometheus: {
-		id: 'details.link.prometheus'
+		id: 'notificationDetail.links.prometheus.label'
 	},
 	dashboard: {
-		id: 'details.link.dashboard'
+		id: 'notificationDetail.links.dashboard.label'
 	},
 	runbook: {
-		id: 'details.link.runbook'
+		id: 'notificationDetail.links.runbook.label'
 	},
 	target_app: {
-		id: 'details.link.targetApp'
+		id: 'notificationDetail.links.targetApp.label'
 	}
 })
 
@@ -217,21 +209,21 @@ export const errorMessages = defineMessages<Record<AppErrorCode, { status?: numb
 
 export const channelNotificationMessages = defineMessages({
 	normalLabel: {
-		id: 'channel.notifications.mode.normal.label'
+		id: 'channelDetails.notifications.normal.label'
 	},
 	normalDescription: {
-		id: 'channel.notifications.mode.normal.description'
+		id: 'channelDetails.notifications.normal.description'
 	},
 	silentLabel: {
-		id: 'channel.notifications.mode.silent.label'
+		id: 'channelDetails.notifications.silent.label'
 	},
 	silentDescription: {
-		id: 'channel.notifications.mode.silent.description'
+		id: 'channelDetails.notifications.silent.description'
 	},
 	offLabel: {
-		id: 'channel.notifications.mode.off.label'
+		id: 'channelDetails.notifications.off.label'
 	},
 	offDescription: {
-		id: 'channel.notifications.mode.off.description'
+		id: 'channelDetails.notifications.off.description'
 	}
 })

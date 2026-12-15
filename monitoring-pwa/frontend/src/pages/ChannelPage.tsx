@@ -37,28 +37,28 @@ const messages = defineMessages<{
 	notificationSavedToast: { title: string; mode: string }
 }>({
 	composerPlaceholder: {
-		id: 'channel.composerPlaceholder'
+		id: 'channel.composer.placeholder'
 	},
 	dmOfflineNotice: {
-		id: 'channel.dmOfflineNotice'
+		id: 'channel.composer.offline.note'
 	},
 	dmIntro: {
-		id: 'channel.dmIntro'
+		id: 'channel.timeline.dm.introText'
 	},
 	channelIntro: {
-		id: 'channel.channelIntro'
+		id: 'channel.timeline.channel.introText'
 	},
 	dmEmpty: {
-		id: 'channel.dmEmpty'
+		id: 'channel.timeline.dm.empty'
 	},
 	channelEmpty: {
-		id: 'channel.channelEmpty'
+		id: 'channel.timeline.channel.empty'
 	},
 	openDetails: {
-		id: 'channel.openDetails'
+		id: 'channel.header.detailsAriaLabel'
 	},
 	notificationButtonLabel: {
-		id: 'channel.notificationButtonLabel'
+		id: 'channel.header.notificationAriaLabel'
 	},
 	notificationSavedToast: {
 		id: 'channel.notificationSavedToast'
