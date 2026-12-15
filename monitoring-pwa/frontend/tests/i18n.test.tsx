@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { createIntl as createCoreIntl, createIntlCache } from '@formatjs/intl'
 import { createT as createNuageT } from '@nuage/ui/intl'
@@ -175,5 +176,115 @@ describe('翻訳カタログと @nuage/ui CLI 検証 (nuage-i18n-verify)', () =>
 		) as Record<string, string>
 		expect(Object.keys(jaCatalog)).toEqual(Object.keys(enCatalog))
 		expect(Object.keys(jaCatalog).length).toBeGreaterThan(50)
+	})
+
+	test('nuage-i18n.config.mjs の設定で全検査項目が有効になっており違反時に終了コード 1 で失敗する', () => {
+		const frontendDir = path.resolve(import.meta.dir, '..')
+		const typesBin = path.join(frontendDir, 'node_modules/.bin/nuage-i18n-types')
+		const verifyBin = path.join(frontendDir, 'node_modules/.bin/nuage-i18n-verify')
+		const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nuage-i18n-policy-'))
+
+		try {
+			const tmpConfig = path.join(tmpDir, 'nuage-i18n.config.mjs')
+			const tmpTypesDir = path.join(tmpDir, 'src/types')
+			const tmpPagesDir = path.join(tmpDir, 'src/pages')
+			const tmpI18nDir = path.join(tmpDir, 'src/i18n')
+			const tmpLocalesDir = path.join(tmpI18nDir, 'locales')
+			const tmpGeneratedFile = path.join(tmpI18nDir, 'generated/messageArgs.ts')
+
+			fs.mkdirSync(tmpTypesDir, { recursive: true })
+			fs.mkdirSync(tmpPagesDir, { recursive: true })
+			fs.mkdirSync(tmpLocalesDir, { recursive: true })
+			fs.copyFileSync(path.join(frontendDir, 'nuage-i18n.config.mjs'), tmpConfig)
+			fs.copyFileSync(path.join(frontendDir, 'src/types/i18n.ts'), path.join(tmpTypesDir, 'i18n.ts'))
+
+			const baseJa = {
+				'alerts.title': 'アラート',
+				'common.repliesCount': '{count, plural, other{{count, number} 件の返信}}'
+			}
+			const baseEn = {
+				'alerts.title': 'Alerts',
+				'common.repliesCount': '{count, plural, one{{count, number} reply} other{{count, number} replies}}'
+			}
+			const baseCode = "export const keys = ['alerts.title', 'common.repliesCount']\n"
+
+			const writeFixture = (
+				ja: Record<string, string> = baseJa,
+				en: Record<string, string> = baseEn,
+				code = baseCode,
+				regenerate = true
+			) => {
+				fs.writeFileSync(path.join(tmpLocalesDir, 'ja.json'), JSON.stringify(ja, null, 2), 'utf8')
+				fs.writeFileSync(path.join(tmpLocalesDir, 'en.json'), JSON.stringify(en, null, 2), 'utf8')
+				fs.writeFileSync(path.join(tmpPagesDir, 'Probe.tsx'), code, 'utf8')
+				if (regenerate) {
+					execFileSync(typesBin, ['--config', tmpConfig], { cwd: frontendDir, stdio: 'pipe' })
+				}
+			}
+
+			const expectVerifyFailure = (pattern: RegExp) => {
+				const res = spawnSync(verifyBin, ['--config', tmpConfig], { cwd: frontendDir, encoding: 'utf8' })
+				expect(res.status).toBe(1)
+				expect(res.stderr).toMatch(pattern)
+			}
+
+			// ベースラインは通る
+			writeFixture()
+			const okRes = spawnSync(verifyBin, ['--config', tmpConfig], { cwd: frontendDir, encoding: 'utf8' })
+			expect(okRes.status).toBe(0)
+
+			// 1. キー欠落
+			writeFixture(baseJa, { 'alerts.title': 'Alerts' })
+			expectVerifyFailure(/Missing translation keys for locale en: common\.repliesCount/)
+
+			// 2. ICU 構造の不一致
+			writeFixture(baseJa, { ...baseEn, 'common.repliesCount': 'replies' })
+			expectVerifyFailure(/structurally different from ja: common\.repliesCount/)
+
+			// 3. 辞書順違反
+			writeFixture(
+				{ 'common.repliesCount': baseJa['common.repliesCount'], 'alerts.title': baseJa['alerts.title'] },
+				baseEn
+			)
+			expectVerifyFailure(/Keys must be sorted in lexicographical order/)
+
+			// 4. 命名規則違反
+			writeFixture(
+				{ 'alerts.badName': '不正', ...baseJa },
+				{ 'alerts.badName': 'Invalid', ...baseEn },
+				"export const keys = ['alerts.title', 'common.repliesCount', 'alerts.badName']\n"
+			)
+			expectVerifyFailure(/Invalid i18n key name\(s\): alerts\.badName/)
+
+			// 5. 未使用キー
+			writeFixture(
+				{
+					'alerts.title': baseJa['alerts.title'],
+					'alerts.unusedLabel': '未使用',
+					'common.repliesCount': baseJa['common.repliesCount']
+				},
+				{
+					'alerts.title': baseEn['alerts.title'],
+					'alerts.unusedLabel': 'Unused',
+					'common.repliesCount': baseEn['common.repliesCount']
+				}
+			)
+			expectVerifyFailure(/Unused keys in ja\.json \(not found in code\): alerts\.unusedLabel/)
+
+			// 6. 生成物の陳腐化
+			writeFixture(baseJa, baseEn, baseCode, true)
+			fs.writeFileSync(tmpGeneratedFile, 'export type MessageArgs = {}\n', 'utf8')
+			expectVerifyFailure(/Generated i18n types are out of date/)
+
+			// 7. src/i18n 外での禁止 API
+			writeFixture(
+				baseJa,
+				baseEn,
+				"import { formatMessage } from 'react-intl'\nexport const keys = ['alerts.title', 'common.repliesCount']\nvoid formatMessage\n"
+			)
+			expectVerifyFailure(/Forbidden direct react-intl message API usage outside i18nDir/)
+		} finally {
+			fs.rmSync(tmpDir, { recursive: true, force: true })
+		}
 	})
 })
