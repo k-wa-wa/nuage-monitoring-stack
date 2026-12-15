@@ -123,15 +123,20 @@ export async function unsubscribePush(apiBase: string = API_BASE): Promise<void>
 	})
 }
 
+export interface TestNotifyPayload {
+	title: string
+	body: string
+}
+
 // sendTestNotify はテスト通知の送信をサーバーへ頼む。
-export async function sendTestNotify(apiBase: string = API_BASE): Promise<void> {
+export async function sendTestNotify(payload: TestNotifyPayload, apiBase: string = API_BASE): Promise<void> {
 	const res = await fetch(`${apiBase}/api/test-notify`, {
 		method: 'POST',
 		credentials: 'include',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({
-			title: 'テスト通知',
-			body: 'これは Nuage Notify からのテスト通知である。',
+			title: payload.title,
+			body: payload.body,
 			level: 'success'
 		})
 	})

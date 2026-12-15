@@ -213,17 +213,19 @@ function AppContainer() {
 	)
 }
 
+function IframeFallback() {
+	const t = useT()
+	return <div className="iframe-fallback">{t('app.iframeFallbackText')}</div>
+}
+
 export default function App() {
 	const storedLocale = usePreference('locale')
 	const locale = useMemo(() => resolveLocale(storedLocale), [storedLocale])
 
 	// iframe 内では描画しない (無限ネスト防止)
-	if (window.self !== window.top) {
-		return <div className="iframe-fallback">Nuage Notify is loaded inside an iframe.</div>
-	}
 	return (
 		<I18nProvider locale={locale}>
-			<AppContainer />
+			{window.self !== window.top ? <IframeFallback /> : <AppContainer />}
 		</I18nProvider>
 	)
 }

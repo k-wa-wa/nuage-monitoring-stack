@@ -219,7 +219,7 @@ export default function MessageRow({
 					{!compact && (
 						<div className="msg-meta">
 							<span className="msg-author">{author}</span>
-							{message.bot_id && <span className="msg-app-badge">APP</span>}
+							{message.bot_id && <span className="msg-app-badge">{t('message.appBadgeLabel')}</span>}
 							<time className="msg-time" dateTime={message.created_at} title={timeTooltip}>
 								{formatMessageTime(message.created_at, false, undefined, intl.locale)}
 							</time>

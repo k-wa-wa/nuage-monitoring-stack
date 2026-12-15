@@ -283,6 +283,22 @@ describe('翻訳カタログと @nuage/ui CLI 検証 (nuage-i18n-verify)', () =>
 				"import { formatMessage } from 'react-intl'\nexport const keys = ['alerts.title', 'common.repliesCount']\nvoid formatMessage\n"
 			)
 			expectVerifyFailure(/Forbidden direct react-intl message API usage outside i18nDir/)
+
+			// 8. 直書き文言の検出（Nuage Notify は allow により許可され、それ以外の直書きは失敗する）
+			writeFixture(
+				baseJa,
+				baseEn,
+				"export const keys = ['alerts.title', 'common.repliesCount']\nexport function AllowedBrand() {\n  return <span>Nuage Notify</span>\n}\n"
+			)
+			const brandOkRes = spawnSync(verifyBin, ['--config', tmpConfig], { cwd: frontendDir, encoding: 'utf8' })
+			expect(brandOkRes.status).toBe(0)
+
+			writeFixture(
+				baseJa,
+				baseEn,
+				"export const keys = ['alerts.title', 'common.repliesCount']\nexport function BadText() {\n  return <span>直書き</span>\n}\n"
+			)
+			expectVerifyFailure(/Hardcoded UI text detected/)
 		} finally {
 			fs.rmSync(tmpDir, { recursive: true, force: true })
 		}

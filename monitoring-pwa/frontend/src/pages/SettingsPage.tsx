@@ -139,7 +139,12 @@ export default function SettingsPage() {
 				<ListItem
 					title={<span className="settings-link">{t('settings.notifications.sendTestLabel')}</span>}
 					loading={sendingTest}
-					onClick={() => void sendTest()}
+					onClick={() =>
+						void sendTest({
+							title: t('settings.notifications.testPayload.title'),
+							body: t('settings.notifications.testPayload.text')
+						})
+					}
 				/>
 			</ListSection>
 

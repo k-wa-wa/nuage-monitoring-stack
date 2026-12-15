@@ -121,7 +121,7 @@ export default function ImageLightbox({ src, alt, onClose }: ImageLightboxProps)
 					aria-label={t(zoomed ? 'message.lightbox.resetZoomAriaLabel' : 'message.lightbox.zoomInAriaLabel')}
 				>
 					{zoomed ? <Minimize2 size={18} aria-hidden="true" /> : <Maximize2 size={18} aria-hidden="true" />}
-					<span>{zoomed ? '1x' : '2x'}</span>
+					<span>{t(zoomed ? 'message.lightbox.zoom1xLabel' : 'message.lightbox.zoom2xLabel')}</span>
 				</button>
 				<button
 					type="button"

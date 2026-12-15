@@ -8,7 +8,7 @@
         "@fontsource/ibm-plex-mono": "^5.3.0",
         "@fontsource/ibm-plex-sans": "^5.3.0",
         "@fontsource/ibm-plex-sans-jp": "^5.3.1",
-        "@nuage/ui": "https://github.com/k-wa-wa/nuage-ui/releases/download/v0.2.1/nuage-ui-0.2.1.tgz",
+        "@nuage/ui": "https://github.com/k-wa-wa/nuage-ui/releases/download/v0.3.0/nuage-ui-0.3.0.tgz",
         "hast-util-sanitize": "^5.0.2",
         "lucide-react": "^1.81.0",
         "react": "^19.2.7",
@@ -306,7 +306,7 @@
 
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
 
-    "@nuage/ui": ["@nuage/ui@https://github.com/k-wa-wa/nuage-ui/releases/download/v0.2.1/nuage-ui-0.2.1.tgz", { "dependencies": { "@formatjs/icu-messageformat-parser": "^3.5.23", "typescript": "^5.0.0 || ^6.0.0" }, "peerDependencies": { "lucide-react": "^1.81.0", "react": "^19.0.0", "react-dom": "^19.0.0", "react-intl": "^12.0.0", "react-router-dom": "^6.30.1" }, "optionalPeers": ["react-intl", "react-router-dom"], "bin": { "nuage-i18n-types": "./dist/cli/nuage-i18n-types.js", "nuage-i18n-verify": "./dist/cli/nuage-i18n-verify.js" } }, "sha512-3DoHT7D1/arrodg/wlSsYwXWkm8xEet957EhsRk+s17QoMm8Mmn7KZy5/86jx8CxKx4OeELyrNOaETIkB/Ay8w=="],
+    "@nuage/ui": ["@nuage/ui@https://github.com/k-wa-wa/nuage-ui/releases/download/v0.3.0/nuage-ui-0.3.0.tgz", { "dependencies": { "@formatjs/icu-messageformat-parser": "^3.5.23", "typescript": "^5.0.0 || ^6.0.0" }, "peerDependencies": { "lucide-react": "^1.81.0", "react": "^19.0.0", "react-dom": "^19.0.0", "react-intl": "^12.0.0", "react-router-dom": "^6.30.1" }, "optionalPeers": ["react-intl", "react-router-dom"], "bin": { "nuage-i18n-types": "./dist/cli/nuage-i18n-types.js", "nuage-i18n-verify": "./dist/cli/nuage-i18n-verify.js" } }, "sha512-VEqyw1mBAjeC0uJKa0oWwV5SJ1dmomjEEYvIy2gCjm44Y+thHudoAr2eicP3oHV0Bj7wlUGmDSpzNf3CH5Oyrg=="],
 
     "@oxc-project/types": ["@oxc-project/types@0.160.0", "", {}, "sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA=="],
 

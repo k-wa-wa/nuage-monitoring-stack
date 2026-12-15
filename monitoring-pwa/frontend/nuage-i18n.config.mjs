@@ -39,5 +39,9 @@ export default {
 	sourceLocale: readDefaultLocaleCode(typesI18nSrc, typesI18nPath),
 	generatedTypesFile: 'src/i18n/generated/messageArgs.ts',
 	srcDir: 'src',
-	i18nDir: 'src/i18n'
+	i18nDir: 'src/i18n',
+	hardcodedText: {
+		// Nuage Notify はアプリ固有のブランド名のため翻訳せず許可する。
+		allow: ['Nuage Notify']
+	}
 }

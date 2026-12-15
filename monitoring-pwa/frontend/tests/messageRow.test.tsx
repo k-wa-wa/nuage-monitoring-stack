@@ -50,10 +50,18 @@ describe('MessageRow のリアクション', () => {
 		}
 		const html = renderRow(undefined, message)
 		const doc = new JSDOM(html).window.document
+		const list = doc.querySelector('.msg-reactions')
+		expect(list?.getAttribute('aria-label')).toBe('リアクション')
 		const items = [...doc.querySelectorAll('.msg-reactions .msg-reaction')]
 		expect(items.map((li) => li.textContent)).toEqual(['👀1', '👍2', ':party_parrot:1'])
 		expect(items.map((li) => li.getAttribute('title'))).toEqual([':eyes:', ':+1:', ':party_parrot:'])
+		expect(items.map((li) => li.getAttribute('aria-label'))).toEqual([
+			'eyes 1 人',
+			'+1 2 人',
+			'party_parrot 1 人'
+		])
 		expect(doc.querySelector('.msg-reactions button')).toBeNull()
+		expect(doc.querySelector('.msg-app-badge')?.textContent).toBe('APP')
 	})
 
 	test('リアクションが無ければ何も出さない', () => {
