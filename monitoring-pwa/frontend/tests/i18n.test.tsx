@@ -254,7 +254,7 @@ describe('翻訳カタログと @nuage/ui CLI 検証 (nuage-i18n-verify)', () =>
 				{ 'alerts.badName': 'Invalid', ...baseEn },
 				"export const keys = ['alerts.title', 'common.repliesCount', 'alerts.badName']\n"
 			)
-			expectVerifyFailure(/Invalid i18n key name\(s\): alerts\.badName/)
+			expectVerifyFailure(/Invalid i18n key name\(s\):[\s\S]*"alerts\.badName"[\s\S]*Allowed item roles:/)
 
 			// 5. 未使用キー
 			writeFixture(

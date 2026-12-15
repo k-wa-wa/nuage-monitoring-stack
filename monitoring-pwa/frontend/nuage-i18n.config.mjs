@@ -32,6 +32,7 @@ function readDefaultLocaleCode(src, filePath) {
 }
 
 /** @type {import('@nuage/ui/intl').NuageI18nConfig} */
+// 同じ意味の文言は 1 つのキーにまとめ、字面が同じでも文脈・意味が異なるものは分ける（機械検査不可）。
 export default {
 	localesDir: 'src/i18n/locales',
 	supportedLocales: readSupportedLocaleCodes(typesI18nSrc, typesI18nPath),
