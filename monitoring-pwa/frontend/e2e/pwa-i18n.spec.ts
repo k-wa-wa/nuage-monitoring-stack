@@ -106,6 +106,21 @@ test.describe('Nuage Notify 多言語対応 (i18n) E2E', () => {
 			await expect(enRadioAfterSwitch).toBeChecked()
 			await expect(enRadioAfterSwitch).toBeFocused()
 
+			// 英語選択中にテスト通知を送ると英語の title / body が /api/test-notify へ渡る
+			const testNotifyPayloads: Array<{ title?: string; body?: string; level?: string }> = []
+			await page.route('**/api/test-notify', async (route) => {
+				testNotifyPayloads.push(route.request().postDataJSON() as { title?: string; body?: string; level?: string })
+				await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
+			})
+			await page.locator('.nui-list-item').filter({ hasText: 'Send test notification' }).filter({ visible: true }).click()
+			await expect.poll(() => testNotifyPayloads.length).toBe(1)
+			expect(testNotifyPayloads[0]).toEqual({
+				title: 'Test notification',
+				body: 'This is a test notification from Nuage Notify.',
+				level: 'success'
+			})
+			await expect(page.getByText('Test notification requested.')).toBeVisible()
+
 			// リロード後も英語表示と html[lang="en"] が維持される
 			await page.reload()
 			await expect(page.locator('html')).toHaveAttribute('lang', 'en')
