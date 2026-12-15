@@ -1,20 +1,17 @@
 import { ExternalLink as ExternalLinkIcon } from 'lucide-react'
-import { defineMessages, useIntl } from 'react-intl'
-import { externalLinkMessages } from '../i18n/messages'
-import { extractExternalLinkSpecs, parseAlertDetails } from '../utils/url'
+import type { MessageId } from '../i18n/t'
+import { useT } from '../i18n/useT'
+import { extractExternalLinkSpecs, parseAlertDetails, type ExternalLinkKind } from '../utils/url'
 import type { UnifiedNotification } from '../types/notification'
 
-const messages = defineMessages({
-	labels: {
-		id: 'notificationDetail.labels.title'
-	},
-	annotations: {
-		id: 'notificationDetail.annotations.title'
-	},
-	description: {
-		id: 'notificationDetail.description.title'
-	}
-})
+const EXTERNAL_LINK_MESSAGE_IDS = {
+	logs: 'notificationDetail.links.logs.label',
+	grafana: 'notificationDetail.links.grafana.label',
+	prometheus: 'notificationDetail.links.prometheus.label',
+	dashboard: 'notificationDetail.links.dashboard.label',
+	runbook: 'notificationDetail.links.runbook.label',
+	target_app: 'notificationDetail.links.targetApp.label'
+} as const satisfies Record<ExternalLinkKind, MessageId>
 
 interface NotificationDetailPanelProps {
 	item: UnifiedNotification
@@ -23,7 +20,7 @@ interface NotificationDetailPanelProps {
 
 // NotificationDetailPanel コンポーネントである。アラートのラベル/アノテーションや一般通知の詳細・外部リンクを表示する。
 export default function NotificationDetailPanel({ item, grafanaBase }: NotificationDetailPanelProps) {
-	const intl = useIntl()
+	const t = useT()
 	const links = extractExternalLinkSpecs(item, grafanaBase)
 	const parsedAlert = item.kind === 'alert' ? parseAlertDetails(item.details) : null
 
@@ -33,7 +30,7 @@ export default function NotificationDetailPanel({ item, grafanaBase }: Notificat
 				<>
 					{parsedAlert.labels && (
 						<div className="details-section">
-							<h4 className="details-sec-title">{intl.formatMessage(messages.labels)}</h4>
+							<h4 className="details-sec-title">{t('notificationDetail.labels.title')}</h4>
 							<div className="tag-container">
 								{Object.entries(parsedAlert.labels).map(([k, v]) => (
 									<span key={k} className="badge-tag">
@@ -45,7 +42,7 @@ export default function NotificationDetailPanel({ item, grafanaBase }: Notificat
 					)}
 					{parsedAlert.annotations && (
 						<div className="details-section">
-							<h4 className="details-sec-title">{intl.formatMessage(messages.annotations)}</h4>
+							<h4 className="details-sec-title">{t('notificationDetail.annotations.title')}</h4>
 							<table className="details-table">
 								<tbody>
 									{Object.entries(parsedAlert.annotations).map(([k, v]) => (
@@ -65,7 +62,7 @@ export default function NotificationDetailPanel({ item, grafanaBase }: Notificat
 		if (item.description && item.description !== item.body) {
 			return (
 				<div className="details-section">
-					<h4 className="details-sec-title">{intl.formatMessage(messages.description)}</h4>
+					<h4 className="details-sec-title">{t('notificationDetail.description.title')}</h4>
 					<p className="details-text">{item.description}</p>
 				</div>
 			)
@@ -107,7 +104,7 @@ export default function NotificationDetailPanel({ item, grafanaBase }: Notificat
 								className={`btn btn-${link.variant} btn-sm`}
 							>
 								<ExternalLinkIcon size={13} aria-hidden="true" />
-								{intl.formatMessage(externalLinkMessages[link.kind])}
+								{t(EXTERNAL_LINK_MESSAGE_IDS[link.kind])}
 							</a>
 						))}
 					</div>

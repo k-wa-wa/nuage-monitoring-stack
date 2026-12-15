@@ -1,33 +1,26 @@
 import { Page } from '@nuage/ui'
-import { defineMessages, useIntl } from 'react-intl'
 import ThreadFeedList from '../components/ThreadFeedList'
 import { useNotifications } from '../hooks/useNotifications'
 import { formatAppError } from '../i18n/errors'
-import { commonMessages, navMessages } from '../i18n/messages'
+import { useT } from '../i18n/useT'
 import { threadPath } from '../routes/paths'
 
-const messages = defineMessages({
-	empty: {
-		id: 'notifications.empty'
-	}
-})
-
 export default function NotificationsPage() {
-	const intl = useIntl()
+	const t = useT()
 	const { items, loading, error, reload } = useNotifications()
 	const initialLoading = loading && items === null
 
 	return (
 		<Page
-			title={intl.formatMessage(navMessages.notifications)}
+			title={t('notifications.title')}
 			loading={initialLoading}
-			loadingMessage={intl.formatMessage(commonMessages.loading)}
+			loadingMessage={t('common.loading')}
 		>
 			<ThreadFeedList
 				items={items}
 				loading={loading}
-				error={formatAppError(intl, error)}
-				emptyText={intl.formatMessage(messages.empty)}
+				error={formatAppError(t, error)}
+				emptyText={t('notifications.empty')}
 				onReload={reload}
 				linkFor={(channelId, ts) => threadPath('/tabs/notifications', channelId, ts)}
 			/>

@@ -1,56 +1,15 @@
 import { Button, ListItem, ListRadioGroup, ListRadioItem, ListSection, Modal, Spinner } from '@nuage/ui'
 import { Bell, BellOff, Check, ChevronLeft, VolumeX } from 'lucide-react'
-import { defineMessages, useIntl } from 'react-intl'
-import { channelNotificationMessages } from '../i18n/messages'
+import { NOTIFICATION_MODE_LABEL_IDS, notificationModeLabelId } from '../i18n/channelNotifications'
+import type { MessageId } from '../i18n/t'
+import { useT } from '../i18n/useT'
 import type { Channel, ChannelNotificationMode } from '../types/chat'
 
-const messages = defineMessages<{
-	notificationsRow: {}
-	notificationsTitle: {}
-	aboutSection: {}
-	topicLabel: {}
-	purposeLabel: {}
-	settingsSection: {}
-	backToDetails: {}
-	targetChannel: { title: string }
-	currentMode: { mode: string }
-	radioGroupLabel: { title: string }
-	footerNote: {}
-}>({
-	notificationsRow: {
-		id: 'channelDetails.settings.notificationsLabel'
-	},
-	notificationsTitle: {
-		id: 'channelDetails.notifications.title'
-	},
-	aboutSection: {
-		id: 'channelDetails.about.title'
-	},
-	topicLabel: {
-		id: 'channelDetails.about.topicLabel'
-	},
-	purposeLabel: {
-		id: 'channelDetails.about.purposeLabel'
-	},
-	settingsSection: {
-		id: 'channelDetails.settings.title'
-	},
-	backToDetails: {
-		id: 'channelDetails.notifications.backLabel'
-	},
-	targetChannel: {
-		id: 'channelDetails.notifications.targetText'
-	},
-	currentMode: {
-		id: 'channelDetails.notifications.currentModeText'
-	},
-	radioGroupLabel: {
-		id: 'channelDetails.notifications.modeTitle'
-	},
-	footerNote: {
-		id: 'channelDetails.notifications.note'
-	}
-})
+const NOTIFICATION_MODE_DESCRIPTION_IDS = {
+	normal: 'channelDetails.notifications.normal.description',
+	silent: 'channelDetails.notifications.silent.description',
+	off: 'channelDetails.notifications.off.description'
+} as const satisfies Record<ChannelNotificationMode, MessageId>
 
 export function ChannelNotificationIcon({
 	mode,
@@ -86,15 +45,7 @@ interface ChannelDetailsModalProps {
 	onSelectMode: (mode: ChannelNotificationMode) => void
 }
 
-const MODE_OPTIONS: Array<{
-	value: ChannelNotificationMode
-	labelKey: 'normalLabel' | 'silentLabel' | 'offLabel'
-	descKey: 'normalDescription' | 'silentDescription' | 'offDescription'
-}> = [
-	{ value: 'normal', labelKey: 'normalLabel', descKey: 'normalDescription' },
-	{ value: 'silent', labelKey: 'silentLabel', descKey: 'silentDescription' },
-	{ value: 'off', labelKey: 'offLabel', descKey: 'offDescription' }
-]
+const MODE_OPTIONS: ChannelNotificationMode[] = ['normal', 'silent', 'off']
 
 /** チャンネル詳細およびチャンネル単位のプッシュ通知設定モーダル（スマホでは下シート）。 */
 export default function ChannelDetailsModal({
@@ -111,12 +62,8 @@ export default function ChannelDetailsModal({
 	onBackToDetails,
 	onSelectMode
 }: ChannelDetailsModalProps) {
-	const intl = useIntl()
-	const currentModeLabel = intl.formatMessage(
-		channelNotificationMessages[
-			mode === 'silent' ? 'silentLabel' : mode === 'off' ? 'offLabel' : 'normalLabel'
-		]
-	)
+	const t = useT()
+	const currentModeLabel = t(notificationModeLabelId(mode))
 
 	const topic = channel?.topic?.trim() || ''
 	const purpose = channel?.purpose?.trim() || ''
@@ -126,32 +73,32 @@ export default function ChannelDetailsModal({
 		<Modal
 			open={open}
 			onClose={onClose}
-			title={view === 'details' ? title : intl.formatMessage(messages.notificationsTitle)}
+			title={view === 'details' ? title : t('channelDetails.notifications.title')}
 		>
 			{view === 'details' ? (
 				<div className="channel-modal-content">
 					{(topic || aboutText || subtitle) && (
-						<ListSection title={intl.formatMessage(messages.aboutSection)}>
+						<ListSection title={t('channelDetails.about.title')}>
 							{(topic || subtitle) && (
 								<ListItem
-									title={intl.formatMessage(messages.topicLabel)}
+									title={t('channelDetails.about.topicLabel')}
 									subtitle={topic || subtitle}
 									className="channel-detail-item"
 								/>
 							)}
 							{aboutText && (
 								<ListItem
-									title={intl.formatMessage(messages.purposeLabel)}
+									title={t('channelDetails.about.purposeLabel')}
 									subtitle={aboutText}
 									className="channel-detail-item"
 								/>
 							)}
 						</ListSection>
 					)}
-					<ListSection title={intl.formatMessage(messages.settingsSection)}>
+					<ListSection title={t('channelDetails.settings.title')}>
 						<ListItem
 							start={<ChannelNotificationIcon mode={mode} size={16} />}
-							title={intl.formatMessage(messages.notificationsRow)}
+							title={t('channelDetails.settings.notificationsLabel')}
 							end={<span className="settings-value">{currentModeLabel}</span>}
 							chevron
 							onClick={onOpenNotifications}
@@ -168,35 +115,35 @@ export default function ChannelDetailsModal({
 								icon={<ChevronLeft size={16} aria-hidden="true" />}
 								onClick={onBackToDetails}
 							>
-								{intl.formatMessage(messages.backToDetails)}
+								{t('channelDetails.notifications.backLabel')}
 							</Button>
 						</div>
 					)}
 					<div className="channel-notif-summary">
-						<span className="channel-notif-target">{intl.formatMessage(messages.targetChannel, { title })}</span>
+						<span className="channel-notif-target">{t('channelDetails.notifications.targetText', { title })}</span>
 						<span className="channel-notif-current">
-							{intl.formatMessage(messages.currentMode, { mode: currentModeLabel })}
+							{t('channelDetails.notifications.currentModeText', { mode: currentModeLabel })}
 						</span>
 					</div>
 					<ListRadioGroup
-						title={intl.formatMessage(messages.radioGroupLabel, { title })}
-						footer={intl.formatMessage(messages.footerNote)}
+						title={t('channelDetails.notifications.modeTitle', { title })}
+						footer={t('channelDetails.notifications.note')}
 					>
-						{MODE_OPTIONS.map((opt) => {
-							const isSelected = opt.value === mode
-							const isSaving = savingMode === opt.value
+						{MODE_OPTIONS.map((optionMode) => {
+							const isSelected = optionMode === mode
+							const isSaving = savingMode === optionMode
 							return (
 								<ListRadioItem
-									key={opt.value}
+									key={optionMode}
 									className="channel-notif-radio"
-									value={opt.value}
-									start={<ChannelNotificationIcon mode={opt.value} size={16} />}
-									title={intl.formatMessage(channelNotificationMessages[opt.labelKey])}
-									subtitle={intl.formatMessage(channelNotificationMessages[opt.descKey])}
+									value={optionMode}
+									start={<ChannelNotificationIcon mode={optionMode} size={16} />}
+									title={t(NOTIFICATION_MODE_LABEL_IDS[optionMode])}
+									subtitle={t(NOTIFICATION_MODE_DESCRIPTION_IDS[optionMode])}
 									checked={isSelected}
 									disabled={savingMode !== null && !isSaving}
 									end={isSaving ? <Spinner size={16} /> : isSelected ? <Check size={16} className="settings-check" aria-hidden="true" /> : undefined}
-									onChange={() => onSelectMode(opt.value)}
+									onChange={() => onSelectMode(optionMode)}
 								/>
 							)
 						})}

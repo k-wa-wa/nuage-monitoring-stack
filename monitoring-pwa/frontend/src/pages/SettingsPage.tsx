@@ -1,13 +1,14 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Button, ListItem, ListRadioGroup, ListRadioItem, ListSection, Modal, Page, Toggle, useToast } from '@nuage/ui'
 import { Check } from 'lucide-react'
-import { defineMessages, useIntl } from 'react-intl'
+import { useIntl } from 'react-intl'
 import { usePushSettings, type PushToastEvent } from '../hooks/usePushSettings'
 import { formatAppError } from '../i18n/errors'
-import { commonMessages, errorMessages, localeNameMessages, navMessages } from '../i18n/messages'
+import type { MessageId } from '../i18n/t'
+import { useT } from '../i18n/useT'
 import { botDisplayName, useChatActions, useChatState } from '../state/chatStore'
 import { setPreference, usePreference } from '../state/preferences'
-import { SUPPORTED_LOCALES } from '../types/i18n'
+import { SUPPORTED_LOCALES, type Locale } from '../types/i18n'
 import { resolveLocale } from '../utils/locale'
 import { isViewportDebugEnabled, setViewportDebugEnabled } from '../utils/viewportDebug'
 
@@ -15,92 +16,14 @@ const WEBHOOK_CURL_EXAMPLE = `curl -X POST http://monitoring-pwa-backend.nuage-m
   -H "Content-Type: application/json" \\
   -d '{"username": "Deploy Bot", "text": "**デプロイ完了**\\nアプリを更新した。", "level": "info", "url": "https://argocd.wpcapp.net", "details": "revision: abc1234"}'`
 
-const messages = defineMessages<{
-	account: {}
-	accountName: {}
-	languageSection: {}
-	languageFooter: {}
-	notifications: {}
-	pushToggle: {}
-	sendTest: {}
-	pushSubscribedToast: {}
-	pushUnsubscribedToast: {}
-	pushTestSentToast: {}
-	webhook: {}
-	copiedToast: {}
-	copyFailedToast: {}
-	developer: {}
-	viewportDebug: {}
-	logs: {}
-	logErrorPrefix: { message: string }
-	logout: {}
-	logoutConfirmTitle: {}
-	logoutConfirmNote: {}
-}>({
-	account: {
-		id: 'settings.account.title'
-	},
-	accountName: {
-		id: 'settings.account.nameLabel'
-	},
-	languageSection: {
-		id: 'settings.language.title'
-	},
-	languageFooter: {
-		id: 'settings.language.note'
-	},
-	notifications: {
-		id: 'settings.notifications.title'
-	},
-	pushToggle: {
-		id: 'settings.notifications.pushToggleLabel'
-	},
-	sendTest: {
-		id: 'settings.notifications.sendTestLabel'
-	},
-	pushSubscribedToast: {
-		id: 'settings.notifications.subscribedToast'
-	},
-	pushUnsubscribedToast: {
-		id: 'settings.notifications.unsubscribedToast'
-	},
-	pushTestSentToast: {
-		id: 'settings.notifications.testSentToast'
-	},
-	webhook: {
-		id: 'settings.webhook.title'
-	},
-	copiedToast: {
-		id: 'settings.webhook.copiedToast'
-	},
-	copyFailedToast: {
-		id: 'settings.webhook.copyFailedToast'
-	},
-	developer: {
-		id: 'settings.developer.title'
-	},
-	viewportDebug: {
-		id: 'settings.developer.viewportDebugLabel'
-	},
-	logs: {
-		id: 'settings.logs.title'
-	},
-	logErrorPrefix: {
-		id: 'settings.logs.errorText'
-	},
-	logout: {
-		id: 'settings.logout.label'
-	},
-	logoutConfirmTitle: {
-		id: 'settings.logout.confirm.title'
-	},
-	logoutConfirmNote: {
-		id: 'settings.logout.confirm.note'
-	}
-})
+const LOCALE_NAME_MESSAGE_IDS = {
+	ja: 'locale.name.ja',
+	en: 'locale.name.en'
+} as const satisfies Record<Locale, MessageId>
 
 export default function SettingsPage() {
 	const intl = useIntl()
+	const t = useT()
 	const storedLocale = usePreference('locale')
 	const locale = useMemo(() => resolveLocale(storedLocale), [storedLocale])
 	const user = useChatState((s) => s.user)
@@ -111,22 +34,22 @@ export default function SettingsPage() {
 	const handlePushEvent = useCallback(
 		(event: PushToastEvent) => {
 			if (event.kind === 'error') {
-				toast(formatAppError(intl, event.error) ?? '', 'warn')
+				toast(formatAppError(t, event.error) ?? '', 'warn')
 				return
 			}
 			switch (event.kind) {
 				case 'subscribed':
-					toast(intl.formatMessage(messages.pushSubscribedToast), 'success')
+					toast(t('settings.notifications.subscribedToast'), 'success')
 					break
 				case 'unsubscribed':
-					toast(intl.formatMessage(messages.pushUnsubscribedToast))
+					toast(t('settings.notifications.unsubscribedToast'))
 					break
 				case 'test_sent':
-					toast(intl.formatMessage(messages.pushTestSentToast), 'success')
+					toast(t('settings.notifications.testSentToast'), 'success')
 					break
 			}
 		},
-		[intl, toast]
+		[t, toast]
 	)
 
 	const { pushSupported, subscribed, checking, busy, sendingTest, logEntries, togglePush, sendTest } =
@@ -138,9 +61,9 @@ export default function SettingsPage() {
 	const handleCopy = async () => {
 		try {
 			await navigator.clipboard.writeText(WEBHOOK_CURL_EXAMPLE)
-			toast(intl.formatMessage(messages.copiedToast))
+			toast(t('settings.webhook.copiedToast'))
 		} catch {
-			toast(intl.formatMessage(messages.copyFailedToast), 'warn')
+			toast(t('settings.webhook.copyFailedToast'), 'warn')
 		}
 	}
 
@@ -154,14 +77,14 @@ export default function SettingsPage() {
 		}
 	}
 
-	const pushToggleLabel = intl.formatMessage(messages.pushToggle)
-	const viewportDebugLabel = intl.formatMessage(messages.viewportDebug)
+	const pushToggleLabel = t('settings.notifications.pushToggleLabel')
+	const viewportDebugLabel = t('settings.developer.viewportDebugLabel')
 
 	return (
-		<Page title={intl.formatMessage(navMessages.settings)}>
-			<ListSection title={intl.formatMessage(messages.account)}>
+		<Page title={t('settings.title')}>
+			<ListSection title={t('settings.account.title')}>
 				<ListItem
-					title={intl.formatMessage(messages.accountName)}
+					title={t('settings.account.nameLabel')}
 					loading={!user}
 					end={<span className="settings-value">{user?.display_name}</span>}
 				/>
@@ -171,7 +94,7 @@ export default function SettingsPage() {
 						title={botDisplayName(b)}
 						end={
 							<span className="settings-value">
-								{intl.formatMessage(b.online ? commonMessages.online : commonMessages.offline)}
+								{t(b.online ? 'common.online' : 'common.offline')}
 							</span>
 						}
 					/>
@@ -179,8 +102,8 @@ export default function SettingsPage() {
 			</ListSection>
 
 			<ListRadioGroup
-				title={intl.formatMessage(messages.languageSection)}
-				footer={intl.formatMessage(messages.languageFooter)}
+				title={t('settings.language.title')}
+				footer={t('settings.language.note')}
 			>
 				{SUPPORTED_LOCALES.map((item) => {
 					const isSelected = item.code === locale
@@ -188,7 +111,7 @@ export default function SettingsPage() {
 						<ListRadioItem
 							key={item.code}
 							value={item.code}
-							title={intl.formatMessage(localeNameMessages[item.code])}
+							title={t(LOCALE_NAME_MESSAGE_IDS[item.code])}
 							checked={isSelected}
 							end={isSelected ? <Check size={16} className="settings-check" aria-hidden="true" /> : undefined}
 							onChange={() => setPreference('locale', item.code)}
@@ -198,8 +121,8 @@ export default function SettingsPage() {
 			</ListRadioGroup>
 
 			<ListSection
-				title={intl.formatMessage(messages.notifications)}
-				footer={pushSupported ? undefined : intl.formatMessage(errorMessages['push.unsupported'])}
+				title={t('settings.notifications.title')}
+				footer={pushSupported ? undefined : t('error.push.unsupported')}
 			>
 				<ListItem
 					title={pushToggleLabel}
@@ -214,23 +137,23 @@ export default function SettingsPage() {
 					}
 				/>
 				<ListItem
-					title={<span className="settings-link">{intl.formatMessage(messages.sendTest)}</span>}
+					title={<span className="settings-link">{t('settings.notifications.sendTestLabel')}</span>}
 					loading={sendingTest}
 					onClick={() => void sendTest()}
 				/>
 			</ListSection>
 
-			<ListSection title={intl.formatMessage(messages.webhook)}>
+			<ListSection title={t('settings.webhook.title')}>
 				<div className="settings-code nui-selectable">
 					<pre className="code-sample">{WEBHOOK_CURL_EXAMPLE}</pre>
 				</div>
 				<ListItem
-					title={<span className="settings-link">{intl.formatMessage(commonMessages.copy)}</span>}
+					title={<span className="settings-link">{t('common.copy')}</span>}
 					onClick={() => void handleCopy()}
 				/>
 			</ListSection>
 
-			<ListSection title={intl.formatMessage(messages.developer)}>
+			<ListSection title={t('settings.developer.title')}>
 				<ListItem
 					title={viewportDebugLabel}
 					end={
@@ -244,20 +167,20 @@ export default function SettingsPage() {
 			</ListSection>
 
 			{logEntries.length > 0 && (
-				<ListSection title={intl.formatMessage(messages.logs)}>
+				<ListSection title={t('settings.logs.title')}>
 					{logEntries.map((entry, i) => {
 						const timeText = intl.formatTime(entry.timestamp, {
 							hour: '2-digit',
 							minute: '2-digit',
 							second: '2-digit'
 						})
-						const errorText = formatAppError(intl, entry.error) ?? ''
+						const errorText = formatAppError(t, entry.error) ?? ''
 						const msg =
 							entry.error.code === 'push.check_failed' ||
 							entry.error.code === 'push.sync_http_error' ||
 							entry.error.code === 'push.sync_network_error'
 								? errorText
-								: intl.formatMessage(messages.logErrorPrefix, { message: errorText })
+								: t('settings.logs.errorText', { message: errorText })
 						return <ListItem key={i} title={<span className="log-line">{`[${timeText}] ${msg}`}</span>} />
 					})}
 				</ListSection>
@@ -265,7 +188,7 @@ export default function SettingsPage() {
 
 			<div className="logout-area">
 				<Button variant="danger" block onClick={() => setConfirmLogout(true)}>
-					{intl.formatMessage(messages.logout)}
+					{t('settings.logout.label')}
 				</Button>
 			</div>
 
@@ -274,19 +197,19 @@ export default function SettingsPage() {
 				onClose={() => {
 					if (!loggingOut) setConfirmLogout(false)
 				}}
-				title={intl.formatMessage(messages.logoutConfirmTitle)}
+				title={t('settings.logout.confirm.title')}
 				footer={
 					<>
 						<Button disabled={loggingOut} onClick={() => setConfirmLogout(false)}>
-							{intl.formatMessage(commonMessages.cancel)}
+							{t('common.cancel')}
 						</Button>
 						<Button variant="danger" loading={loggingOut} onClick={() => void handleLogout()}>
-							{intl.formatMessage(messages.logout)}
+							{t('settings.logout.label')}
 						</Button>
 					</>
 				}
 			>
-				<p className="settings-note">{intl.formatMessage(messages.logoutConfirmNote)}</p>
+				<p className="settings-note">{t('settings.logout.confirm.note')}</p>
 			</Modal>
 		</Page>
 	)

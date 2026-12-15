@@ -1,26 +1,14 @@
 import { useMemo, useState, type ImgHTMLAttributes } from 'react'
 import { createPortal } from 'react-dom'
-import { defineMessages, useIntl } from 'react-intl'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize from 'rehype-sanitize'
 import ImageLightbox from './ImageLightbox'
+import { useT } from '../i18n/useT'
 import { preprocessSlackSyntax, slackSanitizeSchema } from '../utils/mrkdwn'
 import { sanitizeExternalUrl } from '../utils/url'
 import type { SlackBlock, SlackTextObject } from '../types/chat'
-
-const messages = defineMessages<{
-	imageFallback: {}
-	openImageFullscreen: { label: string }
-}>({
-	imageFallback: {
-		id: 'message.image.alt'
-	},
-	openImageFullscreen: {
-		id: 'message.image.openAriaLabel'
-	}
-})
 
 interface SlackRichTextProps {
 	text: string
@@ -44,16 +32,16 @@ function SlackInlineImage({
 	alt: string
 	onOpen: () => void
 } & ImgHTMLAttributes<HTMLImageElement>) {
-	const intl = useIntl()
+	const t = useT()
 	const [loaded, setLoaded] = useState(false)
-	const label = alt || intl.formatMessage(messages.imageFallback)
+	const label = alt || t('message.image.alt')
 	return (
 		<button
 			type="button"
 			onClick={onOpen}
 			className="slack-image-trigger"
 			data-loaded={loaded ? 'true' : 'false'}
-			aria-label={intl.formatMessage(messages.openImageFullscreen, { label })}
+			aria-label={t('message.image.openAriaLabel', { label })}
 		>
 			<img
 				{...rest}
@@ -198,8 +186,8 @@ export default function SlackRichText({
 	botNamesByUserId,
 	channelsById
 }: SlackRichTextProps) {
-	const intl = useIntl()
-	const fallbackAlt = intl.formatMessage(messages.imageFallback)
+	const t = useT()
+	const fallbackAlt = t('message.image.alt')
 	const [lightbox, setLightbox] = useState<LightboxImage | null>(null)
 	const markdownComponents = useMemo(() => createMarkdownComponents(setLightbox, fallbackAlt), [fallbackAlt])
 

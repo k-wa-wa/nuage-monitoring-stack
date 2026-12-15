@@ -1,19 +1,6 @@
 import { useEffect, useRef, useState, type TouchEvent as ReactTouchEvent } from 'react'
 import { Minimize2, Maximize2, X } from 'lucide-react'
-import { defineMessages, useIntl } from 'react-intl'
-import { uiMessages } from '../i18n/messages'
-
-const messages = defineMessages({
-	ariaLabel: {
-		id: 'message.lightbox.ariaLabel'
-	},
-	resetZoom: {
-		id: 'message.lightbox.resetZoomAriaLabel'
-	},
-	zoomIn: {
-		id: 'message.lightbox.zoomInAriaLabel'
-	}
-})
+import { useT } from '../i18n/useT'
 
 interface ImageLightboxProps {
 	src: string
@@ -36,7 +23,7 @@ function getTouchDistance(touches: ReactTouchEvent<HTMLDivElement>['touches']): 
  * 1x/2x タップ拡大およびアプリ内 2 本指ピンチ拡大・パンに対応する。
  */
 export default function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
-	const intl = useIntl()
+	const t = useT()
 	const [scale, setScale] = useState(MIN_SCALE)
 	const [baseSize, setBaseSize] = useState<{ width: number; height: number } | null>(null)
 	const imgRef = useRef<HTMLImageElement | null>(null)
@@ -123,7 +110,7 @@ export default function ImageLightbox({ src, alt, onClose }: ImageLightboxProps)
 			className="image-lightbox-backdrop"
 			role="dialog"
 			aria-modal="true"
-			aria-label={alt || intl.formatMessage(messages.ariaLabel)}
+			aria-label={alt || t('message.lightbox.ariaLabel')}
 			onClick={onClose}
 		>
 			<div className="image-lightbox-toolbar" onClick={(e) => e.stopPropagation()}>
@@ -131,7 +118,7 @@ export default function ImageLightbox({ src, alt, onClose }: ImageLightboxProps)
 					type="button"
 					onClick={toggleZoom}
 					className="image-lightbox-btn"
-					aria-label={intl.formatMessage(zoomed ? messages.resetZoom : messages.zoomIn)}
+					aria-label={t(zoomed ? 'message.lightbox.resetZoomAriaLabel' : 'message.lightbox.zoomInAriaLabel')}
 				>
 					{zoomed ? <Minimize2 size={18} aria-hidden="true" /> : <Maximize2 size={18} aria-hidden="true" />}
 					<span>{zoomed ? '1x' : '2x'}</span>
@@ -140,7 +127,7 @@ export default function ImageLightbox({ src, alt, onClose }: ImageLightboxProps)
 					type="button"
 					onClick={onClose}
 					className="image-lightbox-btn"
-					aria-label={intl.formatMessage(uiMessages.close)}
+					aria-label={t('ui.close')}
 				>
 					<X size={20} aria-hidden="true" />
 				</button>

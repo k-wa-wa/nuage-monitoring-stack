@@ -2,13 +2,18 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { createIntl as createCoreIntl, createIntlCache } from '@formatjs/intl'
 import { JSDOM } from 'jsdom'
 import { createElement } from 'react'
-import { useIntl } from 'react-intl'
-import { verifyTranslations } from '../scripts/i18n-verify.mjs'
+import { generateMessageArgsSource } from '../scripts/i18n/generate-types.mjs'
+import { verifyTranslations } from '../scripts/i18n/i18n-verify.mjs'
+import jaCatalogData from '../src/i18n/locales/ja.json'
+import { notificationModeLabelId } from '../src/i18n/channelNotifications'
 import { formatAppError } from '../src/i18n/errors'
 import { I18nProvider } from '../src/i18n/I18nProvider'
-import { commonMessages, uiMessages } from '../src/i18n/messages'
+import { createT } from '../src/i18n/t'
+import { useT } from '../src/i18n/useT'
+import type { ChannelNotificationMode } from '../src/types/chat'
 import { classifyDayLabel, formatMessageTime } from '../src/utils/date'
 import { detectBrowserLocale, matchSupportedLocale, resolveLocale } from '../src/utils/locale'
 
@@ -71,19 +76,30 @@ describe('ロケール判定 (resolveLocale / detectBrowserLocale)', () => {
 	})
 })
 
-describe('I18nProvider と複数形・エラー・日時フォーマット', () => {
+describe('I18nProvider と t()・複数形・エラー・日時フォーマット', () => {
 	function Probe() {
-		const intl = useIntl()
+		const t = useT()
 		return createElement(
 			'div',
 			null,
-			createElement('span', { 'data-testid': 'reply-1' }, intl.formatMessage(commonMessages.repliesCount, { count: 1 })),
-			createElement('span', { 'data-testid': 'reply-3' }, intl.formatMessage(commonMessages.repliesCount, { count: 3 })),
-			createElement('span', { 'data-testid': 'badge-1' }, intl.formatMessage(uiMessages.badgeCount, { count: 1 })),
-			createElement('span', { 'data-testid': 'badge-2' }, intl.formatMessage(uiMessages.badgeCount, { count: 2 })),
-			createElement('span', { 'data-testid': 'err-http' }, formatAppError(intl, { code: 'auth.http_error', status: 503 }) ?? '')
+			createElement('span', { 'data-testid': 'reply-1' }, t('common.repliesCount', { count: 1 })),
+			createElement('span', { 'data-testid': 'reply-3' }, t('common.repliesCount', { count: 3 })),
+			createElement('span', { 'data-testid': 'badge-1' }, t('ui.badgeCount', { count: 1 })),
+			createElement('span', { 'data-testid': 'badge-2' }, t('ui.badgeCount', { count: 2 })),
+			createElement('span', { 'data-testid': 'err-http' }, formatAppError(t, { code: 'auth.http_error', status: 503 }) ?? '')
 		)
 	}
+
+	test('React 非依存の createT でも @formatjs/intl 経由で文言を解決でき、未知の通知モードは normal にフォールバックする', () => {
+		const coreIntl = createCoreIntl({ locale: 'ja', messages: jaCatalogData }, createIntlCache())
+		const t = createT(coreIntl)
+		expect(t('alerts.title')).toBe('アラート')
+		expect(t('common.repliesCount', { count: 2 })).toBe('2 件の返信')
+		expect(formatAppError(t, { code: 'auth.http_error', status: 503 })).toBe('ログインに失敗した (HTTP 503)。')
+		expect(notificationModeLabelId('unexpected' as unknown as ChannelNotificationMode)).toBe(
+			'channelDetails.notifications.normal.label'
+		)
+	})
 
 	test('ロケールに応じて html の lang 属性を同期し、複数形とエラーを整形する', () => {
 		const container = dom.window.document.createElement('div')
@@ -137,8 +153,48 @@ describe('I18nProvider と複数形・エラー・日時フォーマット', () 
 	})
 })
 
+describe('ICU 引数型生成 (generate-types)', () => {
+	test('ICU 構文から期待どおりの引数型を生成し、重複引数を統合し、タグや矛盾型を拒否する', () => {
+		const source = generateMessageArgsSource({
+			catalog: {
+				'common.none': '固定文言',
+				'common.plain': '{name} さん',
+				'common.count': '{count, plural, other{{count, number} 件}}',
+				'common.pluralPlain': '{n, plural, other{{n} 件}}',
+				'common.ordinal': '{rank, selectordinal, one{#位} other{#位}}',
+				'common.when': '{d, date} {t, time}',
+				'common.stringWithNumber': '{x} {x, number}',
+				'common.stringWithDate': '{x} {x, date}',
+				'common.selectWithOther': '{kind, select, alert{警告} dm{DM} other{その他}}'
+			}
+		})
+
+		expect(source).toContain("'common.none': {}")
+		expect(source).toContain("'common.plain': { name: string }")
+		expect(source).toContain("'common.count': { count: number }")
+		expect(source).toContain("'common.pluralPlain': { n: number }")
+		expect(source).toContain("'common.ordinal': { rank: number }")
+		expect(source).toContain("'common.when': { d: Date | number; t: Date | number }")
+		expect(source).toContain("'common.stringWithNumber': { x: number }")
+		expect(source).toContain("'common.stringWithDate': { x: Date | number }")
+		expect(source).toContain("'common.selectWithOther': { kind: 'alert' | 'dm' | string }")
+
+		expect(() =>
+			generateMessageArgsSource({
+				catalog: { 'common.tag': '<bold>強調</bold>' }
+			})
+		).toThrow(/Rich text tag "<bold>" is not supported/)
+
+		expect(() =>
+			generateMessageArgsSource({
+				catalog: { 'common.conflict': '{x, number} {x, select, a{1} other{2}}' }
+			})
+		).toThrow(/Incompatible ICU argument types for "x"/)
+	})
+})
+
 describe('FormatJS 翻訳検証 (i18n-verify)', () => {
-	test('現在の翻訳カタログは欠落・余剰キー・ICU 不備がなく通る', () => {
+	test('現在の翻訳カタログは欠落・余剰キー・ICU 不備・型生成物の陳腐化・禁止 API 利用がなく通る', () => {
 		const result = verifyTranslations()
 		expect(result.count).toBeGreaterThan(50)
 		expect(result.catalogs).toBe(2)
@@ -152,7 +208,7 @@ describe('FormatJS 翻訳検証 (i18n-verify)', () => {
 		expect(Object.keys(jaCatalog)).toEqual(Object.keys(enCatalog))
 	})
 
-	test('ja.json / en.json のキー欠落・余剰・構造不一致・空文字・ICU 不備・カタログ欠落を検出し、正常なコピーは通る', () => {
+	test('ja.json / en.json のキー欠落・余剰・構造不一致・空文字・ICU 不備・生成物ズレ・禁止 API を検出する', () => {
 		const jaCatalog = JSON.parse(
 			fs.readFileSync(path.resolve(import.meta.dir, '../src/i18n/locales/ja.json'), 'utf8')
 		) as Record<string, string>
@@ -207,31 +263,158 @@ describe('FormatJS 翻訳検証 (i18n-verify)', () => {
 				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] })
 			).toThrow(/\[en\.json\] Empty or non-string message for key "app\.nav\.homeLabel"/)
 
-			// 6. ja.json のキー欠落 (コードに id があるが ja.json に無い)
+			// 6. ja.json のキー欠落 (en.json との差分)
 			fs.writeFileSync(tmpEnFile, JSON.stringify(enCatalog), 'utf8')
 			const missingJa = { ...jaCatalog }
 			delete missingJa['app.nav.homeLabel']
 			fs.writeFileSync(tmpJaFile, JSON.stringify(missingJa), 'utf8')
 			expect(() =>
 				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] })
-			).toThrow(/Missing keys in ja\.json \(used in code\): app\.nav\.homeLabel/)
+			).toThrow(/Extra translation keys for locale en[\s\S]*app\.nav\.homeLabel/)
 
-			// 7. ja.json の余剰キー (コードに無い id が ja.json にある)
+			// 7. ja.json の未使用キー (コードに文字列リテラルが現れない)
 			const extraJa = { ...jaCatalog, 'unknown.extra.key': '余分' }
 			fs.writeFileSync(tmpJaFile, JSON.stringify(extraJa), 'utf8')
 			expect(() =>
 				verifyTranslations({ catalogFiles: [tmpJaFile, tmpEnFile], supportedLocales: ['ja', 'en'] })
-			).toThrow(/Extra keys in ja\.json \(unused in code\): unknown\.extra\.key/)
+			).toThrow(/Unused keys in ja\.json \(not found in code\): unknown\.extra\.key/)
 
-			// 8. コードに新規 id を足したが ja.json に足し忘れた
-			fs.writeFileSync(tmpJaFile, JSON.stringify(jaCatalog), 'utf8')
+			// 8. コメント中にだけ現れるキーも未使用として検出し、生成物が古い場合はエラーにする
+			const tmpSrcDir = path.join(tmpDir, 'src')
+			const tmpI18nDir = path.join(tmpSrcDir, 'i18n')
+			const tmpLocalesDir = path.join(tmpI18nDir, 'locales')
+			const tmpGeneratedDir = path.join(tmpI18nDir, 'generated')
+			const tmpGeneratedFile = path.join(tmpGeneratedDir, 'messageArgs.ts')
+			fs.mkdirSync(path.join(tmpSrcDir, 'pages'), { recursive: true })
+			fs.mkdirSync(tmpLocalesDir, { recursive: true })
+			fs.mkdirSync(tmpGeneratedDir, { recursive: true })
+			fs.writeFileSync(
+				path.join(tmpLocalesDir, 'ja.json'),
+				JSON.stringify({ 'alerts.title': 'アラート', 'common.unused': '未使用' }),
+				'utf8'
+			)
+			fs.writeFileSync(
+				path.join(tmpLocalesDir, 'en.json'),
+				JSON.stringify({ 'alerts.title': 'Alerts', 'common.unused': 'Unused' }),
+				'utf8'
+			)
+			fs.writeFileSync(
+				path.join(tmpSrcDir, 'pages/AlertsPage.tsx'),
+				"// 'common.unused'\nexport const x = 'alerts.title'\n",
+				'utf8'
+			)
 			expect(() =>
 				verifyTranslations({
-					catalogFiles: [tmpJaFile, tmpEnFile],
+					localesDir: tmpLocalesDir,
+					srcDir: tmpSrcDir,
+					i18nDir: tmpI18nDir,
+					generatedDir: tmpGeneratedDir,
+					generatedTypesFile: tmpGeneratedFile,
 					supportedLocales: ['ja', 'en'],
-					codeMessageIds: [...Object.keys(jaCatalog), 'new.added.key']
+					sourceLocale: 'ja',
+					checkForbiddenApis: true
 				})
-			).toThrow(/Missing keys in ja\.json \(used in code\): new\.added\.key/)
+			).toThrow(/Unused keys in ja\.json \(not found in code\): common\.unused/)
+
+			// 未使用キーを消しても、生成物が無ければ i18n:types を促す
+			fs.writeFileSync(path.join(tmpLocalesDir, 'ja.json'), JSON.stringify({ 'alerts.title': 'アラート' }), 'utf8')
+			fs.writeFileSync(path.join(tmpLocalesDir, 'en.json'), JSON.stringify({ 'alerts.title': 'Alerts' }), 'utf8')
+			expect(() =>
+				verifyTranslations({
+					localesDir: tmpLocalesDir,
+					srcDir: tmpSrcDir,
+					i18nDir: tmpI18nDir,
+					generatedDir: tmpGeneratedDir,
+					generatedTypesFile: tmpGeneratedFile,
+					supportedLocales: ['ja', 'en'],
+					sourceLocale: 'ja',
+					checkForbiddenApis: true
+				})
+			).toThrow(/bun run i18n:types/)
+
+			// 古い生成物でも同様
+			fs.writeFileSync(tmpGeneratedFile, 'export type MessageArgs = {}\n', 'utf8')
+			expect(() =>
+				verifyTranslations({
+					localesDir: tmpLocalesDir,
+					srcDir: tmpSrcDir,
+					i18nDir: tmpI18nDir,
+					generatedDir: tmpGeneratedDir,
+					generatedTypesFile: tmpGeneratedFile,
+					supportedLocales: ['ja', 'en'],
+					sourceLocale: 'ja',
+					checkForbiddenApis: true
+				})
+			).toThrow(/bun run i18n:types/)
+
+			// 正しい生成物を書けば通り、その後 src/i18n 外で禁止 API を使うと落ちる
+			fs.writeFileSync(
+				tmpGeneratedFile,
+				generateMessageArgsSource({ catalog: { 'alerts.title': 'アラート' } }),
+				'utf8'
+			)
+			expect(
+				verifyTranslations({
+					localesDir: tmpLocalesDir,
+					srcDir: tmpSrcDir,
+					i18nDir: tmpI18nDir,
+					generatedDir: tmpGeneratedDir,
+					generatedTypesFile: tmpGeneratedFile,
+					supportedLocales: ['ja', 'en'],
+					sourceLocale: 'ja',
+					checkForbiddenApis: true
+				}).count
+			).toBe(1)
+
+			// カスタム命名規則 (keyNamingRules: null) を渡せば単一アプリ用の任意キー形式も検証できる
+			const tmpSingleDir = path.join(tmpDir, 'single')
+			const tmpSingleSrcDir = path.join(tmpSingleDir, 'src')
+			const tmpSingleI18nDir = path.join(tmpSingleSrcDir, 'i18n')
+			const tmpSingleLocalesDir = path.join(tmpSingleI18nDir, 'locales')
+			const tmpSingleGeneratedDir = path.join(tmpSingleI18nDir, 'generated')
+			const tmpSingleGeneratedFile = path.join(tmpSingleGeneratedDir, 'messageArgs.ts')
+			fs.mkdirSync(path.join(tmpSingleSrcDir, 'pages'), { recursive: true })
+			fs.mkdirSync(tmpSingleLocalesDir, { recursive: true })
+			fs.mkdirSync(tmpSingleGeneratedDir, { recursive: true })
+			fs.writeFileSync(path.join(tmpSingleLocalesDir, 'ja.json'), JSON.stringify({ single_key: '単一' }), 'utf8')
+			fs.writeFileSync(path.join(tmpSingleSrcDir, 'pages/App.tsx'), "export const x = 'single_key'\n", 'utf8')
+			fs.writeFileSync(
+				tmpSingleGeneratedFile,
+				generateMessageArgsSource({ catalog: { single_key: '単一' } }),
+				'utf8'
+			)
+			expect(
+				verifyTranslations({
+					localesDir: tmpSingleLocalesDir,
+					srcDir: tmpSingleSrcDir,
+					i18nDir: tmpSingleI18nDir,
+					generatedDir: tmpSingleGeneratedDir,
+					generatedTypesFile: tmpSingleGeneratedFile,
+					supportedLocales: ['ja'],
+					sourceLocale: 'ja',
+					keyNamingRules: null,
+					checkForbiddenApis: true
+				}).count
+			).toBe(1)
+
+			// 禁止 API チェックの確認
+			fs.writeFileSync(
+				path.join(tmpSrcDir, 'pages/AlertsPage.tsx'),
+				"import { defineMessages } from 'react-intl'\nexport const x = 'alerts.title'\nconst m = defineMessages({})\n",
+				'utf8'
+			)
+			expect(() =>
+				verifyTranslations({
+					localesDir: tmpLocalesDir,
+					srcDir: tmpSrcDir,
+					i18nDir: tmpI18nDir,
+					generatedDir: tmpGeneratedDir,
+					generatedTypesFile: tmpGeneratedFile,
+					supportedLocales: ['ja', 'en'],
+					sourceLocale: 'ja',
+					checkForbiddenApis: true
+				})
+			).toThrow(/Forbidden direct react-intl message API usage outside src\/i18n[\s\S]*defineMessages/)
 
 			// 9. ja.json の ICU 構文不備・空文字
 			const brokenIcuJa = { ...jaCatalog, 'common.repliesCount': '{count, plural, broken' }
@@ -298,7 +481,7 @@ describe('FormatJS 翻訳検証 (i18n-verify)', () => {
 				verifyTranslations({
 					catalogFiles: [tmpJaFile, tmpEnFile],
 					supportedLocales: ['ja', 'en'],
-					codeMessageIds: Object.keys(validCustomCatalog)
+					usedStringLiterals: new Set(Object.keys(validCustomCatalog))
 				}).count
 			).toBe(Object.keys(validCustomCatalog).length)
 
@@ -321,7 +504,7 @@ describe('FormatJS 翻訳検証 (i18n-verify)', () => {
 				verifyTranslations({
 					catalogFiles: [tmpJaFile, tmpEnFile],
 					supportedLocales: ['ja', 'en'],
-					codeMessageIds: Object.keys(invalidJaCatalog)
+					usedStringLiterals: new Set(Object.keys(invalidJaCatalog))
 				})
 			} catch (err) {
 				thrownMessage = err instanceof Error ? err.message : String(err)

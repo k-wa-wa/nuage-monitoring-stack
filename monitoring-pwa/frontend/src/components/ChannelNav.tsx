@@ -1,36 +1,12 @@
 import { Badge, ListItem, ListSection, SearchField } from '@nuage/ui'
 import { Bell, Bot, CircleAlert, Hash, Settings } from 'lucide-react'
-import { defineMessages, useIntl } from 'react-intl'
+import { useIntl } from 'react-intl'
 import { formatAppError } from '../i18n/errors'
-import { commonMessages, navMessages, uiMessages } from '../i18n/messages'
+import { useT } from '../i18n/useT'
 import { formatMessageTime } from '../utils/date'
 import type { BotInfo, Channel, SearchResult } from '../types/chat'
 import type { AppError } from '../types/i18n'
 import { ChannelNotificationIcon } from './ChannelDetailsModal'
-
-const messages = defineMessages({
-	searchPlaceholder: {
-		id: 'channelNav.search.placeholder'
-	},
-	searchResults: {
-		id: 'channelNav.search.title'
-	},
-	searchNoResults: {
-		id: 'channelNav.search.empty'
-	},
-	channels: {
-		id: 'channelNav.channels.title'
-	},
-	channelsEmpty: {
-		id: 'channelNav.channels.empty'
-	},
-	dms: {
-		id: 'channelNav.dms.title'
-	},
-	dmsEmpty: {
-		id: 'channelNav.dms.empty'
-	}
-})
 
 function stripMarkup(text: string): string {
 	return text
@@ -79,13 +55,14 @@ export default function ChannelNav({
 	firingCount = 0
 }: ChannelNavProps) {
 	const intl = useIntl()
+	const t = useT()
 	const hasQuery = query.trim() !== ''
 	const isActive = (path: string) => activePath === path || Boolean(activePath?.startsWith(path + '/'))
 	const publicChannels = channels.filter((c) => c.is_channel && !c.is_im)
 	const dms = channels.filter((c) => c.is_im)
 	const botsByUserId = new Map(bots.map((b) => [b.user_id, b]))
 	const channelsById = new Map(channels.map((c) => [c.id, c]))
-	const resolvedSearchError = formatAppError(intl, searchError)
+	const resolvedSearchError = formatAppError(t, searchError)
 
 	return (
 		<div className="channel-nav">
@@ -93,12 +70,12 @@ export default function ChannelNav({
 				<SearchField
 					value={query}
 					onChange={onQueryChange}
-					placeholder={intl.formatMessage(messages.searchPlaceholder)}
+					placeholder={t('channelNav.search.placeholder')}
 				/>
 			</div>
 
 			{hasQuery ? (
-				<ListSection title={intl.formatMessage(messages.searchResults)} loading={searching}>
+				<ListSection title={t('channelNav.search.title')} loading={searching}>
 					{resolvedSearchError ? (
 						<ListItem title={resolvedSearchError} />
 					) : searching && (!searchResults || searchResults.length === 0) ? (
@@ -107,7 +84,7 @@ export default function ChannelNav({
 							<ListItem loading />
 						</>
 					) : searchResults && searchResults.length === 0 ? (
-						<ListItem title={intl.formatMessage(messages.searchNoResults)} />
+						<ListItem title={t('channelNav.search.empty')} />
 					) : (
 						(searchResults ?? []).map((r) => {
 							const dmBotId = r.dm_bot_user_id || channelsById.get(r.channel_id)?.dm_bot_user_id
@@ -137,14 +114,14 @@ export default function ChannelNav({
 				</ListSection>
 			) : (
 				<>
-					<ListSection title={intl.formatMessage(messages.channels)} loading={channelsLoading}>
+					<ListSection title={t('channelNav.channels.title')} loading={channelsLoading}>
 						{channelsLoading ? (
 							<>
 								<ListItem loading />
 								<ListItem loading />
 							</>
 						) : publicChannels.length === 0 ? (
-							<ListItem title={intl.formatMessage(messages.channelsEmpty)} />
+							<ListItem title={t('channelNav.channels.empty')} />
 						) : (
 							publicChannels.map((ch) => {
 								const path = channelLinkFor(ch.id)
@@ -167,7 +144,7 @@ export default function ChannelNav({
 												)}
 												<Badge
 													count={ch.unread_count}
-													label={intl.formatMessage(uiMessages.badgeCount, { count: ch.unread_count })}
+													label={t('ui.badgeCount', { count: ch.unread_count })}
 												/>
 											</span>
 										}
@@ -178,11 +155,11 @@ export default function ChannelNav({
 					</ListSection>
 
 					{(channelsLoading || bots.length > 0) && (
-						<ListSection title={intl.formatMessage(messages.dms)} loading={channelsLoading}>
+						<ListSection title={t('channelNav.dms.title')} loading={channelsLoading}>
 							{channelsLoading ? (
 								<ListItem loading />
 							) : dms.length === 0 ? (
-								<ListItem title={intl.formatMessage(messages.dmsEmpty)} />
+								<ListItem title={t('channelNav.dms.empty')} />
 							) : (
 								dms.map((ch) => {
 									const path = channelLinkFor(ch.id)
@@ -205,7 +182,7 @@ export default function ChannelNav({
 											title={dmBot ? labelForBot(dmBot) : ch.name}
 											subtitle={
 												dmBot
-													? intl.formatMessage(online ? commonMessages.online : commonMessages.offline)
+													? t(online ? 'common.online' : 'common.offline')
 													: undefined
 											}
 											end={
@@ -217,7 +194,7 @@ export default function ChannelNav({
 													)}
 													<Badge
 														count={ch.unread_count}
-														label={intl.formatMessage(uiMessages.badgeCount, { count: ch.unread_count })}
+														label={t('ui.badgeCount', { count: ch.unread_count })}
 													/>
 												</span>
 											}
@@ -234,11 +211,11 @@ export default function ChannelNav({
 								to="/tabs/alerts"
 								selected={isActive('/tabs/alerts')}
 								start={<CircleAlert size={16} />}
-								title={intl.formatMessage(navMessages.alerts)}
+								title={t('alerts.title')}
 								end={
 									<Badge
 										count={firingCount}
-										label={intl.formatMessage(uiMessages.badgeCount, { count: firingCount })}
+										label={t('ui.badgeCount', { count: firingCount })}
 									/>
 								}
 							/>
@@ -246,13 +223,13 @@ export default function ChannelNav({
 								to="/tabs/notifications"
 								selected={isActive('/tabs/notifications')}
 								start={<Bell size={16} />}
-								title={intl.formatMessage(navMessages.notifications)}
+								title={t('notifications.title')}
 							/>
 							<ListItem
 								to="/tabs/settings"
 								selected={isActive('/tabs/settings')}
 								start={<Settings size={16} />}
-								title={intl.formatMessage(navMessages.settings)}
+								title={t('settings.title')}
 							/>
 						</ListSection>
 					)}
