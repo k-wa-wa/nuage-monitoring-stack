@@ -1,19 +1,9 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
 import { IconButton, TextArea } from '@nuage/ui'
 import { ArrowUp } from 'lucide-react'
-import { defineMessages, useIntl } from 'react-intl'
-import { commonMessages } from '../i18n/messages'
+import { useT } from '../i18n/useT'
 import type { BotInfo } from '../types/chat'
 import { applyMentionInsertion, filterMentionBots, findActiveMention } from '../utils/mention'
-
-const messages = defineMessages({
-	mentionSuggestions: {
-		id: 'composer.mentionListAriaLabel'
-	},
-	send: {
-		id: 'composer.sendAriaLabel'
-	}
-})
 
 interface ComposerProps {
 	placeholder: string
@@ -30,7 +20,7 @@ const hasFinePointer = () =>
 	typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: fine)').matches
 
 export default function Composer({ placeholder, onSend, bots = [], notice, error }: ComposerProps) {
-	const intl = useIntl()
+	const t = useT()
 	const [draft, setDraft] = useState('')
 	const [cursor, setCursor] = useState(0)
 	const [sending, setSending] = useState(false)
@@ -151,7 +141,7 @@ export default function Composer({ placeholder, onSend, bots = [], notice, error
 				<div
 					className="mention-popup"
 					role="listbox"
-					aria-label={intl.formatMessage(messages.mentionSuggestions)}
+					aria-label={t('composer.mentionListAriaLabel')}
 				>
 					{candidates.map((bot, idx) => {
 						const active = idx === safeActiveIndex
@@ -174,7 +164,7 @@ export default function Composer({ placeholder, onSend, bots = [], notice, error
 								<span className="mention-option-display">{bot.display_name || bot.name}</span>
 								<span className="mention-option-handle">@{bot.name}</span>
 								<span className="mention-option-state">
-									{intl.formatMessage(bot.online ? commonMessages.online : commonMessages.offline)}
+									{t(bot.online ? 'common.online' : 'common.offline')}
 								</span>
 							</button>
 						)
@@ -207,7 +197,7 @@ export default function Composer({ placeholder, onSend, bots = [], notice, error
 					onKeyDown={handleKeyDown}
 				/>
 				<IconButton
-					label={intl.formatMessage(messages.send)}
+					label={t('composer.sendAriaLabel')}
 					variant="filled"
 					className="composer-send"
 					loading={sending}

@@ -1,16 +1,15 @@
 import type { NuageUILabels } from '@nuage/ui'
-import type { IntlShape } from 'react-intl'
-import { commonMessages, uiMessages } from './messages'
+import type { TFunction } from './t'
 
-export function createNuageUILabels(intl: IntlShape): NuageUILabels {
+export function createNuageUILabels(t: TFunction): NuageUILabels {
 	return {
-		back: intl.formatMessage(uiMessages.back),
-		close: intl.formatMessage(uiMessages.close),
-		loading: intl.formatMessage(commonMessages.loading),
-		search: intl.formatMessage(uiMessages.search),
-		clear: intl.formatMessage(uiMessages.clear),
-		tabs: intl.formatMessage(uiMessages.tabs),
-		resizeAside: intl.formatMessage(uiMessages.resizeAside),
-		badgeCount: (count) => intl.formatMessage(uiMessages.badgeCount, { count })
+		back: t('ui.back'),
+		close: t('ui.close'),
+		loading: t('common.loading'),
+		search: t('ui.search'),
+		clear: t('ui.clear'),
+		tabs: t('ui.tabs'),
+		resizeAside: t('ui.resizeAside'),
+		badgeCount: (count) => t('ui.badgeCount', { count })
 	}
 }

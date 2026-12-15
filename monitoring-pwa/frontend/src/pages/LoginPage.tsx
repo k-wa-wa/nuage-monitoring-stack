@@ -1,26 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { Button, Card, TextField } from '@nuage/ui'
-import { defineMessages, useIntl } from 'react-intl'
 import { useLogin } from '../hooks/useLogin'
 import { formatAppError } from '../i18n/errors'
-
-const messages = defineMessages({
-	subtitle: {
-		id: 'login.subtitle'
-	},
-	passphraseLabel: {
-		id: 'login.passphrase.label'
-	},
-	passphrasePlaceholder: {
-		id: 'login.passphrase.placeholder'
-	},
-	submit: {
-		id: 'login.submitLabel'
-	}
-})
+import { useT } from '../i18n/useT'
 
 export default function LoginPage() {
-	const intl = useIntl()
+	const t = useT()
 	const { submitting, error, login } = useLogin()
 	const [passphrase, setPassphrase] = useState('')
 
@@ -39,21 +24,21 @@ export default function LoginPage() {
 						<span className="login-logo" aria-hidden="true" />
 						<div>
 							<h1 className="login-title app-title-tap">Nuage Notify</h1>
-							<p className="login-subtitle">{intl.formatMessage(messages.subtitle)}</p>
+							<p className="login-subtitle">{t('login.subtitle')}</p>
 						</div>
 					</div>
 					<TextField
 						id="passphrase-input"
-						label={intl.formatMessage(messages.passphraseLabel)}
+						label={t('login.passphrase.label')}
 						type="password"
-						placeholder={intl.formatMessage(messages.passphrasePlaceholder)}
+						placeholder={t('login.passphrase.placeholder')}
 						autoComplete="current-password"
 						value={passphrase}
-						error={formatAppError(intl, error)}
+						error={formatAppError(t, error)}
 						onChange={(e) => setPassphrase(e.target.value)}
 					/>
 					<Button type="submit" variant="primary" block loading={submitting} disabled={!passphrase.trim()}>
-						{intl.formatMessage(messages.submit)}
+						{t('login.submitLabel')}
 					</Button>
 				</form>
 			</Card>

@@ -2,14 +2,13 @@ import { useCallback, useEffect, useMemo } from 'react'
 import { AppShell, EmptyState, LoadingState, Page, SplitView, ToastProvider, useIsWide } from '@nuage/ui'
 import { NuageRouterProvider, TabbedStacks, type TabDefinition } from '@nuage/ui/router'
 import { Bell, CircleAlert, Home, Settings } from 'lucide-react'
-import { useIntl } from 'react-intl'
 import { BrowserRouter, Navigate, useLocation, useNavigate, useParams, useRoutes } from 'react-router-dom'
 import ChannelNav from './components/ChannelNav'
 import { useChannelSearch } from './hooks/useChannelSearch'
 import { useFiringCount } from './hooks/useFiringCount'
 import { I18nProvider } from './i18n/I18nProvider'
-import { navMessages } from './i18n/messages'
 import { createNuageUILabels } from './i18n/uiLabels'
+import { useT } from './i18n/useT'
 import AlertsPage from './pages/AlertsPage'
 import ChannelPage from './pages/ChannelPage'
 import HomePage from './pages/HomePage'
@@ -52,13 +51,13 @@ function ChannelLinkRedirect({ thread }: { thread: boolean }) {
 
 /** スマホ: 下のタブと、タブごとの積み重ね (押し込み・左端スワイプで戻る) */
 function MobileLayout({ firingCount }: { firingCount: number }) {
-	const intl = useIntl()
+	const t = useT()
 	const unread = useChatState((s) => s.channels.reduce((n, c) => n + c.unread_count, 0))
 	const tabs = useMemo<TabDefinition[]>(
 		() => [
 			{
 				key: 'home',
-				label: intl.formatMessage(navMessages.home),
+				label: t('app.nav.homeLabel'),
 				icon: <Home size={20} aria-hidden="true" />,
 				badge: unread,
 				basePath: '/tabs/home',
@@ -71,7 +70,7 @@ function MobileLayout({ firingCount }: { firingCount: number }) {
 			},
 			{
 				key: 'alerts',
-				label: intl.formatMessage(navMessages.alerts),
+				label: t('alerts.title'),
 				icon: <CircleAlert size={20} aria-hidden="true" />,
 				badge: firingCount,
 				basePath: '/tabs/alerts',
@@ -84,7 +83,7 @@ function MobileLayout({ firingCount }: { firingCount: number }) {
 			},
 			{
 				key: 'notifications',
-				label: intl.formatMessage(navMessages.notifications),
+				label: t('notifications.title'),
 				icon: <Bell size={20} aria-hidden="true" />,
 				basePath: '/tabs/notifications',
 				parentPath,
@@ -96,13 +95,13 @@ function MobileLayout({ firingCount }: { firingCount: number }) {
 			},
 			{
 				key: 'settings',
-				label: intl.formatMessage(navMessages.settings),
+				label: t('settings.title'),
 				icon: <Settings size={20} aria-hidden="true" />,
 				basePath: '/tabs/settings',
 				routes: [{ path: '/tabs/settings', element: <SettingsPage /> }]
 			}
 		],
-		[unread, firingCount, intl]
+		[unread, firingCount, t]
 	)
 	return <TabbedStacks tabs={tabs} />
 }
@@ -136,7 +135,7 @@ function WideSidebar({ activePath, firingCount }: { activePath: string; firingCo
 
 /** PC・タブレット: 左にチャンネル一覧、真ん中に開いた画面、右にスレッド */
 function WideLayout({ firingCount }: { firingCount: number }) {
-	const intl = useIntl()
+	const t = useT()
 	const { pathname } = useLocation()
 	const threadPaneWidth = usePreference('threadPaneWidth')
 	const handleAsideWidthChange = useCallback((w: number) => {
@@ -145,7 +144,7 @@ function WideLayout({ firingCount }: { firingCount: number }) {
 	const main = useRoutes([
 		{
 			path: '/tabs/home',
-			element: <EmptyState>{intl.formatMessage(navMessages.emptyChannelHint)}</EmptyState>
+			element: <EmptyState>{t('app.detail.empty')}</EmptyState>
 		},
 		{ path: '/tabs/home/channels/:channelId', element: <ChannelPage /> },
 		{ path: '/tabs/home/channels/:channelId/threads/:ts', element: <ChannelPage /> },
@@ -197,8 +196,8 @@ function Shell() {
 }
 
 function AppContainer() {
-	const intl = useIntl()
-	const uiLabels = useMemo(() => createNuageUILabels(intl), [intl])
+	const t = useT()
+	const uiLabels = useMemo(() => createNuageUILabels(t), [t])
 	return (
 		<BrowserRouter>
 			<NuageRouterProvider>

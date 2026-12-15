@@ -1,7 +1,7 @@
 import { Fragment } from 'react'
 import { useIntl } from 'react-intl'
 import MessageRow from './MessageRow'
-import { commonMessages } from '../i18n/messages'
+import { useT } from '../i18n/useT'
 import { classifyDayLabel, dayKey } from '../utils/date'
 import type { ChatMessage } from '../types/chat'
 
@@ -31,10 +31,11 @@ export default function MessageTimeline({
 	threadLinkFor
 }: MessageTimelineProps) {
 	const intl = useIntl()
+	const t = useT()
 	const renderDayLabel = (isoString: string) => {
 		const part = classifyDayLabel(isoString)
-		if (part.kind === 'today') return intl.formatMessage(commonMessages.today)
-		if (part.kind === 'yesterday') return intl.formatMessage(commonMessages.yesterday)
+		if (part.kind === 'today') return t('common.date.today')
+		if (part.kind === 'yesterday') return t('common.date.yesterday')
 		if (part.kind === 'same_year') {
 			return intl.formatDate(part.date, { month: 'long', day: 'numeric', weekday: 'short' })
 		}

@@ -1,26 +1,10 @@
 import { Button, Chip, EmptyState, ListItem, ListSection } from '@nuage/ui'
 import { AlertTriangle, Bell, CheckCircle2, CircleAlert, XCircle } from 'lucide-react'
-import { defineMessages, useIntl } from 'react-intl'
-import { commonMessages } from '../i18n/messages'
+import { useIntl } from 'react-intl'
+import { useT } from '../i18n/useT'
 import type { ChatMessage, FeedItem } from '../types/chat'
 import { formatMessageTime } from '../utils/date'
 import { parseResolutionDuration, summarizeFeedMessage } from '../utils/feed'
-
-const messages = defineMessages<{
-	resolvedInSeconds: { seconds: number }
-	resolvedInMinutes: { minutes: number }
-	resolvedInHoursMinutes: { hours: number; minutes: number }
-}>({
-	resolvedInSeconds: {
-		id: 'feed.resolvedIn.secondsText'
-	},
-	resolvedInMinutes: {
-		id: 'feed.resolvedIn.minutesText'
-	},
-	resolvedInHoursMinutes: {
-		id: 'feed.resolvedIn.hoursMinutesText'
-	}
-})
 
 function iconFor(m: ChatMessage) {
 	if (m.source_kind === 'alert') {
@@ -61,12 +45,13 @@ export default function ThreadFeedList({
 	linkFor
 }: ThreadFeedListProps) {
 	const intl = useIntl()
+	const t = useT()
 	if (error && (!items || items.length === 0)) {
 		return (
 			<EmptyState>
 				<p>{error}</p>
 				<div className="empty-action">
-					<Button onClick={onReload}>{intl.formatMessage(commonMessages.reload)}</Button>
+					<Button onClick={onReload}>{t('common.reload')}</Button>
 				</div>
 			</EmptyState>
 		)
@@ -84,10 +69,10 @@ export default function ThreadFeedList({
 				const duration = m.source_kind === 'alert' ? parseResolutionDuration(m.fired_at, m.resolved_at) : null
 				const resolvedIn = duration
 					? duration.unit === 'seconds'
-						? intl.formatMessage(messages.resolvedInSeconds, { seconds: duration.seconds })
+						? t('feed.resolvedIn.secondsText', { seconds: duration.seconds })
 						: duration.unit === 'minutes'
-							? intl.formatMessage(messages.resolvedInMinutes, { minutes: duration.minutes })
-							: intl.formatMessage(messages.resolvedInHoursMinutes, {
+							? t('feed.resolvedIn.minutesText', { minutes: duration.minutes })
+							: t('feed.resolvedIn.hoursMinutesText', {
 									hours: duration.hours,
 									minutes: duration.minutes
 								})
@@ -103,10 +88,10 @@ export default function ThreadFeedList({
 								<span className="feed-title">{title}</span>
 								{m.source_kind === 'alert' && m.alert_status && (
 									<Chip tone={m.alert_status === 'firing' ? 'warn' : 'success'}>
-										{intl.formatMessage(
+										{t(
 											m.alert_status === 'firing'
-												? commonMessages.alertFiring
-												: commonMessages.alertResolved
+												? 'common.alertStatus.firing'
+												: 'common.alertStatus.resolved'
 										)}
 									</Chip>
 								)}

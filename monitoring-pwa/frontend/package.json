@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint && bun test tests/layerBoundaries.test.ts && bun run i18n:verify",
-    "i18n:verify": "node scripts/i18n-verify.mjs",
+    "typecheck": "tsc -b",
+    "i18n:types": "node scripts/i18n/generate-types.mjs",
+    "i18n:verify": "node scripts/i18n/i18n-verify.mjs",
     "test": "bun test tests",
     "test:e2e": "playwright test",
     "preview": "vite preview"

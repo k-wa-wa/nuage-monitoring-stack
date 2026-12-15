@@ -1,8 +1,62 @@
-# i18n キー命名規則
+# i18n 運用とキー命名規則
 
-`monitoring-pwa/frontend` における翻訳カタログ（`src/i18n/locales/ja.json`、`en.json`）および `defineMessages` のキー命名規則を定める。
+`monitoring-pwa/frontend` における翻訳カタログ（`src/i18n/locales/ja.json`、`en.json`）、型付き `t()` の使い方、型生成・検証の仕組みを定める。
 
-## 基本の形
+## 使い方
+
+### 基本の呼び出し
+
+React コンポーネント・ページからは `useT()` を呼び出して `t()` を取得する。React 外（汎用ヘルパー等）では `IntlShape` を渡して `createT(intl)` を使う。
+
+```tsx
+const t = useT()
+
+t('alerts.title')
+t('alerts.filter.firing.countLabel', { count: firingCount })
+```
+
+- 文言の取得は `t()` だけを使う。`src/i18n/` の外で `formatMessage`・`defineMessages`・`defineMessage`・`FormattedMessage` を使うと `bun run i18n:verify` でエラーになる。
+- 日付や時刻の書式付け（`intl.formatDate`、`intl.formatTime`、`intl.locale`）は文言ではないため、`useIntl()` を使ってよい。
+
+### 値で ID を選ぶとき（対応表の書き方）
+
+動的なキーの文字列組み立て（例: ``t(`alerts.${filter}`)``）は型エラーになり、書けない。状態や種別ごとに文言を切り替えるときは、`satisfies Record<X, MessageId>` で網羅性を検査した対応表を置き、引いてから `t()` に渡す。
+
+```ts
+const ALERT_EMPTY_MESSAGE_IDS = {
+	all: 'alerts.filter.all.empty',
+	firing: 'alerts.filter.firing.empty',
+	resolved: 'alerts.filter.resolved.empty'
+} as const satisfies Record<AlertFilter, MessageId>
+
+t(ALERT_EMPTY_MESSAGE_IDS[filter])
+```
+
+- 選択結果がユニオン型になるとき、`t()` は候補すべての文言に足りる引数を要求する（引数の要らない候補だけなら引数なし、引数の要る候補が混ざるなら該当引数が必須になる）。
+
+### 型生成と検査（`i18n:types` / `i18n:verify`）
+
+1. 翻訳キーの追加・変更時は `ja.json` と `en.json` を更新し、`bun run i18n:types`（`scripts/i18n/generate-types.mjs`）を実行して `src/i18n/generated/messageArgs.ts` を再生成し、コミットする。
+   - 元のロケール（`ja.json`）の ICU 構文を `@formatjs/icu-messageformat-parser` で解析し、ID ごとの引数型を生成する（`plural`/`selectordinal`/`number` は `number`、`select` はリテラルユニオン（`other` があれば `string` を追加）、`date`/`time` は `Date | number`、その他 `{x}` は `string`、引数なしは `{}`、rich text タグはエラー）。
+2. `bun run i18n:verify`（`scripts/i18n/i18n-verify.mjs`）は次の項目を検査する。
+   - 全対応ロケールのカタログ存在・空文字禁止・ICU 構文
+   - `formatjs verify` によるロケール間のキー一致と ICU 構造一致
+   - `src/**/*.{ts,tsx}`（カタログ・生成物を除く）の文字列リテラル走査による未使用キーの不在
+   - キーの辞書順および命名規則
+   - `src/i18n/generated/messageArgs.ts` が最新であること（不一致なら `bun run i18n:types` を促す）
+   - `src/i18n/` 外での `formatMessage`・`defineMessages`・`defineMessage`・`FormattedMessage` 未使用
+3. `bun run typecheck`（`tsc -b`）は `tests/i18n.typecheck.ts` を含めて型検査し、`t()` の ID・引数契約を検証する。
+
+### 将来の共通化の見込み
+
+今後、他アプリ（Next.js や React の単一言語アプリ等）にも文言検査の仕組みを横展開する際、`@nuage/ui/intl` のような共通パッケージへ切り出す見込みである。そのため、次の 2 層を分けて実装している。
+
+- `src/i18n/core.ts`: React やアプリ固有の型に依存しない `createT` と型定義の核。`@formatjs/intl` の `IntlShape` でも動作する。
+- `scripts/i18n/generate-types.mjs`・`scripts/i18n/i18n-verify.mjs`: カタログやソースのパス・ロケール設定を引数で受け取る汎用実装（アプリ固有の既定値は `scripts/i18n/config.mjs` に閉じている）。
+
+---
+
+## キー命名規則
 
 キーは最大 4 階層とし、各階層は lowerCamel（`^[a-z][a-zA-Z0-9]*$`）で書く。
 
@@ -73,7 +127,7 @@
 ## 運用原則
 
 - **同じ意味の文言は 1 つのキーにまとめる**: 画面や部品ごとに複製しない。逆に、字面が同じでも文脈や意味が異なるものは分ける。
-- **辞書順の維持と機械検査**: カタログのキーは辞書順で並べる。規則への適合は `bun run i18n:verify`（`scripts/i18n-verify.mjs`）で自動検査する。
+- **辞書順の維持と機械検査**: カタログのキーは辞書順で並べる。規則への適合は `bun run i18n:verify`（`scripts/i18n/i18n-verify.mjs`）で自動検査する。
 - **全ロケール同一構成**: `ja.json` と `en.json` は同じキー集合・構造を持つ。
 
 ## 例

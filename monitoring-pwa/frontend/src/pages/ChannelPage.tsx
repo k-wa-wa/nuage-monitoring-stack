@@ -2,15 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BackButton, Button, EmptyState, IconButton, LoadingState, Page, Spinner, useToast } from '@nuage/ui'
 import { useIsTopPage } from '@nuage/ui/router'
 import { ChevronRight } from 'lucide-react'
-import { defineMessages, useIntl } from 'react-intl'
 import { useParams } from 'react-router-dom'
 import ChannelDetailsModal, { ChannelNotificationIcon } from '../components/ChannelDetailsModal'
 import Composer from '../components/Composer'
 import MessageTimeline from '../components/MessageTimeline'
 import NewMessagesButton from '../components/NewMessagesButton'
 import { useChatScroll } from '../hooks/useChatScroll'
+import { NOTIFICATION_MODE_LABEL_IDS } from '../i18n/channelNotifications'
 import { formatAppError } from '../i18n/errors'
-import { channelNotificationMessages, commonMessages } from '../i18n/messages'
+import { useT } from '../i18n/useT'
 import { threadPath, useTabBase } from '../routes/paths'
 import {
 	botDisplayName,
@@ -25,48 +25,8 @@ import type { AppError } from '../types/i18n'
 
 const EMPTY: never[] = []
 
-const messages = defineMessages<{
-	composerPlaceholder: { target: string }
-	dmOfflineNotice: { botName: string }
-	dmIntro: { botName: string }
-	channelIntro: { title: string }
-	dmEmpty: { botName: string }
-	channelEmpty: {}
-	openDetails: { title: string }
-	notificationButtonLabel: { title: string; mode: string }
-	notificationSavedToast: { title: string; mode: string }
-}>({
-	composerPlaceholder: {
-		id: 'channel.composer.placeholder'
-	},
-	dmOfflineNotice: {
-		id: 'channel.composer.offline.note'
-	},
-	dmIntro: {
-		id: 'channel.timeline.dm.introText'
-	},
-	channelIntro: {
-		id: 'channel.timeline.channel.introText'
-	},
-	dmEmpty: {
-		id: 'channel.timeline.dm.empty'
-	},
-	channelEmpty: {
-		id: 'channel.timeline.channel.empty'
-	},
-	openDetails: {
-		id: 'channel.header.detailsAriaLabel'
-	},
-	notificationButtonLabel: {
-		id: 'channel.header.notificationAriaLabel'
-	},
-	notificationSavedToast: {
-		id: 'channel.notificationSavedToast'
-	}
-})
-
 export default function ChannelPage() {
-	const intl = useIntl()
+	const t = useT()
 	const toast = useToast()
 	const { channelId = '' } = useParams<{ channelId: string }>()
 	const { loadChannel, loadOlder, postMessage, updateChannelNotificationMode, enterChannel } = useChatActions()
@@ -107,23 +67,20 @@ export default function ChannelPage() {
 		onLoadOlder: () => void loadOlder(channelId)
 	})
 
-	const title = channelTitle(channel, bots) || intl.formatMessage(commonMessages.loading)
+	const title = channelTitle(channel, bots) || t('common.loading')
 	const isDm = Boolean(channel?.is_im)
 	const dmBot = isDm ? bots.find((b) => b.user_id === channel?.dm_bot_user_id) : undefined
-	const dmBotName = dmBot ? botDisplayName(dmBot) : channel?.name || intl.formatMessage(commonMessages.botFallback)
-	const placeholder = intl.formatMessage(messages.composerPlaceholder, {
+	const dmBotName = dmBot ? botDisplayName(dmBot) : channel?.name || t('common.fallbackName.bot')
+	const placeholder = t('channel.composer.placeholder', {
 		target: isDm ? dmBotName : title
 	})
 	const subtitle = isDm
 		? dmBot
-			? intl.formatMessage(dmBot.online ? commonMessages.online : commonMessages.offline)
+			? t(dmBot.online ? 'common.online' : 'common.offline')
 			: undefined
 		: channel?.topic
 	const notifMode = channelNotificationMode(channel)
-	const modeLabel = (m: ChannelNotificationMode) =>
-		intl.formatMessage(
-			channelNotificationMessages[m === 'silent' ? 'silentLabel' : m === 'off' ? 'offLabel' : 'normalLabel']
-		)
+	const modeLabel = (m: ChannelNotificationMode) => t(NOTIFICATION_MODE_LABEL_IDS[m])
 
 	const modalOpen = modalState !== null && modalState.channelId === channelId
 	const modalView = modalState?.view ?? 'details'
@@ -149,14 +106,14 @@ export default function ChannelPage() {
 		setSaving((cur) => (cur?.channelId === channelId && cur.mode === nextMode ? null : cur))
 		if (res.ok) {
 			toast(
-				intl.formatMessage(messages.notificationSavedToast, {
+				t('channel.notificationSavedToast', {
 					title,
 					mode: modeLabel(nextMode)
 				}),
 				'success'
 			)
 		} else {
-			toast(formatAppError(intl, res.error) ?? '', 'warn')
+			toast(formatAppError(t, res.error) ?? '', 'warn')
 		}
 	}
 
@@ -177,7 +134,7 @@ export default function ChannelPage() {
 						type="button"
 						className="channel-title-button nui-pressable"
 						onClick={openDetailsModal}
-						aria-label={intl.formatMessage(messages.openDetails, { title })}
+						aria-label={t('channel.header.detailsAriaLabel', { title })}
 						aria-haspopup="dialog"
 					>
 						<span className="channel-title-text">{title}</span>
@@ -194,7 +151,7 @@ export default function ChannelPage() {
 					<IconButton
 						className="channel-notif-button"
 						data-mode={notifMode}
-						label={intl.formatMessage(messages.notificationButtonLabel, {
+						label={t('channel.header.notificationAriaLabel', {
 							title,
 							mode: modeLabel(notifMode)
 						})}
@@ -210,10 +167,10 @@ export default function ChannelPage() {
 					placeholder={placeholder}
 					onSend={handleSend}
 					bots={bots}
-					error={formatAppError(intl, sendError)}
+					error={formatAppError(t, sendError)}
 					notice={
 						isDm && dmBot && !dmBot.online
-							? intl.formatMessage(messages.dmOfflineNotice, { botName: dmBotName })
+							? t('channel.composer.offline.note', { botName: dmBotName })
 							: null
 					}
 				/>
@@ -227,8 +184,8 @@ export default function ChannelPage() {
 							<div className="channel-intro-title">{title}</div>
 							<div className="channel-intro-text">
 								{isDm
-									? intl.formatMessage(messages.dmIntro, { botName: dmBotName })
-									: intl.formatMessage(messages.channelIntro, { title })}
+									? t('channel.timeline.dm.introText', { botName: dmBotName })
+									: t('channel.timeline.channel.introText', { title })}
 							</div>
 						</div>
 					)}
@@ -236,10 +193,10 @@ export default function ChannelPage() {
 				{!data?.loaded ? (
 					data?.error ? (
 						<EmptyState>
-							<p>{formatAppError(intl, data.error)}</p>
+							<p>{formatAppError(t, data.error)}</p>
 							<div className="empty-action">
 								<Button onClick={() => void loadChannel(channelId)}>
-									{intl.formatMessage(commonMessages.reload)}
+									{t('common.reload')}
 								</Button>
 							</div>
 						</EmptyState>
@@ -249,8 +206,8 @@ export default function ChannelPage() {
 				) : messageList.length === 0 ? (
 					<EmptyState>
 						{isDm
-							? intl.formatMessage(messages.dmEmpty, { botName: dmBotName })
-							: intl.formatMessage(messages.channelEmpty)}
+							? t('channel.timeline.dm.empty', { botName: dmBotName })
+							: t('channel.timeline.channel.empty')}
 					</EmptyState>
 				) : (
 					<MessageTimeline

@@ -2,25 +2,13 @@ import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type P
 import type { LucideIcon } from 'lucide-react'
 import { AlertTriangle, Bell, Bot, CheckCircle2, CircleAlert, Info, MessageSquare, XCircle } from 'lucide-react'
 import { Button, Modal } from '@nuage/ui'
-import { defineMessages, useIntl } from 'react-intl'
+import { useIntl } from 'react-intl'
 import { Link, useNavigate } from 'react-router-dom'
 import MessageReactions from './MessageReactions'
 import SlackRichText from './SlackRichText'
-import { commonMessages } from '../i18n/messages'
+import { useT } from '../i18n/useT'
 import { formatMessageTime } from '../utils/date'
 import type { ChatMessage } from '../types/chat'
-
-const messages = defineMessages({
-	viewDetails: {
-		id: 'message.viewDetailsLabel'
-	},
-	openThread: {
-		id: 'message.openThreadLabel'
-	},
-	actionsTitle: {
-		id: 'message.actions.title'
-	}
-})
 
 const LONG_PRESS_MS = 500
 const LONG_PRESS_MOVE_PX = 10
@@ -103,13 +91,14 @@ export default function MessageRow({
 	compact = false
 }: MessageRowProps) {
 	const intl = useIntl()
+	const t = useT()
 	const isSelf = !message.bot_id && message.user_id === currentUserId
 	const resolvedBotName = message.user_id ? botNamesByUserId?.[message.user_id] : undefined
 	const author =
 		message.username ||
 		(message.bot_id
-			? resolvedBotName || intl.formatMessage(commonMessages.botFallback)
-			: currentUserName || intl.formatMessage(commonMessages.userAuthorFallback))
+			? resolvedBotName || t('common.fallbackName.bot')
+			: currentUserName || t('common.fallbackName.user'))
 	const avatar = avatarFor(message, isSelf, (author || '?').slice(0, 1).toUpperCase())
 	const replyCount = message.reply_count || 0
 	const hasDetail = Boolean(message.details || message.url)
@@ -195,7 +184,7 @@ export default function MessageRow({
 	}
 
 	const previewText = threadLink && sheetOpen ? plainPreview(message) : ''
-	const openThreadLabel = intl.formatMessage(messages.openThread)
+	const openThreadLabel = t('message.openThreadLabel')
 	const parsedCreatedAt = new Date(message.created_at)
 	const timeTooltip = Number.isNaN(parsedCreatedAt.getTime())
 		? message.created_at
@@ -238,10 +227,10 @@ export default function MessageRow({
 					)}
 					{message.alert_status && (
 						<span className={`msg-status ${message.alert_status === 'firing' ? 'firing' : 'resolved'}`}>
-							{intl.formatMessage(
+							{t(
 								message.alert_status === 'firing'
-									? commonMessages.alertFiring
-									: commonMessages.alertResolved
+									? 'common.alertStatus.firing'
+									: 'common.alertStatus.resolved'
 							)}
 						</span>
 					)}
@@ -258,8 +247,8 @@ export default function MessageRow({
 						<Link to={threadLink} className="msg-thread-link">
 							<MessageSquare size={13} aria-hidden="true" />
 							{replyCount > 0
-								? intl.formatMessage(commonMessages.repliesCount, { count: replyCount })
-								: intl.formatMessage(messages.viewDetails)}
+								? t('common.repliesCount', { count: replyCount })
+								: t('message.viewDetailsLabel')}
 						</Link>
 					)}
 				</div>
@@ -277,7 +266,7 @@ export default function MessageRow({
 				)}
 			</article>
 			{threadLink && (
-				<Modal open={sheetOpen} onClose={closeSheet} title={intl.formatMessage(messages.actionsTitle)}>
+				<Modal open={sheetOpen} onClose={closeSheet} title={t('message.actions.title')}>
 					<div className="msg-sheet-preview">
 						<div className="msg-sheet-meta">
 							<span className="msg-sheet-author">{author}</span>
