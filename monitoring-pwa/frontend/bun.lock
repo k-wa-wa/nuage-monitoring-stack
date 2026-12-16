@@ -8,7 +8,7 @@
         "@fontsource/ibm-plex-mono": "^5.3.0",
         "@fontsource/ibm-plex-sans": "^5.3.0",
         "@fontsource/ibm-plex-sans-jp": "^5.3.1",
-        "@nuage/ui": "https://github.com/k-wa-wa/nuage-ui/releases/download/v0.1.2/nuage-ui-0.1.2.tgz",
+        "@nuage/ui": "https://github.com/k-wa-wa/nuage-ui/releases/download/v0.3.1/nuage-ui-0.3.1.tgz",
         "hast-util-sanitize": "^5.0.2",
         "lucide-react": "^1.81.0",
         "react": "^19.2.7",
@@ -22,8 +22,6 @@
         "remark-gfm": "^4.0.1",
       },
       "devDependencies": {
-        "@formatjs/cli": "^6.23.2",
-        "@formatjs/icu-messageformat-parser": "^3.5.23",
         "@formatjs/intl": "^6.2.1",
         "@playwright/test": "^1.65.1",
         "@testing-library/react": "^16.3.3",
@@ -226,12 +224,6 @@
 
     "@babel/types": ["@babel/types@7.29.15", "", { "dependencies": { "@babel/helper-string-parser": "^7.29.15", "@babel/helper-validator-identifier": "^7.29.7" } }, "sha512-/XKpKDakL//LZ66bq1XsZOswuqeI5MZqPLDu18o3XdkU1fNJ7bdPtzgnc4ZNS+bBGHV0FJG8jjb8SwcC3nNVQQ=="],
 
-    "@emnapi/core": ["@emnapi/core@2.0.0-beta.3", "", { "dependencies": { "@emnapi/wasi-threads": "2.2.0", "tslib": "^2.4.0" } }, "sha512-KA+gOBtbifRATmUa/Gpf5C2B2EJ0r4brHUT3XSgACeHREcuiObXH56xd+B3fFsEFbUT04VBEe6MuZiCtMp0tQg=="],
-
-    "@emnapi/runtime": ["@emnapi/runtime@2.0.0-beta.3", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-ayb/PyyLzpwRyFVxeC0uoEHu59QlB1iWGcGsOpXQcaB/Dc+uGfBmNmpCHp3HmTT0t8lSsMmg3j7+tdJW/TlHjQ=="],
-
-    "@emnapi/wasi-threads": ["@emnapi/wasi-threads@2.2.0", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-JP7OYH38Q7+pyTAe14raZHLQIK7BDKbdwji+Xi3pcd/6QkJYQH3SX4wu6EplGrGJWRepoNzedfm0G3B9Z4e9Rw=="],
-
     "@esbuild/aix-ppc64": ["@esbuild/aix-ppc64@0.28.2", "", { "os": "aix", "cpu": "ppc64" }, "sha512-XExcO+dvLKvVtNTibSTBej1NCAbaGhWn9Ww1ZPx80qsahhPFe/8jgWP0IchNe0F3HwkU7n8ejhH8bjonqht8mQ=="],
 
     "@esbuild/android-arm": ["@esbuild/android-arm@0.28.2", "", { "os": "android", "cpu": "arm" }, "sha512-kXXoiPVVGQcnIYGOeaovwOURpniDBpSq4A03qkQ+BMQqtGG6HYap3xne9C1O1yo4TR3qxlCX5IqqmX6fFo2Lqg=="],
@@ -292,26 +284,6 @@
 
     "@fontsource/ibm-plex-sans-jp": ["@fontsource/ibm-plex-sans-jp@5.3.1", "", {}, "sha512-lFejXBGcWN/htaffKJryghb/zd2WKwFKyJWJRTcRP57/HUAGEdjNHI0UtIUN8pv4A5F9hPBxZ0dY8oILd88xIA=="],
 
-    "@formatjs/cli": ["@formatjs/cli@6.23.2", "", { "dependencies": { "@emnapi/core": "2.0.0-beta.3", "@emnapi/runtime": "2.0.0-beta.3" }, "optionalDependencies": { "@formatjs/cli-native-darwin-arm64": "1.1.41", "@formatjs/cli-native-darwin-x64": "1.1.9", "@formatjs/cli-native-freebsd-x64": "1.1.2", "@formatjs/cli-native-linux-arm64": "1.2.41", "@formatjs/cli-native-linux-arm64-musl": "1.0.39", "@formatjs/cli-native-linux-x64": "1.1.41", "@formatjs/cli-native-linux-x64-musl": "1.0.39", "@formatjs/cli-native-win32-arm64": "1.1.9", "@formatjs/cli-native-win32-x64": "1.1.42" }, "peerDependencies": { "@glimmer/syntax": "^0.84.3 || ^0.95.0 || ^0.97.0", "@vue/compiler-core": "3", "content-tag": "4", "vue": "3" }, "optionalPeers": ["@glimmer/syntax", "@vue/compiler-core", "content-tag", "vue"], "bin": { "formatjs": "bin/formatjs" } }, "sha512-NsD9xbf3Dou67bGVNRDoHxB5ebK65VSDRW7GrZjAhlikGwHEmbTqWOK5G3DpQ7ba9BQjuJOTQU66D4ZprAPj1A=="],
-
-    "@formatjs/cli-native-darwin-arm64": ["@formatjs/cli-native-darwin-arm64@1.1.41", "", { "os": "darwin", "cpu": "arm64" }, "sha512-VxMSicDMKenawyS8Zpsj93ae/7x9S5pkYlNoFOQpWmJ1MtPCE3Zt9+hRGXWvRUqhPAZnM4X3ZsfF91Ip3Wslow=="],
-
-    "@formatjs/cli-native-darwin-x64": ["@formatjs/cli-native-darwin-x64@1.1.9", "", { "os": "darwin", "cpu": "x64" }, "sha512-wfs/7m5wxQfdjkIy7SgMkBK2FUvas20m0lBPQFYVDosZlkNc99hmGUEmOju/K3DEpTeHKELsgzbYYpxzdGC1+g=="],
-
-    "@formatjs/cli-native-freebsd-x64": ["@formatjs/cli-native-freebsd-x64@1.1.2", "", { "os": "freebsd", "cpu": "x64" }, "sha512-kaYe68AbePb8bHuRvrnSeMv7M7jM0pMfDfl8j5oY0t5KhsWXr0yKt5DIo2kfAJ9vhf8r9dz8yqYnLLNE087Xog=="],
-
-    "@formatjs/cli-native-linux-arm64": ["@formatjs/cli-native-linux-arm64@1.2.41", "", { "os": "linux", "cpu": "arm64" }, "sha512-IhbxMJzDRIqWD5q1VuRtSmLX+wZPE0QFgXckD+v8/Ok26k9NG71yVQteISZpajAnkv6y2bF8B2HEkBF0UWBC2Q=="],
-
-    "@formatjs/cli-native-linux-arm64-musl": ["@formatjs/cli-native-linux-arm64-musl@1.0.39", "", { "os": "linux", "cpu": "arm64" }, "sha512-Xz4bT8jfO+pFlKV1VV9lZoc4+81muz7H/t61USg+MIHicfgnquoSUIfNBR2Nuj/gvBaM8xF41aro0eH+ieRVxQ=="],
-
-    "@formatjs/cli-native-linux-x64": ["@formatjs/cli-native-linux-x64@1.1.41", "", { "os": "linux", "cpu": "x64" }, "sha512-SE8kVE/9jVCpWNVKHsOeIRVaGZ6eHQFpC507ueLapR5yu+eAudEYETapq3WfjlTw/l42QadAETcwSebRNqQZow=="],
-
-    "@formatjs/cli-native-linux-x64-musl": ["@formatjs/cli-native-linux-x64-musl@1.0.39", "", { "os": "linux", "cpu": "x64" }, "sha512-zwd7tD7WFdO25CsTandDQtTE+rEqt7E8MbIKkoLzITOoEtuZ+zeYmKwHsvrfkrmpXFbvCWg+nLxqlozDMRZeXQ=="],
-
-    "@formatjs/cli-native-win32-arm64": ["@formatjs/cli-native-win32-arm64@1.1.9", "", { "os": "win32", "cpu": "arm64" }, "sha512-YI57oBnjb7hyy1my0/Q7sNrHZUS9jsE1iw9k81u/vBTxVXTVPe8wMYTJ7SxupBFdFWU8JuJaz3ZzsxhjnOfj0w=="],
-
-    "@formatjs/cli-native-win32-x64": ["@formatjs/cli-native-win32-x64@1.1.42", "", { "os": "win32", "cpu": "x64" }, "sha512-V2ep6nMJnBsfC4QOBDx+sR2P19N4LFb67X3FC/KRXwwT+sLHyNj+C0OaHZdXBIL95TgYJnC0sqzJOiJKjoK7uw=="],
-
     "@formatjs/fast-memoize": ["@formatjs/fast-memoize@3.1.8", "", {}, "sha512-Y9YFFfeBDkAWmLWD3LVNHbHlyELsP2lYRNoY6+QhtPh1/ujCiX5QYBzAqe0cWdkCxKVezHLt0qjWz1veEUV7UA=="],
 
     "@formatjs/icu-messageformat-parser": ["@formatjs/icu-messageformat-parser@3.5.23", "", { "dependencies": { "@formatjs/icu-skeleton-parser": "2.1.13" } }, "sha512-iB1fYfhtSGd8uH9A8b1m01Ujcv6QtQnJasefP3jPApmz72L/zNipzf3BdoinTMd1xuviVChjUJWL60iTwjUQ+w=="],
@@ -334,7 +306,7 @@
 
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
 
-    "@nuage/ui": ["@nuage/ui@https://github.com/k-wa-wa/nuage-ui/releases/download/v0.1.2/nuage-ui-0.1.2.tgz", { "peerDependencies": { "lucide-react": "^1.81.0", "react": "^19.0.0", "react-dom": "^19.0.0", "react-router-dom": "^6.30.1" }, "optionalPeers": ["react-router-dom"] }, "sha512-OHwAlQR/XShgehiXelnjT49YUfw2RYIyin8DdyFj+EfRspenJ87674x8eK61xwhCokHbtCij4rL5v3/FaJbRtg=="],
+    "@nuage/ui": ["@nuage/ui@https://github.com/k-wa-wa/nuage-ui/releases/download/v0.3.1/nuage-ui-0.3.1.tgz", { "dependencies": { "@formatjs/icu-messageformat-parser": "^3.5.23", "typescript": "^5.0.0 || ^6.0.0" }, "peerDependencies": { "lucide-react": "^1.81.0", "react": "^19.0.0", "react-dom": "^19.0.0", "react-intl": "^12.0.0", "react-router-dom": "^6.30.1" }, "optionalPeers": ["react-intl", "react-router-dom"], "bin": { "nuage-i18n-types": "./dist/cli/nuage-i18n-types.js", "nuage-i18n-verify": "./dist/cli/nuage-i18n-verify.js" } }, "sha512-6bMAEWCvy0JGIE3ol3AdSELGhdBQJuwBd11DbMtZ0Bb8z5gC0Gr8/HYc8PnTEvOMGzJoRPcVNE4DPFxUrFBfww=="],
 
     "@oxc-project/types": ["@oxc-project/types@0.160.0", "", {}, "sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA=="],
 
@@ -1155,8 +1127,6 @@
     "trim-lines": ["trim-lines@3.0.1", "", {}, "sha512-kRj8B+YHZCc9kQYdWfJB2/oUl9rA99qbowYYBtr4ui4mZyAQ2JpvVBd/6U2YloATfqBhBTSMhTpgBHtU0Mf3Rg=="],
 
     "trough": ["trough@2.2.0", "", {}, "sha512-tmMpK00BjZiUyVyvrBK7knerNgmgvcV/KLVyuma/SC+TQN167GrMRciANTz09+k3zW8L8t60jWO1GpfkZdjTaw=="],
-
-    "tslib": ["tslib@2.9.1", "", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
 
     "type-fest": ["type-fest@0.16.0", "", {}, "sha512-eaBzG6MxNzEn9kiwvtre90cXaNLkmadMWa1zQMs3XORCXNbsH/OewwbxC5ia9dCxIxnTAsSxXJaa/p5y8DlvJg=="],
 

@@ -1,15 +1,28 @@
 import { createIntl as createCoreIntl, createIntlCache } from '@formatjs/intl'
+import { createT as createCoreT, useT as useCoreT, type IntlFormatter } from '@nuage/ui/intl'
 import type { IntlShape as ReactIntlShape } from 'react-intl'
-import { createT as createCoreT } from '../src/i18n/core'
+import type { MessageArgs } from '../src/i18n/generated/messageArgs'
 import { createT, type MessageId, type TFunction } from '../src/i18n/t'
+import { useT } from '../src/i18n/useT'
 
 // @formatjs/intl の IntlShape（React 非依存）と react-intl の IntlShape の両方で createT が使えることを検証する
 export function verifyIntlInteroperability(reactIntl: ReactIntlShape): TFunction[] {
 	const coreIntl = createCoreIntl({ locale: 'ja', messages: {} }, createIntlCache())
-	return [createT(coreIntl), createT(reactIntl)]
+	return [createT(coreIntl), createT(reactIntl), createCoreT<MessageArgs>(coreIntl)]
 }
 
-// 依頼書の型テスト表（12 ケース）を @ts-expect-error で検証する
+// アプリ側 MessageArgs に束縛した useT() と @nuage/ui/intl の useT<MessageArgs>() の型契約を検証する
+export function UseTContractProbe(): string {
+	const t = useT()
+	const coreT = useCoreT<MessageArgs>()
+	// @ts-expect-error 存在しない ID は型エラー
+	t('alerts.doesNotExist')
+	// @ts-expect-error 必須引数の渡し忘れは型エラー
+	coreT('alerts.filter.firing.countLabel')
+	return t('alerts.title')
+}
+
+// 依頼書の型テスト表（12 ケース）をアプリ固有の MessageArgs に対して検証する
 export function verifyAppMessageTypeContracts(t: TFunction, flag: boolean, part: string): void {
 	// 1. 引数不要の ID
 	const title: string = t('alerts.title')
@@ -74,14 +87,14 @@ export function verifyAppMessageTypeContracts(t: TFunction, flag: boolean, part:
 	t(noArgUnion, { count: 1 })
 }
 
-// select / date / time を含む汎用 createT の型検証
+// select / date / time を含む @nuage/ui/intl の createT 型検証
 type SampleArgs = {
 	'sample.selectStrict': { kind: 'alert' | 'dm' }
 	'sample.selectWithOther': { kind: 'alert' | 'dm' | string }
 	'sample.when': { at: Date | number }
 }
 
-export function verifyCoreGenericContracts(intl: Parameters<typeof createCoreT>[0]): void {
+export function verifyCoreGenericContracts(intl: IntlFormatter): void {
 	const t = createCoreT<SampleArgs>(intl)
 	t('sample.selectStrict', { kind: 'alert' })
 	// @ts-expect-error select のリテラル外（other なし）は型エラー

@@ -395,6 +395,56 @@ describe('getServiceWorkerRegistration と usePushSettings', () => {
 		expect(result.current.subscribed).toBe(false)
 		expect(events).toContainEqual({ kind: 'unsubscribed' })
 	})
+
+	test('usePushSettings の sendTest は渡された title と body を /api/test-notify へ送信し test_sent を通知する', async () => {
+		Object.defineProperty(dom.window.navigator, 'serviceWorker', {
+			configurable: true,
+			value: {
+				getRegistration: async () => ({
+					pushManager: {
+						getSubscription: async () => null
+					}
+				}),
+				ready: Promise.resolve({})
+			}
+		})
+
+		const requests: Array<{ url: string; method?: string; body?: unknown }> = []
+		globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+			const url = String(input)
+			requests.push({
+				url,
+				method: init?.method,
+				body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
+			})
+			return new Response(null, { status: 200 })
+		}) as unknown as typeof fetch
+
+		const events: PushToastEvent[] = []
+		const { result } = renderHook(() => usePushSettings((ev) => events.push(ev)))
+		await waitFor(() => expect(result.current.checking).toBe(false))
+
+		await act(async () => {
+			await result.current.sendTest({
+				title: 'Test notification',
+				body: 'This is a test notification from Nuage Notify.'
+			})
+		})
+
+		expect(result.current.sendingTest).toBe(false)
+		expect(requests).toEqual([
+			{
+				url: '/api/test-notify',
+				method: 'POST',
+				body: {
+					title: 'Test notification',
+					body: 'This is a test notification from Nuage Notify.',
+					level: 'success'
+				}
+			}
+		])
+		expect(events).toEqual([{ kind: 'test_sent' }])
+	})
 })
 
 describe('ChatContext のロード中 SSE 割り込み防止', () => {

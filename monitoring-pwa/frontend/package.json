@@ -8,8 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint && bun test tests/layerBoundaries.test.ts && bun run i18n:verify",
     "typecheck": "tsc -b",
-    "i18n:types": "node scripts/i18n/generate-types.mjs",
-    "i18n:verify": "node scripts/i18n/i18n-verify.mjs",
+    "i18n:types": "nuage-i18n-types",
+    "i18n:verify": "nuage-i18n-verify",
     "test": "bun test tests",
     "test:e2e": "playwright test",
     "preview": "vite preview"
@@ -18,7 +18,7 @@
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@fontsource/ibm-plex-sans": "^5.3.0",
     "@fontsource/ibm-plex-sans-jp": "^5.3.1",
-    "@nuage/ui": "https://github.com/k-wa-wa/nuage-ui/releases/download/v0.1.2/nuage-ui-0.1.2.tgz",
+    "@nuage/ui": "https://github.com/k-wa-wa/nuage-ui/releases/download/v0.3.1/nuage-ui-0.3.1.tgz",
     "hast-util-sanitize": "^5.0.2",
     "lucide-react": "^1.81.0",
     "react": "^19.2.7",
@@ -32,8 +32,6 @@
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
-    "@formatjs/cli": "^6.23.2",
-    "@formatjs/icu-messageformat-parser": "^3.5.23",
     "@formatjs/intl": "^6.2.1",
     "@playwright/test": "^1.65.1",
     "@testing-library/react": "^16.3.3",

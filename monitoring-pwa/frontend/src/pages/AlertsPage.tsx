@@ -7,6 +7,7 @@ import { useT } from '../i18n/useT'
 import { threadPath } from '../routes/paths'
 import type { AlertFilter } from '../types/chat'
 
+// 動的キー組み立ては nuage-i18n-verify の未使用キー検査で落ちるため、対応表で網羅性を検査して引く。
 const ALERT_EMPTY_MESSAGE_IDS = {
 	all: 'alerts.filter.all.empty',
 	firing: 'alerts.filter.firing.empty',

@@ -6,7 +6,8 @@ import {
 	subscribePush,
 	syncExistingPushSubscription,
 	toPushAppError,
-	unsubscribePush
+	unsubscribePush,
+	type TestNotifyPayload
 } from '../api/push'
 import type { AppError } from '../types/i18n'
 import { isPushSupported } from '../utils/pushSupport'
@@ -84,11 +85,11 @@ export function usePushSettings(onEvent: (event: PushToastEvent) => void) {
 		[appendLogEntry, busy, checking, onEvent]
 	)
 
-	const sendTest = useCallback(async () => {
+	const sendTest = useCallback(async (payload: TestNotifyPayload) => {
 		if (sendingTest) return
 		setSendingTest(true)
 		try {
-			await sendTestNotify()
+			await sendTestNotify(payload)
 			onEvent({ kind: 'test_sent' })
 		} catch (err: unknown) {
 			const error = toPushAppError(err)

@@ -1,4 +1,4 @@
-// このファイルは bun run i18n:types で自動生成される。手編集しないこと。
+// このファイルは nuage-i18n-types で自動生成される。手編集しないこと。
 
 export type MessageArgs = {
 	'alerts.filter.all.empty': {}
@@ -9,6 +9,7 @@ export type MessageArgs = {
 	'alerts.filter.resolved.empty': {}
 	'alerts.title': {}
 	'app.detail.empty': {}
+	'app.iframeFallbackText': {}
 	'app.nav.homeLabel': {}
 	'channel.composer.offline.note': { botName: string }
 	'channel.composer.placeholder': { target: string }
@@ -90,13 +91,18 @@ export type MessageArgs = {
 	'login.submitLabel': {}
 	'login.subtitle': {}
 	'message.actions.title': {}
+	'message.appBadgeLabel': {}
 	'message.image.alt': {}
 	'message.image.openAriaLabel': { label: string }
 	'message.lightbox.ariaLabel': {}
 	'message.lightbox.resetZoomAriaLabel': {}
+	'message.lightbox.zoom1xLabel': {}
+	'message.lightbox.zoom2xLabel': {}
 	'message.lightbox.zoomInAriaLabel': {}
 	'message.newMessagesLabel': {}
 	'message.openThreadLabel': {}
+	'message.reactions.ariaLabel': {}
+	'message.reactions.itemAriaLabel': { count: number; name: string }
 	'message.viewDetailsLabel': {}
 	'notificationDetail.annotations.title': {}
 	'notificationDetail.description.title': {}
@@ -123,6 +129,8 @@ export type MessageArgs = {
 	'settings.notifications.pushToggleLabel': {}
 	'settings.notifications.sendTestLabel': {}
 	'settings.notifications.subscribedToast': {}
+	'settings.notifications.testPayload.text': {}
+	'settings.notifications.testPayload.title': {}
 	'settings.notifications.testSentToast': {}
 	'settings.notifications.title': {}
 	'settings.notifications.unsubscribedToast': {}
