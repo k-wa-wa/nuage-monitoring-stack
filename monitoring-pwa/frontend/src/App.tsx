@@ -12,7 +12,7 @@ import {
 } from '@nuage/ui'
 import { NuageRouterProvider, StackView, type TabDefinition } from '@nuage/ui/router'
 import { Bell, CircleAlert, Home, Settings } from 'lucide-react'
-import { BrowserRouter, Navigate, useLocation, useNavigate, useParams, useRoutes } from 'react-router-dom'
+import { BrowserRouter, matchPath, Navigate, useLocation, useNavigate, useParams, useRoutes } from 'react-router-dom'
 import ChannelNav from './components/ChannelNav'
 import { useChannelSearch } from './hooks/useChannelSearch'
 import { useFiringCount } from './hooks/useFiringCount'
@@ -159,7 +159,7 @@ function MobileTabs({ tabs }: { tabs: TabDefinition[] }) {
 			))}
 			{showTabBar && (
 				<TabBar
-					autoHide={pathname === active?.basePath && active.key !== 'settings'}
+					autoHide={active && active.key !== 'settings' && matchPath(active.basePath, pathname) !== null}
 					items={tabs.map((tab) => ({
 						key: tab.key,
 						label: tab.label,
