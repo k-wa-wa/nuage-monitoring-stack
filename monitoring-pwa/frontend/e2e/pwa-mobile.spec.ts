@@ -187,6 +187,25 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		await expect(tabbar).toBeInViewport()
 	})
 
+	for (const tab of ['home', 'alerts', 'notifications']) {
+		test(`末尾スラッシュ付きの /tabs/${tab}/ を直接開いても上下のバーが連動する`, async ({ page }) => {
+			await setupLongLists(page)
+			await login(page)
+			await page.goto(`/tabs/${tab}/`)
+			const body = page.locator('.nui-page-body:visible')
+			const toolbar = page.locator('.nui-toolbar:visible')
+			const tabbar = page.locator('.nui-tabbar')
+			await expect(tabbar.locator(`[data-tab="${tab}"]`)).toHaveAttribute('aria-current', 'page')
+			await expect(body.locator(tab === 'home' ? '.channel-item' : '.feed-item').nth(29)).toBeVisible()
+			await scrollTo(body, 400)
+			await expect(toolbar).not.toBeInViewport()
+			await expect(tabbar).not.toBeInViewport()
+			await scrollTo(body, 300)
+			await expect(toolbar).toBeInViewport()
+			await expect(tabbar).toBeInViewport()
+		})
+	}
+
 	for (const target of ['ホーム', 'アラート'] as const) {
 		test(`アラートの先頭に新着が入っても${target}のバーと閲覧位置を保つ`, async ({ page, request }) => {
 			let count = 30
