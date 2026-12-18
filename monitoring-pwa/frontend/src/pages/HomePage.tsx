@@ -12,7 +12,7 @@ export default function HomePage() {
 	const search = useChannelSearch()
 
 	return (
-		<Page title={<span className="app-title-tap">Nuage Notify</span>}>
+		<Page autoHideBars title={<span className="app-title-tap">Nuage Notify</span>}>
 			<ChannelNav
 				channels={channels}
 				bots={bots}
