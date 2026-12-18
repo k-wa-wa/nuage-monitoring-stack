@@ -187,6 +187,68 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		await expect(tabbar).toBeInViewport()
 	})
 
+	for (const target of ['ホーム', 'アラート'] as const) {
+		test(`アラートの先頭に新着が入っても${target}のバーと閲覧位置を保つ`, async ({ page, request }) => {
+			let count = 30
+			await page.route('**/api/alerts?filter=all**', async (route) => {
+				const response = await route.fetch()
+				const data = await response.json()
+				const item = data.items[0]
+				data.items = Array.from({ length: count }, (_, i) => ({
+					...item,
+					message: { ...item.message, ts: `${1700010000 + count - i}.000100` }
+				}))
+				await route.fulfill({ response, json: data })
+			})
+			await login(page)
+			await page.locator('[data-tab="alerts"]').click()
+			const alerts = page.locator('.nui-page-body').filter({ has: page.locator('.feed-item') })
+			const items = alerts.locator('.feed-item')
+			await expect(items).toHaveCount(count)
+			const tabbar = page.locator('.nui-tabbar')
+			const toolbar = page.locator('.nui-toolbar:visible')
+			await scrollTo(alerts, 600)
+			await expect(tabbar).not.toBeInViewport()
+			await scrollTo(alerts, 500)
+			await expect(tabbar).toBeInViewport({ ratio: 1 })
+			// 先頭に行が増えても同じスレッドを追う。
+			const anchor = alerts.locator('a[href$="/threads/1700010018.000100"]')
+			await expect(anchor).toBeInViewport()
+			const y = await anchor.evaluate((el) => el.getBoundingClientRect().top)
+			if (target === 'ホーム') {
+				await page.locator('[data-tab="home"]').click()
+				await expect(channelItem(page, 'general')).toBeVisible()
+				expect((await scrollMetrics(page.locator('.nui-page-body:visible'))).distanceToBottom).toBe(0)
+			}
+
+			count++
+			const payload = {
+				...sseMessage(`${1700010000 + count}.000100`, '新着アラート').data.payload,
+				channel_id: 'C01ALERTS',
+				source_kind: 'alert'
+			}
+			await request.post('/__test/sse', {
+				data: { event: 'message_created', data: { channel_id: payload.channel_id, payload } }
+			})
+			await expect(items).toHaveCount(count)
+			// ブラウザーのスクロールアンカーによる位置補正が実際に発生したことを確かめる。
+			await expect.poll(async () => (await scrollMetrics(alerts)).top).toBeGreaterThan(500)
+			await settle(page)
+			await expect(toolbar).toHaveAttribute('data-hidden', 'false')
+			await expect(tabbar).toHaveAttribute('data-hidden', 'false')
+			if (target === 'ホーム') await page.locator('[data-tab="alerts"]').click()
+			await expect(anchor).toBeInViewport()
+			expect(await anchor.evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(y, 0)
+
+			// 補正後も上下の操作で隠して戻せる。
+			await page.mouse.move(180, 380)
+			await page.mouse.wheel(0, 120)
+			await expect(tabbar).not.toBeInViewport()
+			await page.mouse.wheel(0, -100)
+			await expect(tabbar).toBeInViewport()
+		})
+	}
+
 	test('広い画面ではアラート一覧を読み進めてもサイドバーのヘッダーが残る', async ({ page }) => {
 		await setupLongLists(page)
 		await login(page)

@@ -1,4 +1,5 @@
-import { Page, Segmented } from '@nuage/ui'
+import { Segmented } from '@nuage/ui'
+import ListPage from '../components/ListPage'
 import ThreadFeedList from '../components/ThreadFeedList'
 import { useAlerts } from '../hooks/useAlerts'
 import { formatAppError } from '../i18n/errors'
@@ -20,8 +21,8 @@ export default function AlertsPage() {
 	const initialLoading = loading && items === null
 
 	return (
-		<Page
-			autoHideBars
+		<ListPage
+			items={items}
 			title={t('alerts.title')}
 			loading={initialLoading}
 			loadingMessage={t('common.loading')}
@@ -52,6 +53,6 @@ export default function AlertsPage() {
 				onReload={reload}
 				linkFor={(channelId, ts) => threadPath('/tabs/alerts', channelId, ts)}
 			/>
-		</Page>
+		</ListPage>
 	)
 }

@@ -1,5 +1,5 @@
-import { Page } from '@nuage/ui'
 import ChannelNav from '../components/ChannelNav'
+import ListPage from '../components/ListPage'
 import { useChannelSearch } from '../hooks/useChannelSearch'
 import { channelPath, threadPath } from '../routes/paths'
 import { useChatState } from '../state/chatStore'
@@ -12,7 +12,7 @@ export default function HomePage() {
 	const search = useChannelSearch()
 
 	return (
-		<Page autoHideBars title={<span className="app-title-tap">Nuage Notify</span>}>
+		<ListPage items={search.results ?? channels} title={<span className="app-title-tap">Nuage Notify</span>}>
 			<ChannelNav
 				channels={channels}
 				bots={bots}
@@ -25,6 +25,6 @@ export default function HomePage() {
 				channelLinkFor={(id) => channelPath('/tabs/home', id)}
 				threadLinkFor={(cid, ts) => threadPath('/tabs/home', cid, ts)}
 			/>
-		</Page>
+		</ListPage>
 	)
 }

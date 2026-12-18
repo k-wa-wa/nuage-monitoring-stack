@@ -1,4 +1,4 @@
-import { Page } from '@nuage/ui'
+import ListPage from '../components/ListPage'
 import ThreadFeedList from '../components/ThreadFeedList'
 import { useNotifications } from '../hooks/useNotifications'
 import { formatAppError } from '../i18n/errors'
@@ -11,8 +11,8 @@ export default function NotificationsPage() {
 	const initialLoading = loading && items === null
 
 	return (
-		<Page
-			autoHideBars
+		<ListPage
+			items={items}
 			title={t('notifications.title')}
 			loading={initialLoading}
 			loadingMessage={t('common.loading')}
@@ -25,6 +25,6 @@ export default function NotificationsPage() {
 				onReload={reload}
 				linkFor={(channelId, ts) => threadPath('/tabs/notifications', channelId, ts)}
 			/>
-		</Page>
+		</ListPage>
 	)
 }
