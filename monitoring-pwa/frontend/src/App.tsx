@@ -1,6 +1,16 @@
-import { useCallback, useEffect, useMemo } from 'react'
-import { AppShell, EmptyState, LoadingState, Page, SplitView, ToastProvider, useIsWide } from '@nuage/ui'
-import { NuageRouterProvider, TabbedStacks, type TabDefinition } from '@nuage/ui/router'
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
+import {
+	AppShell,
+	EmptyState,
+	LoadingState,
+	Page,
+	ScrollChromeProvider,
+	SplitView,
+	TabBar,
+	ToastProvider,
+	useIsWide
+} from '@nuage/ui'
+import { NuageRouterProvider, StackView, type TabDefinition } from '@nuage/ui/router'
 import { Bell, CircleAlert, Home, Settings } from 'lucide-react'
 import { BrowserRouter, Navigate, useLocation, useNavigate, useParams, useRoutes } from 'react-router-dom'
 import ChannelNav from './components/ChannelNav'
@@ -103,7 +113,65 @@ function MobileLayout({ firingCount }: { firingCount: number }) {
 		],
 		[unread, firingCount, t]
 	)
-	return <TabbedStacks tabs={tabs} />
+	return (
+		<ScrollChromeProvider>
+			<MobileTabs tabs={tabs} />
+		</ScrollChromeProvider>
+	)
+}
+
+// @nuage/ui v0.3.1 の TabbedStacks は TabBar に autoHide を渡せないため、同じ部品をここで組み合わせる。
+function MobileTabs({ tabs }: { tabs: TabDefinition[] }) {
+	const { pathname } = useLocation()
+	const navigate = useNavigate()
+	const [tops, setTops] = useState<Record<string, { path: string; depth: number }>>({})
+	const active = tabs.find((tab) => pathname === tab.basePath || pathname.startsWith(tab.basePath + '/'))
+	const showTabBar = !active || (tops[active.key]?.depth ?? 1) === 1
+	const style = {
+		'--nui-tabbar-space': showTabBar ? 'calc(var(--tabbar-height) + var(--safe-bottom))' : '0px'
+	} as CSSProperties
+
+	// 非表示のタブもマウントしたままにし、切り替え時に開いていた画面へ戻す。
+	function select(tab: TabDefinition) {
+		if (tab === active) {
+			navigate(tab.basePath, { state: { nuageNav: 'tab-root' } })
+			return
+		}
+		navigate(tops[tab.key]?.path ?? tab.basePath, { state: { nuageNav: 'tab' } })
+	}
+
+	return (
+		<div className="nui-tabs" style={style}>
+			{tabs.map((tab) => (
+				<div key={tab.key} className="nui-tab-pane" data-active={tab === active}>
+					<StackView
+						basePath={tab.basePath}
+						routes={tab.routes}
+						parentPath={tab.parentPath}
+						active={tab === active}
+						onTopChange={(path, depth) => {
+							const top = tops[tab.key]
+							if (top?.path === path && top.depth === depth) return
+							setTops((prev) => ({ ...prev, [tab.key]: { path, depth } }))
+						}}
+					/>
+				</div>
+			))}
+			{showTabBar && (
+				<TabBar
+					autoHide={pathname === active?.basePath && active.key !== 'settings'}
+					items={tabs.map((tab) => ({
+						key: tab.key,
+						label: tab.label,
+						icon: tab.icon,
+						badge: tab.badge,
+						active: tab === active,
+						onSelect: () => select(tab)
+					}))}
+				/>
+			)}
+		</div>
+	)
 }
 
 /** PC・タブレットの左サイドバー。検索状態と一覧ストアの購読をここに閉じ込め、main / aside の不要な再描画を防ぐ */
@@ -156,7 +224,7 @@ function WideLayout({ firingCount }: { firingCount: number }) {
 	return (
 		<SplitView
 			sidebar={<WideSidebar activePath={pathname} firingCount={firingCount} />}
-			main={main}
+			main={<ScrollChromeProvider>{main}</ScrollChromeProvider>}
 			aside={aside}
 			asideWidth={threadPaneWidth}
 			onAsideWidthChange={handleAsideWidthChange}

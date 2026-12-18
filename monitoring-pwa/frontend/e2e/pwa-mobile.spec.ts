@@ -59,6 +59,28 @@ async function scrollTo(scroller: Locator, top: number) {
 	}, top)
 }
 
+// 通常のフィクスチャは短いので、このテストだけ各一覧をスクロールできる件数にする。
+async function setupLongLists(page: Page) {
+	await page.route('**/api/bootstrap', async (route) => {
+		const response = await route.fetch()
+		if (response.status() === 401) return route.fulfill({ response })
+		const data = await response.json()
+		for (let i = 0; i < 30; i++) {
+			data.channels.push({ ...data.channels[0], id: `C_TEST_${i}`, name: `test-${i}` })
+		}
+		await route.fulfill({ response, json: data })
+	})
+	await page.route(/\/api\/(alerts\?filter=all|notifications\?)/, async (route) => {
+		const response = await route.fetch()
+		const data = await response.json()
+		const item = data.items[0]
+		for (let i = 0; i < 30; i++) {
+			data.items.push({ ...item, message: { ...item.message, ts: `${1700010000 + i}.000100` } })
+		}
+		await route.fulfill({ response, json: data })
+	})
+}
+
 async function openGeneral(page: Page) {
 	await channelItem(page, 'general').click()
 	await expect(page.locator('#chat-msg-1700000080\\.000100')).toBeVisible()
@@ -132,6 +154,53 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		await backButton(page).click()
 		await settle(page)
 		await expect(page.locator('.nui-tabbar-item[data-tab="home"] .nui-badge')).toHaveCount(0)
+	})
+
+	test('ホーム・アラート・通知の一覧で上下のバーが連動し、設定に戻ると表示が復帰する', async ({ page }) => {
+		await setupLongLists(page)
+		await login(page)
+		const toolbar = page.locator('.nui-toolbar:visible')
+		const tabbar = page.locator('.nui-tabbar')
+		const body = page.locator('.nui-page-body:visible')
+		for (const tab of ['home', 'alerts', 'notifications']) {
+			if (tab !== 'home') await page.locator(`[data-tab="${tab}"]`).click()
+			await expect(body.locator(tab === 'home' ? '.channel-item' : '.feed-item').nth(29)).toBeVisible()
+			await scrollTo(body, 320)
+			await expect(toolbar).not.toBeInViewport()
+			await expect(tabbar).not.toBeInViewport()
+			// 先頭まで戻らなくても上スクロールで再表示される。
+			await scrollTo(body, 240)
+			await expect(toolbar).toBeInViewport()
+			await expect(tabbar).toBeInViewport()
+		}
+
+		await page.locator('[data-tab="settings"]').click()
+		await page.locator('[data-tab="notifications"]').click()
+		await scrollTo(body, 420)
+		await expect(tabbar).not.toBeInViewport()
+		await page.goBack()
+		await expect(page).toHaveURL(/\/tabs\/settings$/)
+		await scrollTo(body, 240)
+		expect((await scrollMetrics(body)).top).toBeGreaterThan(100)
+		await settle(page)
+		await expect(toolbar).toBeInViewport()
+		await expect(tabbar).toBeInViewport()
+	})
+
+	test('広い画面ではアラート一覧を読み進めてもサイドバーのヘッダーが残る', async ({ page }) => {
+		await setupLongLists(page)
+		await login(page)
+		await page.setViewportSize({ width: 1280, height: 800 })
+		await page.goto('/tabs/alerts')
+		const sidebar = page.locator('.nui-split-sidebar')
+		const main = page.locator('.nui-split-main')
+		await expect(main.locator('.feed-item').nth(29)).toBeVisible()
+		await scrollTo(main.locator('.nui-page-body'), 300)
+		await expect(main.locator('.nui-toolbar')).not.toBeInViewport()
+		await scrollTo(sidebar.locator('.nui-page-body'), 300)
+		await settle(page)
+		await expect(sidebar.locator('.nui-toolbar')).toBeInViewport()
+		await expect(page.locator('.nui-tabbar')).toHaveCount(0)
 	})
 
 	test('チャンネルを開いている間はタブバーを隠し、ホームは DOM に残り、戻るとホームが見える', async ({ page }) => {
@@ -227,16 +296,40 @@ test.describe('Nuage Notify (@nuage/ui) スマホ E2E', () => {
 		}).toPass({ timeout: 3000 })
 	})
 
-	test('返信のリンクからスレッドを開き、戻るでチャンネルへ戻れる', async ({ page }) => {
+	test('一覧のバーを隠してチャンネル・スレッドに進んでも入力欄と戻る操作が使える', async ({ page }) => {
+		await page.setViewportSize({ width: page.viewportSize()!.width, height: 500 })
+		await setupLongLists(page)
 		await login(page)
+		await expect(channelItem(page, 'test-29')).toBeVisible()
+		await scrollTo(page.locator('.nui-page-body:visible'), 180)
+		await expect(page.locator('.nui-tabbar')).not.toBeInViewport()
+		await expect(channelItem(page, 'general')).toBeInViewport({ ratio: 1 })
 		await openGeneral(page)
+
+		async function checkChatBars() {
+			const scroller = chatScroller(page)
+			await scrollTo(scroller, 200)
+			await scrollTo(scroller, 400)
+			await settle(page)
+			expect((await scrollMetrics(scroller)).top).toBeGreaterThan(300)
+			await expect(backButton(page)).toBeInViewport()
+			await expect(page.locator('.composer-input textarea:visible')).toBeInViewport()
+			await expect(page.locator('.nui-tabbar')).toHaveCount(0)
+		}
+
+		await checkChatBars()
 		await page.getByText('25 件の返信').click()
 		await expect(page).toHaveURL(/\/tabs\/home\/channels\/C01GENERAL\/threads\/1700000080\.000100$/)
 		await expect(page.getByText('スレッド返信 #25')).toBeVisible()
 		await settle(page)
+		await checkChatBars()
 		await backButton(page).click()
 		await settle(page)
 		await expect(page).toHaveURL(/\/tabs\/home\/channels\/C01GENERAL$/)
+		await backButton(page).click()
+		await settle(page)
+		await expect(page.locator('.nui-toolbar:visible')).toBeInViewport()
+		await expect(page.locator('.nui-tabbar')).toBeInViewport()
 	})
 
 	test('メッセージを長押しすると操作シートが開き、返信の無いメッセージのスレッドも開ける', async ({ page }) => {

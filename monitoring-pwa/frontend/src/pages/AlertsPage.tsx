@@ -21,6 +21,7 @@ export default function AlertsPage() {
 
 	return (
 		<Page
+			autoHideBars
 			title={t('alerts.title')}
 			loading={initialLoading}
 			loadingMessage={t('common.loading')}

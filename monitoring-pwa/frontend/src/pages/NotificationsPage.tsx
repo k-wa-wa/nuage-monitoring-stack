@@ -12,6 +12,7 @@ export default function NotificationsPage() {
 
 	return (
 		<Page
+			autoHideBars
 			title={t('notifications.title')}
 			loading={initialLoading}
 			loadingMessage={t('common.loading')}
